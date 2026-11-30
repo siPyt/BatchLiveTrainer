@@ -1,0 +1,197 @@
+BatchLiveTrainer - Course 7009 (DeltaV Implementation I using DeltaV Operate) implementation record
+====================================================================================================
+
+Repository : https://github.com/siPyt/BatchLiveTrainer  (local folder c:\Users\Chero\Desktop\batchLiveTrainer)
+Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate (DeltaV v15.LTS - Rev 1, 496 pages),
+             source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
+Date       : 2026-11-30
+
+This file records everything completed today for Class 7009 (setup, base course wiring, Modules 1, 2, and 3,
+step-by-step UI procedures, automated & live Electron UI verification, and WHERE WE LEFT OFF).
+
+
+1. REPOSITORY & LOCAL ENVIRONMENT SET-UP
+----------------------------------------
+- Cloned https://github.com/siPyt/BatchLiveTrainer.git into c:\Users\Chero\Desktop\batchLiveTrainer.
+- Installed dependencies with `npm install` so `electron-vite` is available locally (`npm run dev`, `npm run build`,
+  `npm run typecheck`, `npm run test:7009`, `npm run test:dv09`).
+- Added npm script `"test:7009": "node --test \"tests/course7009-ch*.test.cjs\""` in package.json.
+
+
+2. CLASS 7009 ARCHITECTURE & PROJECT ISOLATION
+----------------------------------------------
+- Registered `'7009'` as a built course alongside `'7016'` and `'DV-09'` in `src/renderer/src/ui/courses.ts` and
+  introduced `isOperateCourse(v)` (`v === '7009' || v === 'DV-09'`) across all engineering/operator displays and
+  navigation ribbons without altering `'7016'` or `'DV-09'`.
+- Dedicated save slot & security scope:
+  * Storage key `batchlivetrainer.course7009.database.v1` (`COURSE_7009_SAVE_KEY` in `engine/courseSave.ts`), saving
+    `main`, `library`, `dv09cm`, `pictures`, `dv09ops`, `dv09flow`, and `security` independently of `7016` and `DV-09`.
+  * Lazy `getStores()` lookup in `engine/courseSave.ts` to prevent circular import initialization issues across test
+    entry points.
+  * `install7009Project()` in `engine/libraryStore.ts` seeds a clean `DV_School` database with:
+    - Plant Area `AREA_A`
+    - Workstation `PROPLUS` with `Alarms And Events` subsystem (`workstationAreas: ['AREA_A']`)
+    - Decommissioned simplex controller `CTLR-02F896` (4 installed Traditional I/O cards `C01..C04`)
+    - Decommissioned Electronic Marshalling card `CIOC-33343A` (10 installed CHARMs `CHM1-01..CHM1-10`)
+    - Default `DeltaV.grf` (`DELTAV`) and `Ovw_ref.grf` (`OVW_REF`) pictures in DeltaV Operate (`engine/dv09Operate.ts`)
+- Custom Logon Credentials (per user instruction):
+  * Replaced the PDF's `student` / `deltav` logon in Class 7009 with `admin123` / `admin123` (built into
+    `DEFAULT_USERS` in `engine/security.ts` with full keys).
+
+
+3. MODULE 1 - DeltaV Overview (PDF pp. 1 - 58)
+----------------------------------------------
+Files:
+- `src/renderer/src/engine/course7009Ch1Workshops.ts`
+- `src/renderer/src/engine/course7009Ch1Checks.ts`
+- `src/renderer/src/components/FlexLockOverlay.tsx` & `src/renderer/src/styles.css`
+- `src/renderer/src/components/ControlNetworkPanel.tsx`
+- `src/renderer/src/engine/dv09Operate.ts`, `src/renderer/src/ui/dv09Operate.ts`, `src/renderer/src/displays/OperateDv09.tsx`
+- `tests/course7009-ch1.test.cjs`
+
+Implemented features & workshops:
+- Reading checklist (`7009-ch1-reading`, pp. 8-54 & 58): system architecture & capacities (MQ/SQ/MX/SX/SZ/PK),
+  M-series/S-series/Bussed/Ethernet I/O, Electronic Marshalling CHARMs & Distributed CHARMs, PK Controller & Smart
+  Switches, workstation types, and DeltaV applications.
+- `Workshop - Identifying the DeltaV Applications` (`7009-ch1-applications`, pp. 55-57):
+  * Authentic two-window Course 7009 `FlexLock` + `DeltaV Logon` experience (`FlexLockOverlay.tsx`):
+    - Guardrail warning if `Windows Desktop` is clicked before completing `DeltaV Logon` (Step 3 note).
+    - Log on with `admin123` / `admin123` (Step 4).
+    - Upper-left corner `FlexLock system menu` button exposing environment options (`DeltaV Desktop`,
+      `Windows Desktop`, `DeltaV Operate`, `DeltaV Live`, `DeltaV Logon`) (Step 5).
+    - `Windows Desktop` switch unlocking access to engineering applications (Step 6).
+  * Launching and inspecting all four applications (Steps 7a-7d):
+    - `DeltaV Explorer` (`DV_School`, `PROPLUS`, `CTLR-02F896`, `CIOC-33343A`)
+    - `DeltaV Control Studio`
+    - `DeltaV Operate` opening default `DeltaV.grf` (`Configuration Assistant` & `Overview`)
+    - `DeltaV Diagnostics` showing `PROPLUS` under `Control Network` and `CTLR-02F896` under `Decommissioned`.
+- All 7 live checks verified in unit tests and live Electron UI walkthrough (`100%`).
+
+
+4. MODULE 2 - The Simulated Process (PDF pp. 59 - 106)
+------------------------------------------------------
+Files:
+- `src/renderer/src/engine/course7009M2.ts`
+- `src/renderer/src/engine/course7009Ch2Workshops.ts`
+- `src/renderer/src/engine/course7009Ch2Checks.ts`
+- `src/renderer/src/components/Course7009M2Ui.tsx`
+- `src/renderer/src/components/LibraryExplorer.tsx`, `src/renderer/src/displays/ExplorerDisplay.tsx`,
+  `src/renderer/src/components/Dv09ModuleUi.tsx`, `src/renderer/src/App.tsx`
+- `src/renderer/src/engine/hardware.ts`, `traditionalIo.ts`, `controllerConfig.ts`, `downloadPending.ts`
+- `tests/course7009-ch2.test.cjs`
+
+Implemented features & workshops:
+- Reading checklist (`7009-ch2-reading`, pp. 59-106): Drawings `7009-PID01` (`PLANT_AREA_A`) and `7009-PID02`
+  (`PLANT_AREA_B`), Plant Area privilege/alarm boundaries, controller LEDs/placeholders, DST licensing, Traditional vs.
+  CHARM I/O, and Total vs. Partial downloads.
+- `Workshop - Defining Plant Areas` (`7009-ch2-areas`, pp. 66-68):
+  * Create `PLANT_AREA_A` and `PLANT_AREA_B` under `Control Strategies` (via right-click `New Area` or toolbar button,
+    supporting both `Enter` and blur commit).
+  * Assign `PLANT_AREA_A` to `Physical Network > Control Network > PROPLUS > Alarms And Events` (via drag-and-drop or
+    `Assign Area...` dialog).
+- `Workshop - Commissioning the Controller` (`7009-ch2-commission`, pp. 83-85):
+  * Step 1: Identify decommissioned `CTLR-02F896` (`Properties > Flash lights` -> `Stop Flashing`).
+  * Step 2: Commission onto `Control Network` (drag-and-drop or `Commission...`) with Name, Description, network
+    redundancy, and `Yes` on `Auto-Sense I/O Cards`.
+  * Step 3: Right-click controller -> `Help > Status Indicators` -> click `Status indicators` link to view `▲?`, `▲`,
+    `!`, and `✕` status indicator definitions.
+  * Step 4: Identify the commissioned controller (`Flash lights` -> `Stop Flashing`).
+  * Step 5: Right-click controller -> `Decommission` — leaves a controller placeholder in `Control Network` and returns
+    `CTLR-02F896` to `Decommissioned Nodes`.
+  * Step 6: Re-commission `CTLR-02F896` onto the placeholder (via drag-and-drop or `Commission Controller...`),
+    preserving card configurations.
+- `Workshop - Configuring Traditional DSTs` (`7009-ch2-traditional-dsts`, pp. 90-91):
+  * Added right-hand `Contents of` detail panes in DeltaV Explorer for `I/O`, `C01..C04`, `CHARMs`, and `Assigned I/O`
+    so channels can be double-clicked in either the left tree or the right-hand Details pane.
+  * Configure & enable `CH01` and `CH02` on `C01` (`LT-1`, `FT-2`), `C02` (`LY-1`, `FY-2`), `C03` (`LSO-1`, `XI-2`),
+    and `C04` (`XV-1`, `ZX-2`).
+- `Workshop - Configuring CHARM DSTs` (`7009-ch2-charm-dsts`, pp. 95-96):
+  * Commission `CIOC-33343A` onto `I/O Network` (drag-and-drop or `Commission...`) and `Auto-Sense CHARMs`
+    (`CHM1-01..CHM1-10`).
+  * Configure `CHM1-01..04` (`LT-1`, `LY-1`, `FT-2`, `FY-2`) and `CHM1-07..10` (`LSO-1`, `XV-1`, `XI-2`, `ZX-2`)
+    enabled, with `CHM1-05..06` set to `Not Used` (unchecked). Enforces cross-subsystem DST uniqueness (rejecting
+    duplicate names against Traditional I/O and accepting suffixed tags such as `LT-1C..ZX-2C` when both workshops are
+    completed in the same project).
+  * Assign CIOC CHARMs to the controller (drag onto `Assigned I/O` or `Assign to Controller...`).
+- `Workshop - Downloading Control Network` (`7009-ch2-download`, pp. 103-105):
+  * Right-click `Control Network > Download > Control Network...`, keep `Verify the configuration` checked, click `Yes`
+    -> `Close`; clears all blue `▲` download triangles across controller and CIOC nodes.
+  * Launch `DeltaV Diagnostics` from the Explorer toolbar button after download.
+- All 19 live checks verified step-by-step (`pending -> verified`) in unit tests and live Electron UI (`100%`).
+
+
+5. MODULE 3 - DeltaV Control Modules (PDF pp. 107 - 161)
+--------------------------------------------------------
+Files:
+- `src/renderer/src/engine/course7009Ch3Workshops.ts`
+- `src/renderer/src/engine/course7009Ch3Checks.ts`
+- `src/renderer/src/engine/course7009Registry.ts`
+- `src/renderer/src/engine/types.ts`, `hardware.ts`, `traditionalIo.ts`, `store.ts`, `dv09Cm.ts`
+- `src/renderer/src/displays/Dv09ControlStudio.tsx`, `src/renderer/src/faceplates/DiscreteFaceplate.tsx`
+- `src/renderer/src/displays/OperateDv09.tsx`, `src/renderer/src/engine/dv09Operate.ts`,
+  `src/renderer/src/engine/pictureObjects.ts`, `src/renderer/src/engine/pictureStore.ts`,
+  `src/renderer/src/components/CourseDynamos.tsx`
+- `tests/course7009-ch3.test.cjs`
+
+Implemented features & workshops:
+- Reading checklist (`7009-ch3-reading`, pp. 107-161): Control Module characteristics, Control Studio views `1-5`,
+  Operate `Run` vs. `Configure`, picture templates (`main`, `Main1280`, `Main1680`, `Main1920`), Theme Color Sets,
+  parameter paths, datalinks/Expression Builder, text editing tools, and dynamos.
+- `Workshop - Creating Module XV-101` (`7009-ch3-xv101`, pp. 118-123):
+  * Course 7009 builds `XV-101` as a single composite two-block module (`DI1` + `DO1`) starting from
+    `Library > ModuleTemplates > Monitoring > DISCRETE` dragged onto `PLANT_AREA_A` and renamed `XV-101`.
+  * Added full composite `DI1 + DO1` support across `dv09Cm.ts`, `Dv09ControlStudio.tsx` (side-by-side `DI1` `#1` and
+    `DO1` `#2` Diagram View blocks + Hierarchy View + block-aware Parameter View), `traditionalIo.ts` (closed-loop
+    wiring for both `XV-1 -> LSO-1` and suffixed CHARM `XV-1C -> LSO-1C`), `store.ts`, and `DiscreteFaceplate.tsx`.
+  * Verifies all 15 live steps: template copy, rename to `XV-101`, open in Control Studio, `Filtered by` (`Quick
+    Configuration` + `Common Configuration`), `DI1/IO_IN = LSO-1`, `DISC_ALM` enabled on value `0`, `DO1` added from IO
+    palette, `DO1/IO_OUT = XV-1`, `DO1` `MODE.TARGET = Auto`, `Assign To Node`, `Primary control = Tank101`, `Save`,
+    `Download`, `On-Line`, and `DO1/SP_D = 1` driving `DI1/PV_D = 1`.
+- `Workshop - Creating a New Picture` (`7009-ch3-newpicture`, pp. 129-132):
+  * Added `Main1920` template support, `Shades of Silver / Light Blue / Dark Blue / Tan / Dark Gray Theme` color sets
+    (`Background`, `PV Foreground`, `Data Values`, `Main Pipe`, `Title Text`), and `…` browse buttons in `Previous/Next
+    Picture`.
+  * Verifies launching Operate (`Run`), switching to `Configure` (`CTRL-W`), creating `Tank101`, changing background
+    color, deleting `"Template"` text, setting `Previous = Ovw_ref.grf` & `Next = alarmList.grf`, and saving `Tank101`.
+- `Workshop - Adding a Datalink` (`7009-ch3-datalink`, pp. 140-143):
+  * Exposed both `DI1/PV_D` and `DO1/SP_D` on composite `XV-101` in the Operate Parameter Browser and Datalink Stamper.
+  * Verifies `Datalink Stamper`, `Expression Builder`, `Browse DeltaV Control Parameters`, stamping
+    `XV-101/DO1/SP_D.F_CV` (`In-Place`) and `XV-101/DI1/PV_D.F_CV` (`None`), and coloring datalinks.
+- `Workshop - Creating Text` (`7009-ch3-text`, pp. 147-152):
+  * Added `Color` and `Font` buttons directly to `DeltaV_ToolBox` alongside `Property Window`, `Text Caption Editor`,
+    and right-click `Font...`.
+  * Verifies placing text labels, coloring text, editing `Caption` in `Property Window`, `Write Caption` in `Text
+    Caption Editor`, right-click `Font...`, and `Toolbox Font` / `Property Window` font styling.
+- `Workshop - Adding a Dynamo` (`7009-ch3-dynamo`, pp. 156-159):
+  * Added `Valve12` (`VALVE12`) as a draggable animated dynamo in `Valves2.fds` and `System Tree > Dynamo Sets >
+    Valves2`.
+  * Verifies opening `Valves2.fds`, dragging `Valve12` onto `Tank101`, saving & closing `Tank101`, setting `Ovw_ref`
+    `Next Picture = Tank101` & saving, `Window > Close All` -> `WorkSpace > Switch to Run`, opening `Tank101` via `Open
+    Main Display`, toggling `XV-101/DO1/SP_D` (`0` / `1`) in Run so `DI1/PV_D` matches and `XV-101` alarms when `PV =
+    0`, and testing `Previous` (`Ovw_ref`) & `Next` (`alarmList`) navigation.
+- All 43 Module 3 live checks verified step-by-step in unit tests and live Electron UI (`100%`).
+
+
+6. TEST & VERIFICATION SUMMARY (ALL PASSING)
+--------------------------------------------
+- `npm run typecheck` : PASS (0 TypeScript errors across node + web tsconfigs)
+- `npm run test:7009` : PASS (13 / 13 tests across `course7009-ch1.test.cjs`, `course7009-ch2.test.cjs`,
+                        `course7009-ch3.test.cjs`)
+- `npm run test:dv09` & regression tests (`commissioning`, `operator-ribbons`, `applications`, `dv09-ch3`, `dv09-ch8`):
+                        PASS (zero regressions in Class `7016` or Class `DV-09`)
+- `npm run build`     : PASS (production main, preload, and renderer bundles built in `out/`)
+- Live Electron UI Walkthroughs:
+  * Module 1, Module 2, and Module 3 each executed step-by-step through the real Chromium/Electron UI (`100%` checklist
+    completion; `7 + 19 + 43 = 69 / 69` live-checked steps `✓ Verified`).
+
+
+7. WHERE WE LEFT OFF (NEXT UP)
+------------------------------
+- Completed through the end of **Module 3 (`7009 · Ch 3 DeltaV Control Modules`, PDF p. 161)**.
+- Next module in `828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
+  * **Module 4 - Configuring DeltaV Alarms (starts on PDF p. 162)**:
+    - `Workshop - Creating LEVEL-101` (AO1 `LY-1`, `PV_SCALE` 0-1000 gal, `CAS_SP` -> `CAS_IN`)
+    - `Workshop - Creating LI-101` (`ANALOG` template, `LT-1`, `OUT_SCALE` 0-1000 gal, `HI_ALM` 950, `LO_ALM` 100)
+    - `Workshop - Adding LI-101 & LEVEL-101 to Tank101` (`Data Entry Expert`, `Tanks1` dynamo, rectangle `Fill Expert`)
+    - `Workshop - Add Alarm Datalinks` & `ALARMS[1] Parameter`
+    - Optional workshops (`Creating and Viewing Alarm Help`, `Unsafe Alarm`, `Creating TI-101`).

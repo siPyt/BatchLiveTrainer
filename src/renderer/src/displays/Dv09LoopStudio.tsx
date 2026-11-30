@@ -16,6 +16,7 @@ import { ModuleIcon, FunctionBlockIcon } from '../components/EngineeringIcons'
 import { PaneResizer, usePersistentSize } from '../components/PaneResizer'
 import { Btn, Group, Stack } from './ControlStudioDisplay'
 import { DownloadDialog, FilterDialog, AssignDialog } from './Dv09ControlStudio'
+import { conditionDelayAlarmDefError, type ConditionDelayAlarmDef } from '../engine/conditionDelayAlarms'
 import type { AlarmType, AnalogIndicator, AnalogOutputModule, AnyModule, MotorModule, PidModule } from '../engine/types'
 
 // Course DV-09 chapters 4-6: Control Studio for the analog, motor and regulatory modules created in DeltaV Explorer (LEVEL-101, LI-101,
@@ -265,7 +266,21 @@ function ParameterView({ tag, m, online, selected, hardware, onFilter, run }: {
     }
     for (const name of Object.keys(ao.parameters)) {
       if (selected !== null && selected !== name) continue
-      row(name, online ? <input aria-label={name} className="dv09-numfield" value={ao.parameters[name].value} readOnly /> : String(ao.parameters[name].value), 'Good')
+      row(
+        name,
+        online ? (
+          <NumField
+            label={name}
+            value={ao.parameters[name].value}
+            onCommit={n => {
+              if (!useStore.getState().setAoParameter(tag, name, n)) run(`Could not write ${name}`)
+            }}
+          />
+        ) : (
+          String(ao.parameters[name].value)
+        ),
+        'Good'
+      )
     }
   } else if (m.type === 'AI') {
     const ai = m
@@ -327,27 +342,142 @@ function ParameterView({ tag, m, online, selected, hardware, onFilter, run }: {
 
 function AlarmView({ tag, m, online, run }: { tag: string; m: AnyModule; online: boolean; run: (e: string | null | undefined) => void }): JSX.Element {
   const alarms = useStore(s => s.alarms)
+  const condDefs = useStore(s => s.conditionDelayAlarms)
+  const deployedTypes = useStore(s => s.customAlarmTypes.deployed)
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
+  const [creatingCustom, setCreatingCustom] = useState(false)
+  useEffect(() => {
+    if (!ctx) return
+    const close = (): void => setCtx(null)
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [ctx])
+
   const list = m.type === 'AI' || m.type === 'PID' ? ALARM_ORDER.map(t => m.alarms.find(a => a.type === t)).filter(a => !!a) : []
+  const customOnModule = Object.entries(condDefs).filter(([, d]) => d.hostTag === tag)
+  const typeNames = Object.keys(deployedTypes)
+
   return (
-    <div className="studio-pane studio-alarms">
+    <div
+      className="studio-pane studio-alarms"
+      data-alarm-view={tag}
+      onContextMenu={e => {
+        if (!online) {
+          e.preventDefault()
+          setCtx({ x: e.clientX, y: e.clientY })
+        }
+      }}
+    >
       <div className="studio-alarm-scroll">
         <table className="studio-param-table" aria-label={`${tag} alarm view`}>
           <thead><tr><th>Alarm</th><th>Type</th><th>Limit</th><th>Enabled</th><th>Priority</th><th>State</th></tr></thead>
           <tbody>
-            {list.length === 0 ? <tr><td colSpan={6}>No alarms are defined for this module.</td></tr> : list.map(a => {
-              const info = ALARM_NAMES[a!.type]!
-              const live = alarms.find(x => x.moduleTag === tag && x.type === a!.type)
-              return <tr key={a!.type} data-alarm={info.name}>
-                <td>{info.name}</td><td>{info.type}</td>
-                <td><NumField label={`${info.name} limit`} value={a!.limit ?? 0} disabled={online} onCommit={n => run(setBlockAlarm(tag, a!.type, { limit: n }))} /></td>
-                <td><input type="checkbox" aria-label={`${info.name} enabled`} disabled={online} checked={a!.enabled} onChange={e => run(setBlockAlarm(tag, a!.type, { enabled: e.target.checked }))} /></td>
-                <td>{a!.priority}</td><td>{live ? (live.active ? 'Active' : 'Return to normal') : 'Normal'}</td></tr>
-            })}
+            {list.length === 0 && customOnModule.length === 0 ? <tr><td colSpan={6}>No alarms are defined for this module.</td></tr> : <>
+              {list.map(a => {
+                const info = ALARM_NAMES[a!.type]!
+                const live = alarms.find(x => x.moduleTag === tag && x.type === a!.type)
+                return <tr key={a!.type} data-alarm={info.name}>
+                  <td>{info.name}</td><td>{info.type}</td>
+                  <td><NumField label={`${info.name} limit`} value={a!.limit ?? 0} disabled={online} onCommit={n => run(setBlockAlarm(tag, a!.type, { limit: n }))} /></td>
+                  <td><input type="checkbox" aria-label={`${info.name} enabled`} disabled={online} checked={a!.enabled} onChange={e => run(setBlockAlarm(tag, a!.type, { enabled: e.target.checked }))} /></td>
+                  <td>{a!.priority}</td><td>{live ? (live.active ? 'Active' : 'Return to normal') : 'Normal'}</td></tr>
+              })}
+              {customOnModule.map(([name, def]) => {
+                const live = alarms.find(x => x.id === `CONDALM.${name}`)
+                const pri = deployedTypes[def.customType]?.priority ?? 'ADVISORY'
+                return <tr key={`custom:${name}`} data-alarm={name}>
+                  <td>{name}</td><td>{def.customType}</td>
+                  <td>{def.conditionA} &amp; {def.conditionB} ({def.delaySeconds}s)</td>
+                  <td><input type="checkbox" checked readOnly disabled /></td>
+                  <td>{pri}</td><td>{live ? (live.active ? 'Active' : 'Return to normal') : 'Normal'}</td>
+                </tr>
+              })}
+            </>}
           </tbody>
         </table>
       </div>
       <div className="studio-pane-label">Alarm View — {tag}</div>
+      {ctx && (
+        <div className="ctx-menu" style={{ position: 'fixed', left: ctx.x, top: ctx.y }} onMouseDown={e => e.stopPropagation()}>
+          <button
+            className="ctx-item"
+            disabled={typeNames.length === 0}
+            title={typeNames.length === 0 ? 'Create and download a custom alarm type in Explorer > Setup > Alarm Types first' : undefined}
+            onClick={() => {
+              setCtx(null)
+              setCreatingCustom(true)
+            }}
+          >
+            New Custom Alarm...
+          </button>
+        </div>
+      )}
+      {creatingCustom && (
+        <StudioCustomAlarmDialog
+          hostTag={tag}
+          typeNames={typeNames}
+          onClose={() => setCreatingCustom(false)}
+        />
+      )}
     </div>
+  )
+}
+
+function StudioCustomAlarmDialog({
+  hostTag,
+  typeNames,
+  onClose
+}: {
+  hostTag: string
+  typeNames: string[]
+  onClose: () => void
+}): JSX.Element {
+  const [name, setName] = useState('UNSAFE_ALM')
+  const [customType, setCustomType] = useState(typeNames[0] ?? '')
+  const [conditionA, setConditionA] = useState(`'//${hostTag}/AI1/PV' > 900`)
+  const [conditionB, setConditionB] = useState(`'//XV-101/DI1/PV_D' = 0`)
+  const [delayText, setDelayText] = useState('20')
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = (): void => {
+    const candidate: ConditionDelayAlarmDef = {
+      hostTag,
+      customType,
+      conditionA,
+      conditionB,
+      delaySeconds: delayText.trim() ? Number(delayText) : NaN
+    }
+    const validation = conditionDelayAlarmDefError(candidate, useStore.getState().modules, useStore.getState().customAlarmTypes.deployed)
+    if (validation) {
+      setError(validation)
+      return
+    }
+    if (!useStore.getState().defineConditionDelayAlarm(name.trim().toUpperCase(), candidate)) {
+      setError('Custom alarm could not be created (check name and Can Configure key)')
+      return
+    }
+    onClose()
+  }
+
+  return (
+    <SimulatorDialog className="module-download-dialog dvd dvd-wide" label={`New Custom Alarm — ${hostTag}`} onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label>Alarm Name:<input aria-label="Custom alarm name" value={name} onChange={e => { setName(e.target.value.toUpperCase()); setError(null) }} /></label>
+        <label>Alarm Type:
+          <select aria-label="Custom alarm type" value={customType} onChange={e => setCustomType(e.target.value)}>
+            {typeNames.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        <label>Condition 1:<input aria-label="Custom alarm condition 1" value={conditionA} onChange={e => setConditionA(e.target.value)} /></label>
+        <label>Condition 2:<input aria-label="Custom alarm condition 2" value={conditionB} onChange={e => setConditionB(e.target.value)} /></label>
+        <label>Delay (seconds):<input aria-label="Custom alarm delay" type="number" min={0} step="any" value={delayText} onChange={e => setDelayText(e.target.value)} /></label>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={submit}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
   )
 }
 

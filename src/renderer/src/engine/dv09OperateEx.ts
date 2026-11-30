@@ -14,8 +14,8 @@ const store = () => usePictures.getState()
 const element = (pic: string, id: string): PicElement | undefined => store().pictures[pic]?.elements.find(e => e.id === id)
 const added = (pic: string): string => { const els = store().pictures[pic]?.elements ?? []; return els[els.length - 1]?.id ?? '' }
 
-/** The Data Entry Expert button of the DeltaV_ToolBox was clicked with a datalink selected. */
-export const expertOpened = (pic: string, expert: 'Data Entry Expert' | 'Visibility Expert'): void => log(pic, `${expert} opened`, 'DIAGNOSTIC')
+/** An Expert button of the DeltaV_ToolBox was clicked with an object selected. */
+export const expertOpened = (pic: string, expert: 'Data Entry Expert' | 'Visibility Expert' | 'Fill Expert'): void => log(pic, `${expert} opened`, 'DIAGNOSTIC')
 
 export type EntrySpec =
   | { kind: 'numeric'; low: number; high: number; fetchLimits: boolean; confirm?: boolean }

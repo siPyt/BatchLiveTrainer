@@ -4,6 +4,7 @@ import { SimulatorDialog } from './SimulatorDialog'
 import { useStore } from '../engine/store'
 import type { CharmFunctionality } from '../engine/hardware'
 import type { DownloadItem } from '../engine/controllerConfig'
+import { useChronicle } from '../engine/eventChronicle'
 import {
   assignCiocToController,
   assignWorkstationArea,
@@ -29,6 +30,7 @@ export type M2Dialog =
   | { t: 'charmProps'; cioc: string; slot: number }
   | { t: 'assignCioc'; cioc: string }
   | { t: 'downloadNetwork' }
+  | { t: 'chronicleProps' }
   | null
 
 export const useM2Ui = create<{ dlg: M2Dialog; open: (d: NonNullable<M2Dialog>) => void; close: () => void }>(set => ({
@@ -388,6 +390,52 @@ function DownloadControlNetworkDialog({ onClose }: { onClose: () => void }): JSX
   )
 }
 
+function AlarmsEventsPropsDialog({ onClose }: { onClose: () => void }): JSX.Element {
+  const configured = useChronicle(s => s.configured)
+  const configure = useChronicle(s => s.configure)
+  const download = useChronicle(s => s.download)
+  const [enabled, setEnabled] = useState(configured.enabled)
+  const [soe, setSoe] = useState(configured.soe)
+  const [name, setName] = useState(configured.name || 'PROPLUS')
+  const [description, setDescription] = useState('Workstation Event Chronicle')
+  const [downloadNow, setDownloadNow] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = (): void => {
+    const err = configure({ ...configured, enabled, soe, name: name.trim() })
+    if (err) { setError(err); return }
+    if (downloadNow) {
+      const dlErr = download()
+      if (dlErr) { setError(dlErr); return }
+    }
+    useStore.getState().logEvent('CONFIGURE', 'PROPLUS', `Alarms And Events Event Chronicle configured (enabled=${enabled}, SOE=${soe})`)
+    onClose()
+  }
+
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Alarms And Events Properties" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label className="lib-dlg-check">
+          <input type="checkbox" aria-label="Enable Event Chronicle" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Enable Event Chronicle
+        </label>
+        <label className="lib-dlg-check">
+          <input type="checkbox" aria-label="System SOE Collector" checked={soe} onChange={e => setSoe(e.target.checked)} /> System SOE Collector
+        </label>
+        <label>Name:<input aria-label="Event Chronicle Name" value={name} onChange={e => { setName(e.target.value); setError(null) }} /></label>
+        <label>Description:<input aria-label="Event Chronicle Description" value={description} onChange={e => setDescription(e.target.value)} /></label>
+        <label className="lib-dlg-check">
+          <input type="checkbox" aria-label="Download workstation Event Chronicle now" checked={downloadNow} onChange={e => setDownloadNow(e.target.checked)} /> Download Event Chronicle to workstation
+        </label>
+        <Err error={error} />
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={submit}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
+}
+
 export function Course7009M2DialogHost(): JSX.Element {
   const dlg = useM2Ui(s => s.dlg)
   const close = useM2Ui(s => s.close)
@@ -402,6 +450,7 @@ export function Course7009M2DialogHost(): JSX.Element {
       {(dlg?.t === 'charm' || dlg?.t === 'charmProps') && <CharmPropsDialog key={`${dlg.cioc}/${dlg.slot}`} cioc={dlg.cioc} slot={dlg.slot} onClose={close} />}
       {dlg?.t === 'assignCioc' && <AssignCiocDialog key={dlg.cioc} cioc={dlg.cioc} onClose={close} />}
       {dlg?.t === 'downloadNetwork' && <DownloadControlNetworkDialog onClose={close} />}
+      {dlg?.t === 'chronicleProps' && <AlarmsEventsPropsDialog onClose={close} />}
     </>
   )
 }

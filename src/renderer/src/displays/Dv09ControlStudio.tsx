@@ -100,9 +100,11 @@ export function Dv09ControlStudio({ tag }: { tag: string }): JSX.Element {
               <div>Diagram View — drag and drop a function block from the IO palette here
                 {m === undefined && <div className="exp-hint">Discrete Output for a discrete output module, Discrete Input for a discrete input module.</div>}</div>
             </div> :
-              <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <>
                 {cm.blocks.map((b, idx) => (
-                  <div key={b.name} className={'dv09-block' + (selected === b.name ? ' selected' : '')} data-block={b.name} role="button" tabIndex={0}
+                  <div key={b.name} className={'dv09-block' + (selected === b.name ? ' selected' : '')}
+                    style={{ left: 60 + idx * 230, top: 30 }}
+                    data-block={b.name} role="button" tabIndex={0}
                     onClick={() => select(b.name)}>
                     <div className="dv09-block-title">{b.name}<span className="dv09-block-icon" /></div>
                     {b.type === 'DO' ? <>
@@ -112,7 +114,7 @@ export function Dv09ControlStudio({ tag }: { tag: string }): JSX.Element {
                     <div className="dv09-block-foot">#{idx + 1}</div>
                   </div>
                 ))}
-              </div>}
+              </>}
           </div>
           <PaneResizer axis="y" sign={-1} value={bottomHeight} min={96} max={600} onChange={setBottomHeight} label="Resize parameter and alarm panel" />
           <div className="studio-bottom" style={{ height: bottomHeight }}>

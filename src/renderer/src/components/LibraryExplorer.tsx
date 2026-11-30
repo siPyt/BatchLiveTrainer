@@ -32,6 +32,7 @@ import type { TraditionalCard } from '../engine/traditionalIo'
 import { featureEnabled } from '../engine/systemPreferences'
 import { useFbUi, FieldbusTreeRows, FieldbusDetail, DeviceDefinitionRows } from './FieldbusUi'
 import { useM2Ui } from './Course7009M2Ui'
+import { useAlarmHelpUi } from './Course7009AlarmHelpUi'
 import { assignCiocToController, assignWorkstationArea, charmSlotName, recommissionToPlaceholder } from '../engine/course7009M2'
 
 const IO_CARD_LABEL: Record<string, string> = { AI: 'Analog Input', AO: 'Analog Output', DI: 'Discrete Input', DO: 'Discrete Output' }
@@ -549,6 +550,7 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
             { label: 'Explore', onClick: onWorkstation },
             ...(useUi.getState().course === 'DV-09' || useUi.getState().course === '7009' ? [{ label: 'Licensing ▸ Licensing Properties', onClick: onWorkstation }] : []),
             ...(useUi.getState().course === 'DV-09' || useUi.getState().course === '7009' ? [{ label: 'Download ▸ Workstation...', onClick: () => useSecUi.getState().open({ t: 'workstation' }) },
+              ...(useUi.getState().course === '7009' ? [{ label: 'Download ▸ Alarm Help...', onClick: () => useAlarmHelpUi.getState().open({ t: 'downloadWs', workstation: 'PROPLUS' }) }] : []),
               ...(batchOn ? [{ label: 'Download ▸ Batch Equipment...', onClick: () => useExecUi.getState().openDialog({ t: 'downloadEquipment' }) }] : [])] :
               [{ label: 'Download ▸ Workstation...', onClick: () => useExecUi.getState().openDialog({ t: 'downloadEquipment' }), disabled: batchOn ? undefined : 'Enable Batch in System Preferences first' }]),
             { label: 'Properties', onClick: onWorkstation }] }) }}
@@ -561,7 +563,8 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
             onClick={() => onSelect({ kind: 'alarmsEvents' })}
             onContextMenu={e => { onSelect({ kind: 'alarmsEvents' }); setMenu({ x: e.clientX, y: e.clientY, label: 'Alarms And Events', items: [
               { label: 'Explore', onClick: () => onSelect({ kind: 'alarmsEvents' }) },
-              { label: 'Assign Area...', onClick: () => useM2Ui.getState().open({ t: 'assignArea' }) }
+              { label: 'Assign Area...', onClick: () => useM2Ui.getState().open({ t: 'assignArea' }) },
+              { label: 'Properties', onClick: () => useM2Ui.getState().open({ t: 'chronicleProps' }) }
             ] }) }} />}
           {batchOn && <ExecutiveRows depth={depth + 3} selection={selection} onSelect={onSelect} />}
           {batchOn && <Row depth={depth + 3} icon={<BatchIcon kind="subsystem" />} label={<span>Batch Historian</span>}
@@ -807,7 +810,8 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
       return pane(<ContentsList rows={(main.hardware.workstationAreas ?? ['AREA_A']).map(a => ({
         key: a, icon: <DvIcon kind="area" />, name: a, type: 'Plant Area'
       }))} empty="No areas assigned." />,
-      <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignArea' })}>Assign Area...</button>)
+      <><button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignArea' })}>Assign Area...</button>
+        <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'chronicleProps' })}>Properties...</button></>)
     case 'ionet':
       return pane(<ContentsList rows={Object.values(main.hardware.ciocs ?? {}).filter(ci => ci.commissioned)
         .map(ci => ({ key: ci.tag, icon: <DvIcon kind="item" />, name: ci.tag, type: `CHARMs I/O Card${ci.assignedController ? ` (${ci.assignedController})` : ''}`, onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag }) }))}

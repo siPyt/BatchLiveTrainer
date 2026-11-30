@@ -88,20 +88,24 @@ function syncCharmTraditionalCards(cards: Record<string, TraditionalCard> | unde
     types.forEach((t, idx) => {
       if (!byType[t].length) return
       const id = `${cioc.assignedController}/CHARM_${cioc.tag}_${t}`
+      const prevCard = cards?.[id]
       kept[id] = {
         id,
         controllerTag: cioc.assignedController!,
         slot: 50 + idx,
         type: t,
         charm: { cioc: cioc.tag },
-        channels: byType[t].map((ch, i) => ({
-          channel: i + 1,
-          dst: ch.dst,
-          description: ch.description,
-          enabled: ch.enabled,
-          value: 0,
-          bad: false
-        }))
+        channels: byType[t].map((ch, i) => {
+          const prevCh = prevCard?.channels.find(p => p.dst === ch.dst)
+          return {
+            channel: i + 1,
+            dst: ch.dst,
+            description: ch.description,
+            enabled: ch.enabled,
+            value: prevCh?.value ?? 0,
+            bad: false
+          }
+        })
       }
     })
   }

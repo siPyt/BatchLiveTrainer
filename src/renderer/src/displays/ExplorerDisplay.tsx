@@ -5,7 +5,8 @@ import { isOperateCourse } from '../ui/courses'
 import { moduleAlarm, fmt, priorityRank } from '../utils/format'
 import { alarmFieldPath } from '../engine/alarmFields'
 import { isBuiltinTag, type NewModuleSpec } from '../engine/plant'
-import type { AnyModule, AlarmPriority, ModuleType, FbBlockType } from '../engine/types'
+import type { AnyModule, AlarmPriority, AlarmType, ModuleType, FbBlockType } from '../engine/types'
+import { alarmNameForType, useAlarmHelpUi } from '../components/Course7009AlarmHelpUi'
 import { ModuleIcon } from '../components/EngineeringIcons'
 import { PaneResizer, usePersistentSize } from '../components/PaneResizer'
 import { ModuleDisplayControls } from '../components/ModuleDisplayControls'
@@ -849,6 +850,13 @@ function ModuleProperties({
   const equipment = useStore((s) => s.equipment)
   const setModuleEquipment = useStore((s) => s.setModuleEquipment)
   const select = useUi((s) => s.select)
+  const [alarmMenu, setAlarmMenu] = useState<{ x: number; y: number; type: AlarmType; alarmName: string } | null>(null)
+  useEffect(() => {
+    if (!alarmMenu) return
+    const close = (): void => setAlarmMenu(null)
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [alarmMenu])
   const courseDatabase = useLibrary((s) => Object.keys(s.sims).length > 0)
   const builtin = isBuiltinTag(m.tag, courseDatabase)
   const emsInArea = Object.values(equipment).filter((em) => em.area === m.area)
@@ -970,11 +978,14 @@ function ModuleProperties({
             </thead>
             <tbody>
               {m.alarms.map((a) => {
+                const alarmName = alarmNameForType(a.type, a.label)
                 const unacked = activeAlarms.some(
                   (al) => al.moduleTag === m.tag && al.type === a.type && al.active && !al.acknowledged
                 )
+                const openProps = (): void => useAlarmHelpUi.getState().open({ t: 'props', tag: m.tag, alarmType: a.type, alarmName })
                 return (
-                <tr key={a.type}>
+                <tr key={a.type} data-module-alarm={alarmName} onDoubleClick={openProps}
+                  onContextMenu={(e) => { e.preventDefault(); setAlarmMenu({ x: e.clientX, y: e.clientY, type: a.type, alarmName }) }}>
                   <td>
                     <input
                       type="checkbox"
@@ -984,7 +995,7 @@ function ModuleProperties({
                   </td>
                   <td>
                     <span className={'prio-chip ' + a.priority.toLowerCase()} />
-                    {a.label}
+                    <span title={`${a.label} (${alarmName})`}>{alarmName}</span>
                   </td>
                   <td>
                     {a.limit !== undefined ? (
@@ -1041,6 +1052,15 @@ function ModuleProperties({
               })}
             </tbody>
           </table>
+        )}
+        {alarmMenu && (
+          <div className="ctx-menu" style={{ position: 'fixed', left: alarmMenu.x, top: alarmMenu.y }} onMouseDown={e => e.stopPropagation()}>
+            <div className="ctx-label">{alarmMenu.alarmName}</div>
+            <button className="ctx-item" onClick={() => {
+              useAlarmHelpUi.getState().open({ t: 'props', tag: m.tag, alarmType: alarmMenu.type, alarmName: alarmMenu.alarmName })
+              setAlarmMenu(null)
+            }}>Properties</button>
+          </div>
         )}
       </div>
     </div>

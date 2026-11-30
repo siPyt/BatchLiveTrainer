@@ -6,6 +6,7 @@ import { moduleNameError } from './naming'
 import { controllerIsDown } from './hardware'
 import { compositeDoBindingError, findDst } from './traditionalIo'
 import { usePictures } from './pictureStore'
+import { syncModuleAlarmHelpDownload } from './course7009AlarmHelp'
 import type { AnyModule, DiscreteInput } from './types'
 
 // Course DV-09 chapter 3 (DeltaV Control Modules): the Explorer / Control Studio authoring flow of a discrete module.
@@ -308,6 +309,7 @@ function deploy(tag: string, controller: string): void {
   const signature = cmSignature(tag)
   patchModule(tag, { downloaded: true, controllerTag: controller })
   cmExtensions.deployed?.(tag)
+  syncModuleAlarmHelpDownload(tag)
   setCms(cms => ({ ...cms, [tag]: { ...cms[tag], deployed: signature } }))
 }
 

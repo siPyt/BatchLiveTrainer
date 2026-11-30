@@ -21,7 +21,7 @@ const PALETTE: { name: string; hex: string }[] = [
 const colorName = (hex: string | undefined): string => PALETTE.find(p => p.hex === hex)?.name ?? ''
 
 export type ExtDialog =
-  | { kind: 'entry' | 'visibility' | 'rectcolor' | 'animations' | 'fill' | 'pump' | 'valve'; id: string }
+  | { kind: 'entry' | 'visibility' | 'rectcolor' | 'animations' | 'fill' | 'fill-direct' | 'pump' | 'valve'; id: string }
   | { kind: 'pumpcolor' | 'valvecolor' | 'actuatorcolor'; id: string }
 
 const sourceText = (el: PicElement): string => `DVSYS.${el.tag ?? ''}/${el.path ?? ''}${el.path && /\.A_/.test(el.path) ? '' : '.F_CV'}`
@@ -36,6 +36,7 @@ export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext:
     case 'rectcolor': return <RectColorDialog pic={pic} el={el} onClose={close} onMessage={setMessage} />
     case 'animations': return <BasicAnimationDialog el={el} onClose={close} onFill={() => setExt({ kind: 'fill', id: el.id })} />
     case 'fill': return <FillExpert pic={pic} el={el} onClose={() => setExt({ kind: 'animations', id: el.id })} onMessage={setMessage} />
+    case 'fill-direct': return <FillExpert pic={pic} el={el} onClose={close} onMessage={setMessage} />
     case 'pump': return <PumpDynamoDialog el={el} onClose={close} onColor={() => setExt({ kind: 'pumpcolor', id: el.id })} />
     case 'pumpcolor': return <PumpColorBy pic={pic} el={el} onClose={() => setExt({ kind: 'pump', id: el.id })} onMessage={setMessage} />
     case 'valve': return <ValveDynamoDialog el={el} onClose={close} onValve={() => setExt({ kind: 'valvecolor', id: el.id })} onActuator={() => setExt({ kind: 'actuatorcolor', id: el.id })} />
@@ -45,9 +46,10 @@ export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext:
 }
 
 /** The DeltaV_ToolBox buttons added by chapters 4-6. */
-export function ExtButtons({ pic, selected, onRectangle, onExpert }: { pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onExpert: (kind: 'entry' | 'visibility') => void }): JSX.Element {
+export function ExtButtons({ pic, selected, onRectangle, onExpert }: { pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onExpert: (kind: 'entry' | 'visibility' | 'fill-direct') => void }): JSX.Element {
   return <>
     <button aria-label="Rectangle" title="Rectangle" disabled={!pic} onClick={onRectangle}><span className="dv09-rect-glyph" /></button>
+    <button aria-label="Fill Expert" title="Fill Expert" disabled={!pic || selected?.type !== 'rectangle'} onClick={() => onExpert('fill-direct')}>▤</button>
     <button aria-label="Data Entry Expert" title="Data Entry Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('entry')}>⌨</button>
     <button aria-label="Visibility Expert" title="Visibility Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('visibility')}>👁</button>
   </>
@@ -186,8 +188,10 @@ function BasicAnimationDialog({ el, onClose, onFill }: { el: PicElement; onClose
   </SimulatorDialog>
 }
 
-/** Fill Expert (p4-19): Data Source, Direction, Direction Settings, Input Ranges, Fill Percentages. */
+/** Fill Expert (p4-19 / Course 7009 p180): Data Source, Direction, Direction Settings, Input Ranges, Fill Percentages. */
 function FillExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const modules = useStore(s => s.modules)
+  const picture = usePictures(s => s.pictures[pic])
   const [source, setSource] = useState(el.fill ? sourceText(el) : '')
   const [vertical, setVertical] = useState(el.fill?.vertical ?? false)
   const [fetch, setFetch] = useState(el.fill?.fetchLimits ?? false)
@@ -195,6 +199,12 @@ function FillExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicEleme
   const [high, setHigh] = useState(String(el.fill?.high ?? 100))
   const [error, setError] = useState<string | null>(null)
   const parsed = source.trim() ? parseDatalinkSource(source) : null
+  const candidateSources = [...new Set([
+    ...(picture?.elements.filter(e => e.type === 'datalink' && e.tag && e.path).map(e => sourceText(e)) ?? []),
+    ...Object.values(modules)
+      .filter(m => m.type === 'AI' || m.type === 'PID' || m.type === 'AO')
+      .map(m => `DVSYS.${m.tag}/${m.type === 'AI' ? 'AI1/PV' : m.type === 'PID' ? 'PID1/PV' : 'AO1/PV'}.F_CV`)
+  ])]
   const ok = (): void => {
     const e = setFill(pic, el.id, { source, vertical, fetchLimits: fetch, low: Number(low), high: Number(high) })
     if (e) setError(e); else { onMessage('Fill Percentage animation applied'); onClose() }
@@ -202,7 +212,11 @@ function FillExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicEleme
   void pictureLimits; void pictureSignal; void pictureSourcePaths
   return <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Fill Expert" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
-      <fieldset className="dvd-group"><legend>Fill Data Source</legend><label>Data Source:<input aria-label="Data Source" value={source} onChange={e => { setSource(e.target.value); setError(null) }} placeholder="DVSYS.MODULE/BLOCK/PARAMETER.F_CV" /></label>
+      <fieldset className="dvd-group"><legend>Fill Data Source</legend>
+        <label>Data Source:
+          <input aria-label="Data Source" list="dv09-fill-sources" value={source} onChange={e => { setSource(e.target.value); setError(null) }} placeholder="DVSYS.MODULE/BLOCK/PARAMETER.F_CV" />
+        </label>
+        <datalist id="dv09-fill-sources">{candidateSources.map(s => <option key={s} value={s} />)}</datalist>
         {parsed && 'error' in parsed && <p role="alert" className="lib-dlg-error">{parsed.error}</p>}</fieldset>
       <fieldset className="dvd-group"><legend>Direction</legend>
         <label className="lib-dlg-check"><input type="checkbox" aria-label="Vertical" checked={vertical} onChange={e => setVertical(e.target.checked)} /> Vertical</label>

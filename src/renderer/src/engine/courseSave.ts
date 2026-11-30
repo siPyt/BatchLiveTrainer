@@ -11,6 +11,7 @@ import { useDv09Cm } from './dv09Cm'
 import { usePictures } from './pictureStore'
 import { useDv09Ops } from './dv09Settings'
 import { useFlowColors } from './flowColorStore'
+import { useAlarmHelp } from './course7009AlarmHelp'
 
 // BatchLiveTrainer keeps the student's Course 7016 DV_School database between sessions: the configuration
 // built in Chapters 1-5 (classes, modules, unit/phase/EM configuration, assignments, downloads) and the
@@ -31,7 +32,7 @@ export const saveKeyFor = (c: ProjectCourse): string => (c === 'DV-09' ? DV09_SA
 const isOperateProject = (c: ProjectCourse): boolean => c === 'DV-09' || c === '7009'
 
 type Store = { getState: () => object; setState: (partial: Record<string, unknown>) => void }
-const STORES: Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 'historian' | 'campaigns' | 'dv09cm' | 'pictures' | 'dv09ops' | 'dv09flow', Store> = {
+const getStores = (): Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 'historian' | 'campaigns' | 'dv09cm' | 'pictures' | 'dv09ops' | 'dv09flow' | 'alarmHelp', Store> => ({
   main: useStore as unknown as Store,
   library: useLibrary as unknown as Store,
   batch: useBatch as unknown as Store,
@@ -43,8 +44,9 @@ const STORES: Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 
   dv09cm: useDv09Cm as unknown as Store,
   pictures: usePictures as unknown as Store,
   dv09ops: useDv09Ops as unknown as Store,
-  dv09flow: useFlowColors as unknown as Store
-}
+  dv09flow: useFlowColors as unknown as Store,
+  alarmHelp: useAlarmHelp as unknown as Store
+})
 
 export interface CourseSave { version: number; savedAt: number; stores: Record<string, Record<string, unknown>> }
 
@@ -59,7 +61,7 @@ function dataOf(state: object): Record<string, unknown> {
 
 export function courseSnapshot(): CourseSave {
   // The operator pictures of the DV-09 / 7009 projects (workshop pictures) are part of their databases; the 7016 save is unchanged.
-  const entries = Object.entries(STORES).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow') || isOperateProject(activeProject))
+  const entries = Object.entries(getStores()).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow' && k !== 'alarmHelp') || isOperateProject(activeProject))
   const stores = Object.fromEntries(entries.map(([k, s]) => [k, dataOf(s.getState())]))
   if (isOperateProject(activeProject)) stores.security = securityData()
   return { version: VERSION, savedAt: Date.now(), stores }
@@ -83,7 +85,7 @@ export function restoreCourseDatabase(text?: string | null): boolean {
     const saved = JSON.parse(raw) as CourseSave
     if (saved.version !== VERSION || !saved.stores?.main || !saved.stores.library) return false
     if (activeProject === '7016' && !saved.stores.library.process) return false
-    for (const [k, s] of Object.entries(STORES)) {
+    for (const [k, s] of Object.entries(getStores())) {
       const data = saved.stores[k]
       if (!data) continue
       // Only restore fields the current code still has, so an older save cannot inject stale shapes.

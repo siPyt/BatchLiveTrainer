@@ -23,6 +23,7 @@ import { HistorianDialogHost } from './components/HistorianUi'
 import { CampaignDialogHost } from './components/CampaignUi'
 import { ControllerDialogHost } from './components/ControllerUi'
 import { Course7009M2DialogHost } from './components/Course7009M2Ui'
+import { Course7009AlarmHelpHost } from './components/Course7009AlarmHelpUi'
 import { SerialDialogHost } from './components/SerialExplorerUi'
 import { SecurityDialogHost } from './components/SecurityExplorerUi'
 import { FieldbusDialogHost } from './components/FieldbusUi'
@@ -132,6 +133,7 @@ export function App(): JSX.Element {
       <CampaignDialogHost />
       <ControllerDialogHost />
       <Course7009M2DialogHost />
+      <Course7009AlarmHelpHost />
       <SerialDialogHost />
       <SecurityDialogHost />
       <FieldbusDialogHost />

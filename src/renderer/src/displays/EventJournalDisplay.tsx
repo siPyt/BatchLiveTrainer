@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
 import { clockString, dateString } from '../utils/format'
@@ -25,6 +25,9 @@ export function EventJournalDisplay(): JSX.Element {
   const openFaceplate = useUi((s) => s.openFaceplate)
   const [filter, setFilter] = useState<Filter>('ALL')
   const [search, setSearch] = useState('')
+  useEffect(() => {
+    useStore.getState().logEvent('DIAGNOSTIC', 'Process History View', 'Process History View (Event Chronicle) opened')
+  }, [])
 
   let rows = [...eventLog].reverse()
   if (filter !== 'ALL') rows = rows.filter((e) => e.category === filter)

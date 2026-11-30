@@ -12,6 +12,8 @@ import { moduleOwnUnacknowledgedAlarms } from '../utils/format'
 import { PidDetailDialog } from './PidDetailDialog'
 import { FfDeviceFaceplate } from './FfDeviceFaceplate'
 import { findFfDevice } from '../engine/deviceAlarms'
+import { alarmNameForType, useAlarmHelpUi } from '../components/Course7009AlarmHelpUi'
+import { alarmHelpKey, useAlarmHelp } from '../engine/course7009AlarmHelp'
 
 /** Keeps a faceplate render error inside its own window instead of blanking the whole app. */
 class FaceplateErrorBoundary extends Component<{ tag: string; children: ReactNode }, { error: Error | null }> {
@@ -112,6 +114,16 @@ function FaceplateWindow({ tag, x, y, zIndex }: { tag: string; x: number; y: num
   // DV09 real-DeltaV faceplate chrome: "Ack Alarm" acknowledges this module's
   // own active, unacknowledged alarm(s) directly, without opening Alarm Summary.
   const ownUnacked = moduleOwnUnacknowledgedAlarms(tag, alarms)
+  const wsHelp = useAlarmHelp((s) => s.workstationDownloaded)
+  const cfgHelp = useAlarmHelp((s) => s.configured)
+  const activeOwn = alarms.find((a) => a.moduleTag === tag && a.active)
+  const helpTargetAlarm =
+    (activeOwn && m.alarms.find((a) => a.type === activeOwn.type)) ??
+    m.alarms.find((a) => {
+      const k = alarmHelpKey(tag, alarmNameForType(a.type, a.label))
+      return wsHelp[k]?.enabled || cfgHelp[k]?.enabled
+    }) ??
+    m.alarms[0]
 
   let body: ReactNode = null
   switch (m.type) {
@@ -197,6 +209,22 @@ function FaceplateWindow({ tag, x, y, zIndex }: { tag: string; x: number; y: num
         <button className="fp-link-btn" onClick={() => setShowHelp((v) => !v)} title="About this faceplate">
           Help
         </button>
+        {helpTargetAlarm && (
+          <button
+            className="fp-link-btn"
+            aria-label="Alarm Help"
+            onClick={() =>
+              useAlarmHelpUi.getState().open({
+                t: 'faceplate',
+                tag,
+                alarmName: alarmNameForType(helpTargetAlarm.type, helpTargetAlarm.label)
+              })
+            }
+            title="View or modify ISA-18.2 Alarm Help for this module"
+          >
+            Alarm Help
+          </button>
+        )}
         {m.alarms.length > 0 && (
           <button className="fp-link-btn" disabled={ownUnacked.length === 0}
             onClick={() => ownUnacked.forEach((a) => ackAlarm(a.id))}
