@@ -18,15 +18,17 @@ import { useFlowColors } from './flowColorStore'
 // File -> New Course 7016 Project replaces the saved database with a fresh copy.
 
 export const COURSE_SAVE_KEY = 'batchlivetrainer.course7016.database.v1'
+export const COURSE_7009_SAVE_KEY = 'batchlivetrainer.course7009.database.v1'
 const DV09_SAVE_KEY = 'batchlivetrainer.dv09.database.v1'
 const VERSION = 1
 
 /** The class whose project is loaded; the 7016 project keeps its original storage key so existing saves still load. */
-export type ProjectCourse = '7016' | 'DV-09'
+export type ProjectCourse = '7016' | '7009' | 'DV-09'
 let activeProject: ProjectCourse = '7016'
 export const setActiveProject = (c: ProjectCourse): void => { activeProject = c }
 export const getActiveProject = (): ProjectCourse => activeProject
-export const saveKeyFor = (c: ProjectCourse): string => (c === 'DV-09' ? DV09_SAVE_KEY : COURSE_SAVE_KEY)
+export const saveKeyFor = (c: ProjectCourse): string => (c === 'DV-09' ? DV09_SAVE_KEY : c === '7009' ? COURSE_7009_SAVE_KEY : COURSE_SAVE_KEY)
+const isOperateProject = (c: ProjectCourse): boolean => c === 'DV-09' || c === '7009'
 
 type Store = { getState: () => object; setState: (partial: Record<string, unknown>) => void }
 const STORES: Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 'historian' | 'campaigns' | 'dv09cm' | 'pictures' | 'dv09ops' | 'dv09flow', Store> = {
@@ -56,10 +58,10 @@ function dataOf(state: object): Record<string, unknown> {
 }
 
 export function courseSnapshot(): CourseSave {
-  // The operator pictures of the DV-09 project (workshop pictures) are part of its database; the 7016 save is unchanged.
-  const entries = Object.entries(STORES).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow') || activeProject === 'DV-09')
+  // The operator pictures of the DV-09 / 7009 projects (workshop pictures) are part of their databases; the 7016 save is unchanged.
+  const entries = Object.entries(STORES).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow') || isOperateProject(activeProject))
   const stores = Object.fromEntries(entries.map(([k, s]) => [k, dataOf(s.getState())]))
-  if (activeProject === 'DV-09') stores.security = securityData()
+  if (isOperateProject(activeProject)) stores.security = securityData()
   return { version: VERSION, savedAt: Date.now(), stores }
 }
 
@@ -89,7 +91,7 @@ export function restoreCourseDatabase(text?: string | null): boolean {
       s.setState(Object.fromEntries(Object.entries(data).filter(([f]) => known.has(f))))
     }
     const state = useStore.getState()
-    if (activeProject === 'DV-09' && saved.stores.security) {
+    if (isOperateProject(activeProject) && saved.stores.security) {
       useSecurity.setState(Object.fromEntries(Object.entries(saved.stores.security).filter(([f]) => (SECURITY_FIELDS as readonly string[]).includes(f))))
     }
     if (activeProject !== '7016') return true

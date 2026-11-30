@@ -40,6 +40,8 @@ export const libraryHooks = {
   controllerDownload: [] as ((controller: string) => { downloaded: string[]; warnings: string[] })[],
   /** Called after the Course 7016 project (or any project) is (re)installed. */
   reset: [] as ((course: boolean) => void)[],
+  /** Called after the Course 7009 project is installed (seeds DeltaV.grf without circular imports). */
+  course7009Install: [] as (() => void)[],
   /** Extra objects (equipment modules) that belong to an area and are assigned with it. */
   areaTags: [] as ((area: string) => string[])[],
   /** Assigning a plant area also assigns the unit modules of its process cells. */

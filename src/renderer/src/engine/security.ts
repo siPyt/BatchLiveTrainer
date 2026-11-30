@@ -203,7 +203,7 @@ function applyPassword(user: DvUser, password: string, forceChange: boolean): Dv
     passwordHistory: appendHistory(user.passwordHistory, passwordFingerprint(user.name, user.password)) }
 }
 
-export type SecurityScope = '7016' | 'DV-09'
+export type SecurityScope = '7016' | '7009' | 'DV-09'
 
 interface SecurityState {
   users: DvUser[]
@@ -422,10 +422,10 @@ export const useSecurity = create<SecurityState>((set, get) => ({
 
   enterSecurityScope: (scope) => {
     const keep = (users: DvUser[]): string => (users.some((u) => u.name === get().currentUser) ? get().currentUser : 'admin')
-    if (scope === 'DV-09') {
+    if (scope === 'DV-09' || scope === '7009') {
       const users = dv09Users()
       set({ scope, users, groups: dv09Groups(), lockAssignments: {}, workstation: null, passwordPolicy: defaultPasswordPolicy(), currentUser: keep(users) })
-    } else if (get().scope === 'DV-09') {
+    } else if (get().scope === 'DV-09' || get().scope === '7009') {
       const saved = readWorkstation()
       const users = saved?.users ?? DEFAULT_USERS
       set({ scope, users, groups: saved?.groups ?? DEFAULT_GROUPS, lockAssignments: saved?.lockAssignments ?? {}, workstation: saved, passwordPolicy: defaultPasswordPolicy(), currentUser: keep(users) })
@@ -667,7 +667,7 @@ export const useSecurity = create<SecurityState>((set, get) => ({
       downloadedAt: Date.now()
     }
     set({ workstation: config })
-    if (get().scope !== 'DV-09') persistWorkstation(config)
+    if (get().scope === '7016') persistWorkstation(config)
     return null
   },
 
