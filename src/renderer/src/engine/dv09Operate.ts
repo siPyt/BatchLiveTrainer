@@ -9,6 +9,7 @@ import { ensureUserRef } from './dv09Settings'
 // Course DV-09 chapter 3: the DeltaV Operate (Configure / Run) workflow on top of the picture model (pictureStore).
 
 export const OVW_REF = 'OVW_REF'
+export const DELTAV_PIC = 'DELTAV'
 export const MAIN_TEMPLATE_TEXT = 'Template'
 
 export type OperateMode = 'configure' | 'run'
@@ -58,6 +59,36 @@ export function ensureStandardPictures(): void {
     width: PICTURE_TEMPLATES.MAIN.width, height: PICTURE_TEMPLATES.MAIN.height,
     elements: [{ id: 'OVW1', type: 'text', x: 400, y: 280, content: 'Overview', fontSize: 32, bold: true, color: '#1d3b5c' }] } } })
 }
+
+/** Course 7009 (DeltaV v15.LTS, pp 46-47 and 57): DeltaV.grf is the default picture of DeltaV Operate (with Overview and Configuration Assistant). */
+export function ensureCourse7009Pictures(): void {
+  ensureStandardPictures()
+  const current = usePictures.getState().pictures
+  if (!current[DELTAV_PIC]) {
+    const base: Picture = {
+      name: DELTAV_PIC,
+      template: 'MAIN',
+      background: '#dce9f5',
+      width: PICTURE_TEMPLATES.MAIN.width,
+      height: PICTURE_TEMPLATES.MAIN.height,
+      nextPicture: 'Ovw_ref.grf',
+      elements: [
+        { id: 'DV7009_PANEL', type: 'rectangle', x: 690, y: 28, width: 230, height: 320, color: '#004b87', backgroundColor: '#004b87' },
+        { id: 'DV7009_OVW', type: 'button', x: 736, y: 98, content: 'Overview', target: 'Ovw_ref.grf' },
+        { id: 'DV7009_CFG', type: 'text', x: 718, y: 215, content: 'Configuration Assistant', fontSize: 18, bold: true, color: '#ffffff' },
+        { id: 'DV7009_BRAND', type: 'text', x: 48, y: 530, content: 'DELTAV', fontSize: 34, bold: true, color: '#6b7785' },
+        { id: 'DV7009_EMR', type: 'text', x: 745, y: 534, content: 'EMERSON', fontSize: 24, bold: true, color: '#004b87' }
+      ]
+    }
+    const picture: Picture = { ...base, saved: pictureSignature(base) }
+    usePictures.setState(s => ({ pictures: { ...s.pictures, [DELTAV_PIC]: picture } }))
+  }
+  if (useOperate.getState().open.length === 0) {
+    useOperate.setState({ mode: 'run', open: [DELTAV_PIC], active: DELTAV_PIC })
+  }
+}
+
+libraryHooks.course7009Install.push(() => ensureCourse7009Pictures())
 
 /** New Picture dialog: Picture Name + the main template (which has objects on it, slide 3-25). */
 export function createMainPicture(name: string, template = 'main'): string | null {

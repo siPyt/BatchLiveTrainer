@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DvUserManager } from '../components/DvUserManager'
+import { isOperateCourse } from '../ui/courses'
 import { useUi } from '../ui/uiStore'
 import { PasswordPolicyEditor, UserAccountPolicy } from '../components/AccountPolicyPanel'
 import { useStore } from '../engine/store'
@@ -25,7 +26,7 @@ const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8
 
 export function UserManagerDisplay(): JSX.Element {
   const course = useUi((s) => s.course)
-  return course === 'DV-09' ? <DvUserManager /> : <LegacyUserManager />
+  return isOperateCourse(course) ? <DvUserManager /> : <LegacyUserManager />
 }
 
 function LegacyUserManager(): JSX.Element {

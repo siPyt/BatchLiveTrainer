@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../engine/store'
 import { isPidTargetMode, PID_TARGET_MODES, pidExecutionBad, pidModeFieldsError, pidNormalMode, pidPermittedModes } from '../engine/pidModes'
 import { useUi } from '../ui/uiStore'
+import { isOperateCourse } from '../ui/courses'
 import { fmt } from '../utils/format'
 import { FbdCanvas } from '../components/FbdCanvas'
 import { PaneResizer, usePersistentSize } from '../components/PaneResizer'
@@ -51,9 +52,10 @@ let vcPrompting: string | null = null
 
 /** Course DV-09 modules created in DeltaV Explorer (chapter 3) open in their own editor; every other module opens the standard Studio. */
 export function ControlStudioDisplay(): JSX.Element {
+  useEffect(() => { useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Control Studio', 'DeltaV Control Studio launched') }, [])
   const studioTag = useUi((s) => s.studioTag)
   const managed = useDv09Cm(s => !!studioTag && !!s.cms[studioTag])
-  const loop = useDv09Cm(s => !!studioTag && isLoopCm(s.cms[studioTag])); const dv09 = useUi(s => s.course) === 'DV-09'
+  const loop = useDv09Cm(s => !!studioTag && isLoopCm(s.cms[studioTag])); const dv09 = isOperateCourse(useUi(s => s.course))
   const sfcModule = useStore(s => !!studioTag && !!s.sfcs[studioTag])
   const openObject = useStore(s => !!studioTag && !!s.modules[studioTag])
   // Course DV-09 chapter 7: a control module SFC (SFC-T101) opens in the SFC editor of Control Studio.
@@ -84,7 +86,7 @@ function Dv09EmptyStudio(): JSX.Element {
 
 /** File > New: course DV-09 asks for the Algorithm type first (a Sequential Function Chart is created here, other types as before). */
 function NewDialogHost({ area, onClose }: { area: string; onClose: () => void }): JSX.Element {
-  const dv09 = useUi(s => s.course) === 'DV-09'
+  const dv09 = isOperateCourse(useUi(s => s.course))
   const [generic, setGeneric] = useState(false)
   if (dv09 && !generic) return <Dv09StudioNewDialog onClose={onClose} onOtherAlgorithm={() => setGeneric(true)} />
   return <NewControlModuleDialog initialArea={area} onClose={onClose} />

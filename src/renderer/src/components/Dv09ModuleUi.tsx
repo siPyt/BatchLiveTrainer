@@ -4,6 +4,7 @@ import { useStore } from '../engine/store'
 import { createBlankModule, nameInUse } from '../engine/dv09Cm'
 import { moduleNameError } from '../engine/naming'
 import { useUi } from '../ui/uiStore'
+import { isOperateCourse } from '../ui/courses'
 import { openOperate } from '../ui/dv09Operate'
 
 // Course DV-09 chapter 3 in DeltaV Explorer: the New Control Module dialog (Object name), the Operate toolbar buttons (p3-20, p3-21).
@@ -39,7 +40,7 @@ export function Dv09NewModuleDialog({ area, onClose, onCreated }: { area: string
 /** The Explorer toolbar buttons that launch DeltaV Operate (Run) and DeltaV Operate (Configure). */
 export function Dv09OperateButtons(): JSX.Element {
   const course = useUi(s => s.course)
-  if (course !== 'DV-09') return <></>
+  if (!isOperateCourse(course)) return <></>
   return <>
     <span className="dvx-tsep" />
     <button className="dvx-tool" title="DeltaV Operate (Run)" aria-label="DeltaV Operate (Run)" onClick={() => openOperate('run')}>

@@ -1,0 +1,31 @@
+import type { useStore } from './store'
+import type { useSecurity } from './security'
+import type { useSystem } from './systemPreferences'
+import type { useLibrary } from './libraryStore'
+import type { usePictures } from './pictureStore'
+import type { WModule } from './workshops'
+import type { StepCheck } from './workshopChecks'
+import { COURSE_7009_CHAPTER1 } from './course7009Ch1Workshops'
+import { checkCourse7009Ch1 } from './course7009Ch1Checks'
+
+export interface Course7009Ctx {
+  main: ReturnType<typeof useStore.getState>
+  security: ReturnType<typeof useSecurity.getState>
+  system: ReturnType<typeof useSystem.getState>
+  library: ReturnType<typeof useLibrary.getState>
+  pictures: ReturnType<typeof usePictures.getState>['pictures']
+}
+
+export interface Course7009Chapter {
+  number: number
+  prefix: string
+  module: WModule
+  check: (ctx: Course7009Ctx) => StepCheck[]
+}
+
+export const COURSE_7009_CHAPTERS: Course7009Chapter[] = [
+  { number: 1, prefix: '7009-ch1-', module: COURSE_7009_CHAPTER1, check: ctx => checkCourse7009Ch1(ctx.main.eventLog, ctx.pictures) }
+]
+
+export const course7009ChapterFor = (workshopId: string): Course7009Chapter | undefined =>
+  COURSE_7009_CHAPTERS.find(c => workshopId.startsWith(c.prefix))

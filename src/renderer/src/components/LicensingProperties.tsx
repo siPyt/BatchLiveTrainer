@@ -12,7 +12,7 @@ export function LicensingProperties(): JSX.Element {
   const files = useLicensing(s => s.files)
   const license = useMemo(() => licenseReport({ AI: report.byType.AI.referenced, AO: report.byType.AO.referenced,
     DI: report.byType.DI.referenced, DO: report.byType.DO.referenced }, files), [report, files])
-  const dv09 = useUi(s => s.course === 'DV-09')
+  const dv09 = useUi(s => s.course === 'DV-09' || s.course === '7009')
   const counts = `${report.byType.AO.referenced},${report.byType.AI.referenced},${report.byType.DO.referenced},${report.byType.DI.referenced}`
   // Course DV-09 chapter 6 workshop: the student records the DST counts shown here before and after configuring FIC-102.
   useEffect(() => {

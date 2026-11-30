@@ -1,5 +1,5 @@
 import type { DisplayId } from './uiStore'
-import type { CourseId } from './courses'
+import { isOperateCourse, type CourseId } from './courses'
 
 export const DISPLAY_NAVIGATION: { id: DisplayId; label: string; operator: boolean }[] = [
   { id: 'process', label: 'Process (ED_CENTER_BATCH)', operator: true },
@@ -35,10 +35,13 @@ const BATCH_ONLY: DisplayId[] = ['process', 'batchhelp', 'batchlist', 'unackprom
 
 export function navigationFor(course: CourseId): { id: DisplayId; label: string; operator: boolean }[] {
   return DISPLAY_NAVIGATION
-    .filter(n => course !== 'DV-09' || !BATCH_ONLY.includes(n.id))
-    .filter(n => course === 'DV-09' || !DV09_ONLY.includes(n.id))
-    .map(n => (n.id === 'workshops' ? { ...n, label: `Course ${course} Workshops` } : n))
+    .filter(n => !isOperateCourse(course) || !BATCH_ONLY.includes(n.id))
+    .filter(n => isOperateCourse(course) || !DV09_ONLY.includes(n.id))
+    .map(n =>
+      n.id === 'workshops' ? { ...n, label: `Course ${course} Workshops` } :
+      n.id === 'dv09process' && course === '7009' ? { ...n, label: 'Simulated Process (7009, PLANT_AREA_A)' } : n
+    )
 }
 
 /** The display a class opens to and returns to with Home / Up. */
-export const homeDisplayFor = (course: CourseId): DisplayId => (course === 'DV-09' ? 'dv09process' : 'process')
+export const homeDisplayFor = (course: CourseId): DisplayId => (isOperateCourse(course) ? 'dv09process' : 'process')

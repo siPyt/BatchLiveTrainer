@@ -8,7 +8,7 @@ export function useDatabaseClient(name: string): void {
   const close = useSystem((s) => s.closeClient)
   useEffect(() => {
     register(name)
-    // Class DV-09: closing the application's window disconnects it from the database, as in DeltaV.
-    return () => { if (useUi.getState().course === 'DV-09') close(name) }
+    // Classes DV-09 and 7009: closing the application's window disconnects it from the database, as in DeltaV.
+    return () => { const c = useUi.getState().course; if (c === 'DV-09' || c === '7009') close(name) }
   }, [name, register, close])
 }

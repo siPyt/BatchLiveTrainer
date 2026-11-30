@@ -32,7 +32,7 @@ export function AlarmSummary(): JSX.Element {
   const [localColumns, setColumns] = useState<AlarmColumnKey[]>(() => loadAlarmColumns())
   const [columnPickerOpen, setColumnPickerOpen] = useState(false)
   // Course DV-09 chapter 13: the columns are those saved with alarmList.grf (Quick Edit > Properties > Columns), not a browser setting.
-  const dv09 = useUi((s) => s.course) === 'DV-09'
+  const dv09 = useUi((s) => s.course === 'DV-09' || s.course === '7009')
   const ops = useDv09Ops()
   const columns = dv09 ? effectiveAlarmColumns(ops) : localColumns
   const [bannerMenu, setBannerMenu] = useState<{ x: number; y: number } | null>(null)

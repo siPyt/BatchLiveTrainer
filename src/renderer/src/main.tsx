@@ -25,10 +25,10 @@ const bootedProject = savedProject()
 if (bootProject()) useStore.getState().logEvent('CONFIGURE', bootedProject === 'DV-09' ? 'DV-09' : 'DV_School', `Saved Course ${bootedProject} database restored`)
 startCourseAutosave()
 // Stay on the same screen across reloads and keep the display awake (an idle tab that sleeps reloads to Process).
-// A saved DV-09 project with no saved screen position opens on the DV-09 home display, not the hidden Batch Process picture.
-if (!restoreUiSession() && bootedProject === 'DV-09') {
-  useUi.getState().setCourse('DV-09')
-  useUi.getState().navigate(homeDisplayFor('DV-09'))
+// A saved DV-09 or 7009 project with no saved screen position opens on its home display, not the hidden Batch Process picture.
+if (!restoreUiSession() && (bootedProject === 'DV-09' || bootedProject === '7009')) {
+  useUi.getState().setCourse(bootedProject)
+  useUi.getState().navigate(homeDisplayFor(bootedProject))
 }
 startUiSessionSave()
 startKeepAwake()

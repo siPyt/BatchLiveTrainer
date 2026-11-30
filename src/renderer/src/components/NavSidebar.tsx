@@ -1,4 +1,5 @@
 import { useStore } from '../engine/store'
+import { isOperateCourse } from '../ui/courses'
 import { useUi, type DisplayId } from '../ui/uiStore'
 
 interface NavNode {
@@ -30,11 +31,15 @@ const UTILITIES: NavNode[] = [{ id: 'system', label: 'System Preferences', ico: 
 
 export function NavSidebar(): JSX.Element {
   const display = useUi((s) => s.display)
+  const course = useUi((s) => s.course)
   const navigate = useUi((s) => s.navigate)
   const openFaceplate = useUi((s) => s.openFaceplate)
   const modules = useStore((s) => s.modules)
 
   const favorites = ['LI-104', 'LI-204', 'LI-304', 'XV-101'].filter(tag => modules[tag])
+  const displays: NavNode[] = isOperateCourse(course)
+    ? [{ id: 'dv09process', label: course === '7009' ? 'Simulated Process (7009)' : 'Process Diagram (DV-09)', ico: '▣' }]
+    : DISPLAYS
 
   return (
     <div className="nav-sidebar">
@@ -44,11 +49,11 @@ export function NavSidebar(): JSX.Element {
         onClick={() => navigate('workshops')}
       >
         <span className="ico">🎓</span>
-        Course 7016 Workshops
+        {`Course ${course} Workshops`}
       </div>
 
       <div className="nav-section">Displays</div>
-      {DISPLAYS.map((n) => (
+      {displays.map((n) => (
         <div
           key={n.id}
           className={'nav-item' + (display === n.id ? ' active' : '')}

@@ -4,9 +4,9 @@ import { useUi } from '../ui/uiStore'
 import { usePictures, type PicElement, type Picture } from '../engine/pictureStore'
 import { FONT_FAMILIES, pictureSourcePaths, PICTURE_TEMPLATES, DYNAMO_SETS } from '../engine/pictureObjects'
 import {
-  useOperate, logOperate, ensureStandardPictures, createMainPicture, setBackgroundColor, addDatalink, addText, setObjectColor,
+  useOperate, logOperate, ensureStandardPictures, ensureCourse7009Pictures, createMainPicture, setBackgroundColor, addDatalink, addText, setObjectColor,
   setTextCaption, setTextFont, deleteElement, addDynamo, setPictureNavigation, savePicture, pictureDirty, parseDatalinkSource, pictureKey,
-  OVW_REF
+  OVW_REF, DELTAV_PIC
 } from '../engine/dv09Operate'
 import { followPictureLink } from '../ui/dv09Operate'
 import { SimulatorDialog } from '../components/SimulatorDialog'
@@ -31,8 +31,9 @@ const SET_ITEMS: Record<string, string[]> = { frsModules: FRS_ITEMS, Tanks: ['Ta
 const VALVES2 = Array.from({ length: 17 }, (_, i) => `Valve${i + 1}`)
 const DND_DYNAMO = 'application/x-dv09-dynamo'
 
-/** DeltaV Operate shows Tank101, Ovw_ref and alarmList the way the manual spells them. */
+/** DeltaV Operate shows DeltaV, Tank101, Ovw_ref and alarmList the way the manual spells them. */
 export function displayName(key: string): string {
+  if (key === DELTAV_PIC) return 'DeltaV'
   if (key === OVW_REF) return 'Ovw_ref'
   if (key === 'ALARMLIST') return 'alarmList'
   if (key === 'USER_REF') return 'User_Ref'
@@ -67,7 +68,12 @@ export function OperateDv09(): JSX.Element {
   const configure = mode === 'configure'
   const pic = active ? pictures[active] : undefined
 
-  useEffect(() => { ensureStandardPictures() }, [])
+  useEffect(() => {
+    if (useUi.getState().course === '7009') ensureCourse7009Pictures()
+    else ensureStandardPictures()
+    const events = useStore.getState().eventLog
+    if (events[events.length - 1]?.description !== 'DeltaV Operate launched') logOperate('DeltaV Operate launched')
+  }, [])
   useEffect(() => {
     if (requestedPicture && requestedRun) openPicture(requestedPicture, 'run')
   }, [requestedPicture, requestedRun])

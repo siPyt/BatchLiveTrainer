@@ -1,9 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useUi, type DisplayId } from '../ui/uiStore'
 import { useProgress } from '../engine/progressStore'
 import { COURSE, type Workshop } from '../engine/workshops'
 import { DV09_COURSE } from '../engine/dv09Course'
 import { dv09ChapterFor } from '../engine/dv09Registry'
+import { COURSE_7009 } from '../engine/course7009'
+import { course7009ChapterFor } from '../engine/course7009Registry'
+import { usePictures } from '../engine/pictureStore'
+import { openOperate } from '../ui/dv09Operate'
+import { useFlexLockUi } from '../components/FlexLockOverlay'
 import { useSecurity } from '../engine/security'
 import { useStore } from '../engine/store'
 import type { StepCheck } from '../engine/workshopChecks'
@@ -38,9 +43,12 @@ export function WorkshopsDisplay(): JSX.Element {
   const done = useProgress((s) => s.done)
   const navigate = useUi((s) => s.navigate)
   const course = useUi((s) => s.course)
-  const modules = course === 'DV-09' ? DV09_COURSE : COURSE
+  const modules = course === 'DV-09' ? DV09_COURSE : course === '7009' ? COURSE_7009 : COURSE
   const all = modules.flatMap((m) => m.workshops)
   const [selId, setSelId] = useState<string>(all[0]?.id ?? '')
+  useEffect(() => {
+    if (!all.some((w) => w.id === selId)) setSelId(all[0]?.id ?? '')
+  }, [course, all, selId])
   const sel = all.find((w) => w.id === selId) ?? all[0]
 
   const pct = (w: Workshop): number => {
@@ -57,7 +65,7 @@ export function WorkshopsDisplay(): JSX.Element {
     return (
       <div className="display workshops" data-course-placeholder={course}>
         <div className="ws-detail">
-          <div className="exp-empty">Class {course} is not built out yet. Choose Class 7016 or Class DV-09 in the class selector (top bar, next to the display selector) for the workshops.</div>
+          <div className="exp-empty">Class {course} is not built out yet. Choose Class 7016, Class 7009 or Class DV-09 in the class selector (top bar, next to the display selector) for the workshops.</div>
         </div>
       </div>
     )
@@ -135,10 +143,14 @@ function WorkshopPanel({
     batchCategories: batch.categories, unitClasses: batch.unitClasses, units: batch.units, contained: batch.contained,
     assignments: library.assignments, modules, transfers: library.transfers, sims: library.sims, runSince: blendersDownloadedAt(em.deployed)
   }
+  const course = useUi((s) => s.course)
   const chapter = dv09ChapterFor(w.id)
+  const chapter7009 = course7009ChapterFor(w.id)
   const main = useStore()
   const security = useSecurity()
+  const pictures = usePictures((s) => s.pictures)
   const checks: StepCheck[] | null =
+    chapter7009 ? chapter7009.check({ main, security, system, library, pictures }) :
     chapter ? chapter.check({ main, security, system, library }) :
     w.id === '7016-ch7-drain' ? checkCourse7016Ch7(batch, eventLog, namedSets) :
     w.id.startsWith('7016-ch8-') ? checkCourse7016Ch8(batch, eventLog) :
@@ -193,8 +205,23 @@ function WorkshopPanel({
                 {verdictFor(st.id)!.verdict === 'verified' ? '✓ Verified' : verdictFor(st.id)!.verdict === 'manual' ? 'Manual' : 'Not yet'} — {verdictFor(st.id)!.detail}
               </span>
             )}
+            {(st.id === '7009-1a-4' || st.id === '7009-1a-5' || st.id === '7009-1a-6') && (
+              <button className="tbtn sm" onClick={() => {
+                if (st.id === '7009-1a-4') {
+                  main.logEvent('SECURITY', security.currentUser, 'Workstation locked (FlexLock)')
+                  security.lockWorkstation()
+                } else {
+                  useFlexLockUi.getState().openBar()
+                }
+              }}>
+                Open FlexLock ↗
+              </button>
+            )}
             {st.goto && (
-              <button className="tbtn sm" onClick={() => onNavigate(st.goto!)}>
+              <button className="tbtn sm" onClick={() => {
+                if (course === '7009' && st.goto === 'builder') openOperate('run')
+                else onNavigate(st.goto!)
+              }}>
                 Open ↗
               </button>
             )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
+import { isOperateCourse } from '../ui/courses'
 import { moduleAlarm, fmt, priorityRank } from '../utils/format'
 import { alarmFieldPath } from '../engine/alarmFields'
 import { isBuiltinTag, type NewModuleSpec } from '../engine/plant'
@@ -109,6 +110,7 @@ function statusText(m: AnyModule): { text: string; color: string } {
 
 export function ExplorerDisplay(): JSX.Element {
   useDatabaseClient('DeltaV Explorer')
+  useEffect(() => { useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Explorer', 'DeltaV Explorer launched') }, [])
   const signaturesEnabled = useSystem((s) => s.features.signaturePolicies)
   const modules = useStore((s) => s.modules)
   const sfcs = useStore(s => s.sfcs)
@@ -166,7 +168,8 @@ export function ExplorerDisplay(): JSX.Element {
   const libraryClasses = useLibrary(s => s.classes)
   const sims = useLibrary(s => s.sims)
   const hardwareControllers = useStore(s => s.hardware.controllers)
-  const dv09 = useUi(s => s.course) === 'DV-09'
+  const course = useUi(s => s.course)
+  const dv09 = isOperateCourse(course)
   const dv09Cms = useDv09Cm(s => s.cms)
   const [dv09Download, setDv09Download] = useState<string | null>(null)
   const [dv09Upload, setDv09Upload] = useState<string | null>(null)
@@ -288,7 +291,7 @@ export function ExplorerDisplay(): JSX.Element {
       setMenu({ x: event.clientX, y: event.clientY, kind: 'sfc', target: sfc.name })
     }} />
 
-  const databaseName = Object.keys(sims).length ? 'DV_School' : 'DeltaV_System'
+  const databaseName = Object.keys(sims).length || course === '7009' ? 'DV_School' : 'DeltaV_System'
   const areaContents = (area: string): { mods: AnyModule[]; ems: EquipmentModule[]; areaSfcs: SfcDef[]; unassigned: AnyModule[]; unassignedSfcs: SfcDef[] } => {
     const mods = list.filter((m) => m.area === area)
     const ems = Object.values(equipment).filter((em) => em.area === area)
@@ -670,13 +673,13 @@ export function ExplorerDisplay(): JSX.Element {
                 setNamedSetPropertiesRequest(previous => ({ name: menu.target, serial: (previous?.serial ?? 0) + 1 }))
                 setMenu(null)
               }}>Properties...</button>
-              <button className="ctx-item" onClick={() => { if (useUi.getState().course === 'DV-09') useSecUi.getState().open({ t: 'export', kind: 'named-sets', names: [menu.target] }); else setSetupView('export'); setMenu(null) }}>{useUi.getState().course === 'DV-09' ? 'Export' : 'Export...'}</button>
+              <button className="ctx-item" onClick={() => { if (isOperateCourse(useUi.getState().course)) useSecUi.getState().open({ t: 'export', kind: 'named-sets', names: [menu.target] }); else setSetupView('export'); setMenu(null) }}>{isOperateCourse(useUi.getState().course) ? 'Export' : 'Export...'}</button>
             </>
           ) : menu.kind === 'strategies' ? (
             <>
               <div className="ctx-label">Control Strategies</div>
               <button className="ctx-item" onClick={newArea}>New Area</button>
-              <button className="ctx-item" onClick={() => { if (useUi.getState().course === 'DV-09') useSecUi.getState().open({ t: 'export', kind: 'control-strategies', names: [] }); else setSetupView('export'); setMenu(null) }}>{useUi.getState().course === 'DV-09' ? 'Export' : 'Export...'}</button>
+              <button className="ctx-item" onClick={() => { if (isOperateCourse(useUi.getState().course)) useSecUi.getState().open({ t: 'export', kind: 'control-strategies', names: [] }); else setSetupView('export'); setMenu(null) }}>{isOperateCourse(useUi.getState().course) ? 'Export' : 'Export...'}</button>
             </>
           ) : menu.kind === 'setupProps' ? (
             <>

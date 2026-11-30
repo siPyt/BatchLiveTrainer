@@ -63,8 +63,10 @@ const ENTRIES_DV09: [string, SystemFeature | null][] = [
 const DB_ICONS = ['Create Database', 'Delete Database', 'Copy Database', 'Rename Database', 'Sync Workstations', 'Backup & Restore', 'Set Server Host', 'Set Active Database',
   'Register Database from File', 'Clean Database', 'Database Connections', 'Version Control Configuration', 'Version Control Snapshot', 'Version Control Synchronize', 'Daily Export Enable or Disable', 'Migrate Configuration']
 
+import { isOperateCourse } from '../ui/courses'
+
 export function SystemPreferencesDisplay(): JSX.Element {
-  const dv09 = useUi((s) => s.course) === 'DV-09'
+  const dv09 = isOperateCourse(useUi((s) => s.course))
   const entries = dv09 ? ENTRIES_DV09 : ENTRIES
   const helpText = dv09 ? HELP_DV09 : HELP
   const features = useSystem((s) => s.features)

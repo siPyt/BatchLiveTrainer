@@ -94,8 +94,9 @@ export function ControlNetworkPanel(): JSX.Element {
       <div>
         <div className="batch-panel-head">Control Network</div>
         <div data-dropzone="network" style={zoneStyle('network')} {...dropZone('network', null)}>
+          <div data-network-node="PROPLUS" style={{ marginBottom: commissioned.length ? 4 : 6 }}>PROPLUS · ProfessionalPLUS workstation</div>
           {commissioned.length === 0 ? <span className="exp-empty sm">Drop a decommissioned controller here to commission it.</span> :
-            commissioned.map((c) => <div key={c.tag}>{c.tag} · {c.controlNetworkAddress}{hardware.controllerAreas?.[c.tag] ? ` · area ${hardware.controllerAreas[c.tag]}` : ''}</div>)}
+            commissioned.map((c) => <div key={c.tag} data-network-node={c.tag}>{c.tag} · {c.controlNetworkAddress}{hardware.controllerAreas?.[c.tag] ? ` · area ${hardware.controllerAreas[c.tag]}` : ''}</div>)}
         </div>
         <div style={{ marginTop: 6 }}><b>Placeholders</b></div>
         {placeholders.length === 0 && <div className="exp-empty sm">No placeholders.</div>}

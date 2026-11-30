@@ -35,7 +35,7 @@ export function SfcPropertiesDialog({ name, target, onClose }: {
   name: string; target: SfcPropertiesTarget; onClose: () => void
 }): JSX.Element {
   const modules = useStore(s => s.modules)
-  const dv09 = useUi(s => s.course) === 'DV-09'
+  const dv09 = useUi(s => s.course === 'DV-09' || s.course === '7009')
   const present = (text: string): string => dv09 ? dv09ExpressionText(text, modules, useStore.getState().namedSets.configured) : text
   const context = { ...sfcExpressionContext(useStore.getState(), name), stepId: target.step.id }
   const initial = target.kind === 'action' && target.index !== null ? target.step.actions[target.index] : defaultAction(modules)

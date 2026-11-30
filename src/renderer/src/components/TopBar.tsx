@@ -7,7 +7,7 @@ import { courseSnapshot, getActiveProject, restoreCourseDatabase, saveCourseData
 import { ConfirmDialog } from './AppNotices'
 import { clockString, dateString } from '../utils/format'
 import { homeDisplayFor, navigationFor } from '../ui/displayNavigation'
-import { COURSES } from '../ui/courses'
+import { COURSES, isOperateCourse } from '../ui/courses'
 import { newProjectForActiveClass, openCourse } from '../ui/courseSwitch'
 import { openOperate } from '../ui/dv09Operate'
 import { OperatorRibbonIcon, type RibbonIconKind } from './OperatorRibbonIcon'
@@ -196,10 +196,10 @@ export function TopBar(): JSX.Element {
       </div>
       <div className="operator-ribbon action-ribbon" role="toolbar" aria-label="Display actions">
         <RibbonButton icon="eye" label="Show navigation sidebar" pressed={navigationOpen} onClick={toggleNavigation} />
-        <RibbonButton icon="display" label="Process" onClick={() => (course === 'DV-09' ? openOperate('run') : navigate('process'))} />
+        <RibbonButton icon="display" label="Process" onClick={() => (isOperateCourse(course) ? openOperate('run') : navigate('process'))} />
         <RibbonButton icon="info" label="Event Journal" onClick={() => navigate('journal')} />
         <RibbonButton icon="sfc" label="SFC Charts" onClick={() => navigate('sfc')} />
-        <RibbonButton icon="help" label="Course 7016 Workshops" onClick={() => navigate('workshops')} />
+        <RibbonButton icon="help" label={`Course ${course} Workshops`} onClick={() => navigate('workshops')} />
         <RibbonButton icon="forward" label="Next display in history" disabled={histIndex >= histLen - 1} onClick={forward} />
         <RibbonButton icon="alarm" label="Alarm List" onClick={() => navigate('alarms')} />
         <span className="ribbon-separator" />
@@ -231,7 +231,7 @@ export function TopBar(): JSX.Element {
           { label: '🔑 User Manager', onClick: () => navigate('users') },
           { label: '⚙ System Preferences', onClick: () => navigate('system') },
           { label: '▣ DeltaV Applications', onClick: () => navigate('applications') },
-          { label: '🎓 Course 7016 Workshops', onClick: () => navigate('workshops') }
+          { label: `🎓 Course ${course} Workshops`, onClick: () => navigate('workshops') }
         ]}
       />
         <div className="spacer" />
@@ -266,7 +266,7 @@ export function TopBar(): JSX.Element {
           const next = COURSES.find(c => c.id === event.target.value)
           if (!next) return
           if (!openCourse(next.id)) { window.alert(`Class ${next.id} could not be opened: it needs the Can Configure key and an unlocked workstation.`); return }
-          if (!next.built) window.alert(`Class ${next.id} is not built out yet. Only classes 7016 and DV-09 have workshops and checks so far.`)
+          if (!next.built) window.alert(`Class ${next.id} is not built out yet. Only classes 7016, 7009 and DV-09 have workshops and checks so far.`)
         }}>
         {COURSES.map(c => <option key={c.id} value={c.id}>{`Class ${c.id}${c.built ? '' : ' (not built yet)'}`}</option>)}
       </select>

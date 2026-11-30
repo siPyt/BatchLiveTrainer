@@ -10,11 +10,11 @@ import { homeDisplayFor } from './displayNavigation'
 
 const ACTIVE_KEY = 'batchlivetrainer.activeProject'
 
-const isProject = (v: unknown): v is ProjectCourse => v === '7016' || v === 'DV-09'
+const isProject = (v: unknown): v is ProjectCourse => v === '7016' || v === '7009' || v === 'DV-09'
 
 export function installProject(c: ProjectCourse): boolean {
-  if (c === '7016') useSecurity.getState().enterSecurityScope('7016')
-  return c === 'DV-09' ? useLibrary.getState().installDv09Project() : useLibrary.getState().installCourseProject()
+  if (c === '7016') { useSecurity.getState().enterSecurityScope('7016'); return useLibrary.getState().installCourseProject() }
+  return c === '7009' ? useLibrary.getState().install7009Project() : useLibrary.getState().installDv09Project()
 }
 
 /** The project that was open when the app last closed (7016 when nothing is stored). */

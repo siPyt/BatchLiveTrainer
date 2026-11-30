@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClassicControlValve, ClassicLabel, ClassicPipe, ClassicPump, ClassicSanitaryValve, ClassicTank, ClassicTitle, PALE_BG, PALE_BORDER, PALE_TEXT } from '../components/ClassicGraphics'
+import { useUi } from '../ui/uiStore'
 
 /**
  * Placeholder for the Chapter 5 process diagram (DV-09 manual, page 5-12, "Workshop - Creating a Motor Control Module"):
@@ -64,6 +65,7 @@ function Text({ x, y, children, anchor = 'start' }: { x: number; y: number; chil
 
 /** The drawing itself, shared by the home display and the Operate panel. Coordinates follow the manual slide (900 x 675). */
 export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: boolean; svgRef?: React.RefObject<SVGSVGElement>; aspect?: number }): JSX.Element {
+  const course = useUi(s => s.course)
   const PIPE = 1.6
   const grey = '#9aa5ae'
   // A window wider than the picture adds canvas equally left and right; the drawing keeps its size.
@@ -73,7 +75,7 @@ export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: 
     <svg ref={svgRef} viewBox={`${left} 95 ${width} ${PICTURE_H}`} className="dv09-pdiag-svg" preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="Tank, pump XI-2 ZX-2, valves and the MTR-102 controller I/O cards">
       <rect x={left} y={95} width={width} height={PICTURE_H} fill={PALE_BG} />
-      {title && <ClassicTitle x={440} y={122} text="Workshop – Creating a Motor Control Module" />}
+      {title && <ClassicTitle x={440} y={122} text={course === '7009' ? 'Course 7009 – Simulated Process (PLANT_AREA_A, 7009-PID01)' : 'Workshop – Creating a Motor Control Module'} />}
 
       {/* controller and its I/O cards: CTLR / MTR-102, DI and DO */}
       <g fill={grey} stroke={PALE_BORDER} strokeWidth={1.3}>
@@ -118,7 +120,7 @@ export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: 
         <ClassicControlValve x={671} y={497} position={0} tag="" label="" />
       </g>
 
-      {title && <ClassicLabel x={440} y={598} text="Placeholder - Course DV-09 page 5-12 - static drawing, no live values yet" />}
+      {title && <ClassicLabel x={440} y={598} text={course === '7009' ? 'Course 7009 training rig (T-101, MTR-102, XV-101, FIC-102) — open DeltaV Operate for DeltaV.grf' : 'Placeholder - Course DV-09 page 5-12 - static drawing, no live values yet'} />}
     </svg>
   )
 }

@@ -42,10 +42,12 @@ function paramValue(m: AnyModule | undefined, param: PicParam): string {
   return '—'
 }
 
-/** Class DV-09 shows DeltaV Operate (Configure / Run) as the manual describes it; every other class keeps the Display Builder. */
+import { isOperateCourse } from '../ui/courses'
+
+/** Classes DV-09 and 7009 show DeltaV Operate (Configure / Run) as the manual describes it; every other class keeps the Display Builder. */
 export function DisplayBuilder(): JSX.Element {
   const course = useUi(s => s.course)
-  return course === 'DV-09' ? <OperateDv09 /> : <StandardDisplayBuilder />
+  return isOperateCourse(course) ? <OperateDv09 /> : <StandardDisplayBuilder />
 }
 
 function StandardDisplayBuilder(): JSX.Element {

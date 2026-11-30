@@ -101,6 +101,8 @@ interface LibraryState {
   installCourseProject: () => boolean
   /** Class DV-09: an empty plant with one decommissioned controller (course p1-52) that the student commissions in Chapter 1. */
   installDv09Project: () => boolean
+  /** Class 7009: DV_School Implementation I database (AREA_A, workstation PROPLUS, decommissioned controller CTLR-02F896, default DeltaV picture). */
+  install7009Project: () => boolean
 
   newCategory: (parent: string | null) => Result<string>
   renameCategory: (name: string, next: string) => Result<string>
@@ -343,6 +345,25 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     usePictures.setState({ pictures: {} })
     useSecurity.getState().enterSecurityScope('DV-09')
     log('DV-09', 'Course DV-09 training database loaded: plant area AREA_A and decommissioned controller CTLR-02F896 (four I/O cards installed)')
+    return true
+  },
+
+  install7009Project: () => {
+    if (!requireUnlockedLock('CAN_CONFIGURE', 'New Project (course 7009)')) return false
+    useStore.getState().newProject('blank')
+    useStore.setState(s => ({
+      areas: ['AREA_A'],
+      modules: {},
+      hardware: { ...s.hardware, controllers: { [DV09_CONTROLLER]: dv09Controller() }, traditionalCards: {}, simulatedWiring: DV09_SIM_WIRING },
+      namedSets: { configured: {}, deployed: {} },
+      rev: s.rev + 1
+    }))
+    set({ ...empty() })
+    libraryHooks.reset.forEach(fn => fn(true))
+    usePictures.setState({ pictures: {} })
+    libraryHooks.course7009Install.forEach(fn => fn())
+    useSecurity.getState().enterSecurityScope('7009')
+    log('DV_School', 'Course 7009 training database loaded: plant area AREA_A, workstation PROPLUS and decommissioned controller CTLR-02F896 (four I/O cards installed)')
     return true
   },
 

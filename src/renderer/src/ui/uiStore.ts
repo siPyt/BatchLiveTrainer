@@ -2,7 +2,7 @@ import { bannerThresholdError, loadBannerThresholds, saveBannerThresholds, type 
 import { create } from 'zustand'
 import { useStore } from '../engine/store'
 import { resolvePictureTarget, usePictures } from '../engine/pictureStore'
-import { DEFAULT_COURSE, type CourseId } from './courses'
+import { DEFAULT_COURSE, isOperateCourse, type CourseId } from './courses'
 
 export type DisplayId =
   | 'alarms'
@@ -261,7 +261,7 @@ export const useUi = create<UiState>((set, get) => ({
     }
     set({ sfcName: key, selectedTag: key })
     // Course DV-09: a control module SFC opens in Control Studio (chapter 7), not on the SFC Charts page.
-    if (get().course === 'DV-09' && useStore.getState().sfcLifecycle[key]) { get().openStudio(key); return true }
+    if (isOperateCourse(get().course) && useStore.getState().sfcLifecycle[key]) { get().openStudio(key); return true }
     get().navigate('sfc')
     return true
   },
