@@ -144,13 +144,14 @@ function WorkshopPanel({
     assignments: library.assignments, modules, transfers: library.transfers, sims: library.sims, runSince: blendersDownloadedAt(em.deployed)
   }
   const course = useUi((s) => s.course)
+  const subscribedAreas = useUi((s) => s.subscribedAreas)
   const chapter = dv09ChapterFor(w.id)
   const chapter7009 = course7009ChapterFor(w.id)
   const main = useStore()
   const security = useSecurity()
   const pictures = usePictures((s) => s.pictures)
   const checks: StepCheck[] | null =
-    chapter7009 ? chapter7009.check({ main, security, system, library, pictures }) :
+    chapter7009 ? chapter7009.check({ main, security, system, library, pictures, subscribedAreas }) :
     chapter ? chapter.check({ main, security, system, library }) :
     w.id === '7016-ch7-drain' ? checkCourse7016Ch7(batch, eventLog, namedSets) :
     w.id.startsWith('7016-ch8-') ? checkCourse7016Ch8(batch, eventLog) :

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useStore } from './store'
 import { usePictures } from './pictureStore'
 import { useSecurity } from './security'
+import { initialCourse7009Cioc, START_CIOC } from './course7009M2'
 import { controllerIsDown, type Controller } from './hardware'
 import { DV09_SIM_WIRING } from './traditionalIo'
 import { moduleNameError } from './naming'
@@ -354,7 +355,15 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     useStore.setState(s => ({
       areas: ['AREA_A'],
       modules: {},
-      hardware: { ...s.hardware, controllers: { [DV09_CONTROLLER]: dv09Controller() }, traditionalCards: {}, simulatedWiring: DV09_SIM_WIRING },
+      hardware: {
+        ...s.hardware,
+        controllers: { [DV09_CONTROLLER]: dv09Controller() },
+        traditionalCards: {},
+        ciocs: { [START_CIOC]: initialCourse7009Cioc() },
+        workstationAreas: ['AREA_A'],
+        placeholders: {},
+        simulatedWiring: DV09_SIM_WIRING
+      },
       namedSets: { configured: {}, deployed: {} },
       rev: s.rev + 1
     }))

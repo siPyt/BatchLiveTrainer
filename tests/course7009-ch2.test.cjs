@@ -1,0 +1,216 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const test = require('node:test')
+const ts = require('typescript')
+
+for (const ext of ['.ts', '.tsx']) require.extensions[ext] = (module, filename) => {
+  module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
+  }).outputText, filename)
+}
+
+const { useStore } = require('../src/renderer/src/engine/store.ts')
+const { useLibrary } = require('../src/renderer/src/engine/libraryStore.ts')
+const { useSecurity } = require('../src/renderer/src/engine/security.ts')
+const { usePictures } = require('../src/renderer/src/engine/pictureStore.ts')
+const { useOperate } = require('../src/renderer/src/engine/dv09Operate.ts')
+const { useUi } = require('../src/renderer/src/ui/uiStore.ts')
+const { openCourse } = require('../src/renderer/src/ui/courseSwitch.ts')
+const { getActiveProject, setActiveProject } = require('../src/renderer/src/engine/courseSave.ts')
+const { computeDownloadPending } = require('../src/renderer/src/engine/downloadPending.ts')
+const { COURSE } = require('../src/renderer/src/engine/workshops.ts')
+const { DV09_COURSE } = require('../src/renderer/src/engine/dv09Course.ts')
+const { COURSE_7009 } = require('../src/renderer/src/engine/course7009.ts')
+const {
+  START_CIOC,
+  COURSE_7009_START_CONTROLLER,
+  assignWorkstationArea,
+  recordControllerStatusHelp,
+  decommissionToPlaceholder,
+  recommissionToPlaceholder,
+  commissionCioc,
+  autoSenseCioc,
+  configureCharmSlot,
+  assignCiocToController,
+  downloadControlNetwork
+} = require('../src/renderer/src/engine/course7009M2.ts')
+const { checkCourse7009Ch2, COURSE_7009_TRAD_PLAN, COURSE_7009_CHARM_PLAN } = require('../src/renderer/src/engine/course7009Ch2Checks.ts')
+
+const M = () => useStore.getState()
+
+function withCourse7009(fn) {
+  const prevProject = getActiveProject()
+  const stores = [useStore, useLibrary, useSecurity, usePictures, useOperate, useUi]
+  const before = stores.map(s => s.getState())
+  const mem = new Map()
+  const win = global.window, storage = global.localStorage
+  global.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) }
+  global.window = { localStorage: global.localStorage, alert: () => {}, confirm: () => true }
+  try {
+    setActiveProject('7016')
+    useSecurity.setState({ currentUser: 'admin', locked: false, lockAssignments: {}, workstation: null })
+    assert.equal(openCourse('7009'), true)
+    fn()
+  } finally {
+    setActiveProject(prevProject)
+    stores.forEach((s, i) => s.setState(before[i], true))
+    if (win === undefined) delete global.window; else global.window = win
+    if (storage === undefined) delete global.localStorage; else global.localStorage = storage
+  }
+}
+
+const verdicts = () => Object.fromEntries(
+  checkCourse7009Ch2(M().areas, M().hardware, M().eventLog, useUi.getState().subscribedAreas).map(c => [c.id, c.verdict])
+)
+
+test('Module 2 Workshop 1 – Defining Plant Areas: create PLANT_AREA_A, PLANT_AREA_B, and assign PLANT_AREA_A to PROPLUS Alarms and Events', () => withCourse7009(() => {
+  assert.deepEqual(M().areas, ['AREA_A'])
+  assert.deepEqual(M().hardware.workstationAreas, ['AREA_A'])
+  assert.equal(verdicts()['7009-2a-1'], 'pending')
+
+  assert.equal(M().createArea('PLANT_AREA_A'), true)
+  assert.equal(verdicts()['7009-2a-1'], 'verified')
+  assert.equal(verdicts()['7009-2a-2'], 'pending')
+
+  assert.equal(M().createArea('PLANT_AREA_B'), true)
+  assert.equal(verdicts()['7009-2a-2'], 'verified')
+  assert.equal(verdicts()['7009-2a-3'], 'pending')
+
+  assert.equal(assignWorkstationArea('PLANT_AREA_A'), null)
+  assert.deepEqual(M().hardware.workstationAreas, ['AREA_A', 'PLANT_AREA_A'])
+  assert.equal(verdicts()['7009-2a-3'], 'verified')
+}))
+
+test('Module 2 Workshop 2 – Commissioning the Controller: identify, commission + auto-sense, Help status indicators, identify commissioned, decommission to placeholder, recommission', () => withCourse7009(() => {
+  // Step 1: Identify decommissioned controller
+  assert.equal(M().identifyController(COURSE_7009_START_CONTROLLER, true), true)
+  assert.equal(verdicts()['7009-2c-1'], 'pending')
+  assert.equal(M().identifyController(COURSE_7009_START_CONTROLLER, false), true)
+  assert.equal(verdicts()['7009-2c-1'], 'verified')
+
+  // Step 2: Commission with Name, Description, networkRedundant & Auto-sense I/O
+  assert.equal(M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR',
+    description: 'Course 7009 controller',
+    area: null,
+    hardwareAlarms: true,
+    networkRedundant: true,
+    timeSyncIntegrity: false,
+    redundant: false
+  }), null)
+  assert.equal(verdicts()['7009-2c-2'], 'pending', 'Auto-sense is required')
+  assert.equal(M().autoSenseController('CTLR'), true)
+  assert.equal(verdicts()['7009-2c-2'], 'verified')
+
+  // Step 3: View Status indicators Help
+  recordControllerStatusHelp('CTLR')
+  assert.equal(verdicts()['7009-2c-3'], 'verified')
+
+  // Step 4: Identify commissioned controller
+  assert.equal(M().identifyController('CTLR', true), true)
+  assert.equal(M().identifyController('CTLR', false), true)
+  assert.equal(verdicts()['7009-2c-4'], 'verified')
+
+  // Step 5: Decommission to placeholder
+  assert.equal(decommissionToPlaceholder('CTLR'), null)
+  assert.equal(M().hardware.controllers.CTLR, undefined)
+  assert.ok(M().hardware.placeholders.CTLR, 'placeholder remains in Control Network')
+  assert.ok(M().hardware.controllers[COURSE_7009_START_CONTROLLER], 'hardware returns to Decommissioned Nodes')
+  assert.equal(verdicts()['7009-2c-5'], 'verified')
+  assert.equal(verdicts()['7009-2c-6'], 'pending')
+
+  // Step 6: Re-commission onto placeholder
+  assert.equal(recommissionToPlaceholder(COURSE_7009_START_CONTROLLER, 'CTLR'), null)
+  assert.equal(M().hardware.controllers.CTLR.commissioned, true)
+  assert.equal(M().hardware.placeholders.CTLR, undefined)
+  assert.equal(Object.keys(M().hardware.traditionalCards).length, 4, 'cards remain attached to CTLR')
+  assert.equal(verdicts()['7009-2c-6'], 'verified')
+}))
+
+test('Module 2 Workshops 3A, 3B & 4 – Traditional DSTs, CHARM DSTs (uniqueness enforced), Control Network Download and Diagnostics', () => withCourse7009(() => {
+  M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR', description: 'Course 7009 controller', area: null, hardwareAlarms: false, networkRedundant: true, timeSyncIntegrity: false, redundant: false
+  })
+  M().autoSenseController('CTLR')
+
+  // Workshop 3A: Configure Traditional DSTs
+  for (const plan of COURSE_7009_TRAD_PLAN) {
+    plan.dsts.forEach((dst, idx) => {
+      assert.equal(M().configureTraditionalChannel(`CTLR/C0${plan.slot}`, idx + 1, { dst, enabled: true, description: dst }), true)
+    })
+  }
+  const vTrad = verdicts()
+  assert.deepEqual([vTrad['7009-2t-1'], vTrad['7009-2t-2'], vTrad['7009-2t-3'], vTrad['7009-2t-4']], ['verified', 'verified', 'verified', 'verified'])
+
+  // Workshop 3B: Commission CIOC, auto-sense CHARMs, enforce no duplicate DST with Traditional I/O, configure LT-1C..ZX-2C, assign to CTLR
+  assert.equal(commissionCioc(START_CIOC, 'CIOC', 'CHARMs I/O Card'), null)
+  assert.equal(autoSenseCioc('CIOC'), null)
+  assert.equal(verdicts()['7009-2m-1'], 'verified')
+
+  // Duplicate DST name against Traditional I/O is rejected (PDF pp 90, 95)
+  assert.match(configureCharmSlot('CIOC', 1, { functionality: 'Analog Input 4-20mA', dst: 'LT-1', enabled: true }), /already used on Traditional I\/O/)
+
+  for (const plan of COURSE_7009_CHARM_PLAN) {
+    assert.equal(configureCharmSlot('CIOC', plan.slot, {
+      functionality: plan.functionality,
+      dst: plan.baseDst ? `${plan.baseDst}C` : `CHM1-0${plan.slot}`,
+      enabled: plan.enabled
+    }), null)
+  }
+  assert.equal(verdicts()['7009-2m-2'], 'verified')
+  assert.equal(verdicts()['7009-2m-3'], 'pending')
+  assert.equal(assignCiocToController('CIOC', 'CTLR'), null)
+  assert.equal(verdicts()['7009-2m-3'], 'verified')
+
+  // Workshop 4: Download Control Network (Verify required) & Launch Diagnostics after download
+  assert.equal(computeDownloadPending().anyController, true)
+  M().logEvent('DIAGNOSTIC', 'DeltaV Diagnostics', 'DeltaV Diagnostics launched')
+  assert.equal(verdicts()['7009-2d-3'], 'pending', 'Diagnostics before download does not count')
+
+  const unverified = downloadControlNetwork(false)
+  assert.equal(unverified.ok, true)
+  assert.equal(verdicts()['7009-2d-1'], 'verified')
+  assert.equal(verdicts()['7009-2d-2'], 'pending', 'Verify the configuration must be checked')
+
+  const verified = downloadControlNetwork(true)
+  assert.equal(verified.ok, true)
+  assert.equal(computeDownloadPending().anyController, false, 'all blue triangles are cleared')
+  assert.equal(verdicts()['7009-2d-2'], 'verified')
+  assert.equal(verdicts()['7009-2d-3'], 'pending')
+
+  M().logEvent('DIAGNOSTIC', 'DeltaV Diagnostics', 'DeltaV Diagnostics launched')
+  assert.equal(verdicts()['7009-2d-3'], 'verified')
+}))
+
+test('Module 2 CHARM-only path: exact LT-1..ZX-2 CHARM DSTs verify Workshop 3B and Workshop 4 without Traditional DSTs', () => withCourse7009(() => {
+  M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR', description: 'CHARM controller', area: null, hardwareAlarms: false, networkRedundant: true, timeSyncIntegrity: false, redundant: false
+  })
+  assert.equal(commissionCioc(START_CIOC, 'CIOC', ''), null)
+  assert.equal(autoSenseCioc('CIOC'), null)
+  for (const plan of COURSE_7009_CHARM_PLAN) {
+    assert.equal(configureCharmSlot('CIOC', plan.slot, {
+      functionality: plan.functionality,
+      dst: plan.baseDst || `CHM1-0${plan.slot}`,
+      enabled: plan.enabled
+    }), null)
+  }
+  assert.equal(assignCiocToController('CIOC', 'CTLR'), null)
+  assert.equal(downloadControlNetwork(true).ok, true)
+  M().logEvent('DIAGNOSTIC', 'DeltaV Diagnostics', 'DeltaV Diagnostics launched')
+  const v = verdicts()
+  assert.deepEqual([v['7009-2m-1'], v['7009-2m-2'], v['7009-2m-3'], v['7009-2d-1'], v['7009-2d-2'], v['7009-2d-3']],
+    ['verified', 'verified', 'verified', 'verified', 'verified', 'verified'])
+}))
+
+test('Course 7009 Module 1 + Module 2 step IDs are unique and do not collide with 7016 or DV-09', () => {
+  const ids7009 = COURSE_7009.flatMap(m => m.workshops).flatMap(w => w.steps).map(s => s.id)
+  assert.equal(new Set(ids7009).size, ids7009.length)
+  const other = new Set([
+    ...COURSE.flatMap(m => m.workshops).flatMap(w => w.steps).map(s => s.id),
+    ...DV09_COURSE.flatMap(m => m.workshops).flatMap(w => w.steps).map(s => s.id)
+  ])
+  assert.deepEqual(ids7009.filter(id => other.has(id)), [])
+  const checkIds = checkCourse7009Ch2([], { controllers: {}, carriers: {}, baseplates: {} }, [], null).map(c => c.id)
+  assert.deepEqual(checkIds.filter(id => !ids7009.includes(id)), [])
+})

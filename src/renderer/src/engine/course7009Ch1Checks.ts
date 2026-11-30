@@ -24,26 +24,12 @@ export function checkCourse7009Ch1(events: EventLogEntry[], pictures: Record<str
   const diagnosticsLaunched = events.some(e => e.category === 'DIAGNOSTIC' && /^DeltaV Diagnostics launched/.test(e.description))
 
   return [
-    check('7009-1a-4', logonAt >= 0, logonAt >= 0
-      ? 'Step 4. Logged on to DeltaV through FlexLock / DeltaV Logon as admin123'
-      : 'Step 4. Click Lock Workstation (FlexLock) and log on to DeltaV as admin123 with password admin123'),
-    check('7009-1a-5', optionsOpened, optionsOpened
-      ? 'Step 5. Opened the upper-left FlexLock menu and inspected the FlexLock options'
-      : 'Step 5. Left-click the lock icon in the upper-left corner of the FlexLock window'),
-    check('7009-1a-6', windowsDesktop, windowsDesktop
-      ? 'Step 6. Selected Windows Desktop in the FlexLock window after completing DeltaV Logon'
-      : 'Step 6. Click Windows Desktop in the FlexLock window after logging on as admin123'),
-    check('7009-1a-7', explorerLaunched, explorerLaunched
-      ? 'Step 7a. Launched DeltaV Explorer (Control Network: PROPLUS; Decommissioned Nodes: CTLR-02F896)'
-      : 'Step 7a. Launch DeltaV Explorer'),
-    check('7009-1a-8', studioLaunched, studioLaunched
-      ? 'Step 7b. Launched DeltaV Control Studio'
-      : 'Step 7b. Launch Control Studio'),
-    check('7009-1a-9', operateLaunched, operateLaunched
-      ? 'Step 7c. Launched DeltaV Operate with default picture DeltaV (DeltaV.grf)'
-      : 'Step 7c. Launch DeltaV Operate'),
-    check('7009-1a-10', diagnosticsLaunched, diagnosticsLaunched
-      ? 'Step 7d. Launched DeltaV Diagnostics (Control Network: PROPLUS; Decommissioned Nodes: CTLR-02F896)'
-      : 'Step 7d. Launch DeltaV Diagnostics')
+    check('7009-1a-4', logonAt >= 0, logonAt >= 0 ? 'Logged on as admin123' : 'Log on as admin123 / admin123'),
+    check('7009-1a-5', optionsOpened, optionsOpened ? 'FlexLock options menu opened' : 'Left-click upper-left FlexLock icon'),
+    check('7009-1a-6', windowsDesktop, windowsDesktop ? 'Windows Desktop selected' : 'Click Windows Desktop in FlexLock'),
+    check('7009-1a-7', explorerLaunched, explorerLaunched ? 'DeltaV Explorer launched' : 'Launch DeltaV Explorer'),
+    check('7009-1a-8', studioLaunched, studioLaunched ? 'Control Studio launched' : 'Launch Control Studio'),
+    check('7009-1a-9', operateLaunched, operateLaunched ? 'DeltaV Operate launched (DeltaV.grf)' : 'Launch DeltaV Operate'),
+    check('7009-1a-10', diagnosticsLaunched, diagnosticsLaunched ? 'DeltaV Diagnostics launched' : 'Launch DeltaV Diagnostics')
   ]
 }

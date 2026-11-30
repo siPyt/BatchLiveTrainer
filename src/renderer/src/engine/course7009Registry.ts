@@ -6,7 +6,9 @@ import type { usePictures } from './pictureStore'
 import type { WModule } from './workshops'
 import type { StepCheck } from './workshopChecks'
 import { COURSE_7009_CHAPTER1 } from './course7009Ch1Workshops'
+import { COURSE_7009_CHAPTER2 } from './course7009Ch2Workshops'
 import { checkCourse7009Ch1 } from './course7009Ch1Checks'
+import { checkCourse7009Ch2 } from './course7009Ch2Checks'
 
 export interface Course7009Ctx {
   main: ReturnType<typeof useStore.getState>
@@ -14,6 +16,7 @@ export interface Course7009Ctx {
   system: ReturnType<typeof useSystem.getState>
   library: ReturnType<typeof useLibrary.getState>
   pictures: ReturnType<typeof usePictures.getState>['pictures']
+  subscribedAreas: string[] | null
 }
 
 export interface Course7009Chapter {
@@ -24,7 +27,8 @@ export interface Course7009Chapter {
 }
 
 export const COURSE_7009_CHAPTERS: Course7009Chapter[] = [
-  { number: 1, prefix: '7009-ch1-', module: COURSE_7009_CHAPTER1, check: ctx => checkCourse7009Ch1(ctx.main.eventLog, ctx.pictures) }
+  { number: 1, prefix: '7009-ch1-', module: COURSE_7009_CHAPTER1, check: ctx => checkCourse7009Ch1(ctx.main.eventLog, ctx.pictures) },
+  { number: 2, prefix: '7009-ch2-', module: COURSE_7009_CHAPTER2, check: ctx => checkCourse7009Ch2(ctx.main.areas, ctx.main.hardware, ctx.main.eventLog, ctx.subscribedAreas) }
 ]
 
 export const course7009ChapterFor = (workshopId: string): Course7009Chapter | undefined =>

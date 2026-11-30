@@ -45,6 +45,8 @@ export interface TraditionalCard {
   serial?: { cardId: string; port: SerialPortId; device: string; dataset: string }
   /** DV09-096..127: a hidden card exposing one commissioned fieldbus function block as a DST. */
   fieldbus?: { cardId: string; port: H1PortId; device: string; block: string }
+  /** Course 7009: a hidden card exposing assigned Electronic Marshalling CHARM DSTs on a controller. */
+  charm?: { cioc: string }
 }
 
 /** DV09-014 DST output options for a DO channel: follow the command (Latching), a fixed-width pulse per rising edge (Momentary), or a 50% duty pulse train while commanded (Continuous Pulse). */
@@ -118,6 +120,9 @@ export function channelConfigurationError(
   if (patch.enabled && !patch.dst) return 'An enabled channel requires a DST'
   if (patch.dst && traditionalChannels(hw).some(item =>
     item.channel.dst === patch.dst && item.channel !== channel)) return `DST ${patch.dst} already exists`
+  if (patch.dst && Object.values(hw.ciocs ?? {}).some(cioc =>
+    cioc.charms.some(ch => ch.enabled && ch.dst.toUpperCase() === patch.dst.toUpperCase())))
+    return `DST ${patch.dst} is already used on CHARMs (Traditional I/O and CHARM DST names cannot be the same)`
   if (patch.dst !== channel.dst && channel.dst) {
     const referenced = traditionalChannels(hw).some(item => item.channel.tiebackDst === channel.dst) ||
       Object.values(hw.discreteBindings ?? {}).some(dst => dst === channel.dst) ||

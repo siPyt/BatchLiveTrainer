@@ -31,6 +31,8 @@ import { datasetDstName, PLC_TABLE_LABEL } from '../engine/serialIo'
 import type { TraditionalCard } from '../engine/traditionalIo'
 import { featureEnabled } from '../engine/systemPreferences'
 import { useFbUi, FieldbusTreeRows, FieldbusDetail, DeviceDefinitionRows } from './FieldbusUi'
+import { useM2Ui } from './Course7009M2Ui'
+import { assignCiocToController, assignWorkstationArea, charmSlotName, recommissionToPlaceholder } from '../engine/course7009M2'
 
 const IO_CARD_LABEL: Record<string, string> = { AI: 'Analog Input', AO: 'Analog Output', DI: 'Discrete Input', DO: 'Discrete Output' }
 
@@ -38,6 +40,7 @@ export const DRAG_TEMPLATE = 'application/x-bl-template'
 export const DRAG_CLASS = 'application/x-bl-class'
 export const DRAG_AREA = 'application/x-bl-area'
 export const DRAG_CONTROLLER = 'application/x-bl-controller'
+export const DRAG_CIOC = 'application/x-bl-cioc'
 
 export type LibrarySelection =
   | { kind: 'library' }
@@ -51,6 +54,12 @@ export type LibrarySelection =
   | { kind: 'network' }
   | { kind: 'decom' }
   | { kind: 'ctlnet' }
+  | { kind: 'alarmsEvents' }
+  | { kind: 'ionet' }
+  | { kind: 'cioc'; tag: string }
+  | { kind: 'ioFolder'; controller: string }
+  | { kind: 'ioCard'; cardId: string; label: string }
+  | { kind: 'assignedIo'; controller: string }
   | { kind: 'controller'; tag: string; assigned?: boolean }
   /** Course DV-09 chapters 10-13: H1 cards, ports, devices and Library > Device Definitions (components/FieldbusUi.tsx). */
   | { kind: 'fieldbus'; id: string; label: string }
@@ -355,9 +364,13 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
   onWorkstation?: () => void; workstationSelected?: boolean
 }): JSX.Element {
   const controllers = useStore(s => s.hardware.controllers)
+  const placeholders = useStore(s => s.hardware.placeholders)
+  const ciocs = useStore(s => s.hardware.ciocs)
+  const workstationAreas = useStore(s => s.hardware.workstationAreas)
+  const course = useUi(s => s.course)
   const traditionalCards = useStore(s => s.hardware.traditionalCards)
   const serialCards = useStore(s => s.hardware.serialCards)
-  const ioCards = (tag: string): TraditionalCard[] => Object.values(traditionalCards ?? {}).filter(card => card.controllerTag === tag && !card.fieldbus).sort((a, b) => a.slot - b.slot)
+  const ioCards = (tag: string): TraditionalCard[] => Object.values(traditionalCards ?? {}).filter(card => card.controllerTag === tag && !card.fieldbus && !card.serial && !card.charm).sort((a, b) => a.slot - b.slot)
   const lib = useLibrary()
   const batch = useBatch()
   const dp = useDownloadPending()
@@ -394,9 +407,13 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         c.commissioned ? { label: 'Download ▸ Controller...', onClick: () => (c.trackDownload ? useCtlUi.getState().open({ t: 'download', tag: c.tag }) : setDownloading(c.tag)) }
           : { label: 'Commission...', onClick: () => useCtlUi.getState().open({ t: 'commission', tag: c.tag }) },
         { label: 'Upload', disabled: 'There is no need to perform an upload in this workshop' },
-        ...(c.commissioned ? [{ label: 'Auto-Sense I/O Cards...', onClick: () => useCtlUi.getState().open({ t: 'sense', tag: c.tag }) }] : []),
+        ...(c.commissioned ? [
+          { label: 'Auto-Sense I/O Cards...', onClick: () => useCtlUi.getState().open({ t: 'sense', tag: c.tag }) },
+          { label: 'Help ▸ Status Indicators', onClick: () => useM2Ui.getState().open({ t: 'statusHelp', tag: c.tag }) },
+          { label: 'Decommission', danger: true, onClick: () => useM2Ui.getState().open({ t: 'decommission', tag: c.tag }) }
+        ] : []),
         sep,
-        { label: "What's this?", onClick: () => window.alert(WHATS_THIS.controller) },
+        { label: "What's this?", onClick: () => (useUi.getState().course === '7009' ? useM2Ui.getState().open({ t: 'statusHelp', tag: c.tag }) : window.alert(WHATS_THIS.controller)) },
         { label: 'Properties', onClick: () => { onSelect({ kind: 'controller', tag: c.tag }); useCtlUi.getState().open({ t: 'props', tag: c.tag }) } }
       ] }) }}>
       <Row depth={d + 1} icon={<DvIcon kind="folder" />} label={<span>Assigned Modules</span>} sub={`${count} module(s)`}
@@ -404,22 +421,30 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         selected={selection?.kind === 'controller' && selection.tag === c.tag && !!selection.assigned}
         onClick={() => onSelect({ kind: 'controller', tag: c.tag, assigned: true })} />
       {c.commissioned && c.trackDownload && <Row depth={d + 1} open={!!open[`${c.tag}:io`]} onToggle={() => toggle(`${c.tag}:io`)} icon={<DvIcon kind="folder" />}
+        selected={selection?.kind === 'ioFolder' && selection.controller === c.tag}
+        onClick={() => onSelect({ kind: 'ioFolder', controller: c.tag })}
         label={<span>I/O</span>} sub={`${ioCards(c.tag).length + serialCardsOf(serialCards, c.tag).length} card(s)`} pending={pendingFor(c.tag) ? tri : undefined} dataAttr={{ 'data-io': c.tag }}
-        onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: 'I/O', items: [
-          { label: 'Explore', onClick: () => toggle(`${c.tag}:io`) },
+        onContextMenu={e => { onSelect({ kind: 'ioFolder', controller: c.tag }); setMenu({ x: e.clientX, y: e.clientY, label: 'I/O', items: [
+          { label: 'Explore', onClick: () => { toggle(`${c.tag}:io`); onSelect({ kind: 'ioFolder', controller: c.tag }) } },
           { label: 'New Card...', onClick: () => (featureEnabled('fieldbus') ? useFbUi.getState().open({ t: 'newCard', controller: c.tag }) : useSerialUi.getState().open({ t: 'newCard', controller: c.tag })) },
           { label: 'Auto-Sense I/O Cards...', onClick: () => useCtlUi.getState().open({ t: 'sense', tag: c.tag }) },
           sep,
           { label: "What's this?", onClick: () => window.alert('I/O — the cards of this controller. Auto-sense detects the installed cards; New Card configures a placeholder for a card (for example the Serial card) before it is connected.') },
           { label: 'Properties', disabled: 'Not modeled' }] }) }}>
-        {ioCards(c.tag).map(card => <Row key={card.id} depth={d + 2} open={!!open[card.id]} onToggle={() => toggle(card.id)} icon={<DvIcon kind="item" />}
-          label={<span>C{String(card.slot).padStart(2, '0')}</span>} sub={`${IO_CARD_LABEL[card.type]} card, 8 channels`} dataAttr={{ 'data-io-card': card.id }}>
-          {card.channels.map(ch => <Row key={ch.channel} depth={d + 3} icon={<DvIcon kind="item" />} label={<span>{channelName(ch.channel)}</span>}
-            sub={`${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ''}`} dataAttr={{ 'data-io-channel': `${card.id}/${channelName(ch.channel)}` }}
-            onClick={() => undefined}
-            onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: `${channelName(ch.channel)}`, items: [
-              { label: 'Properties', onClick: () => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel }) }] }) }} />)}
-        </Row>)}
+        {ioCards(c.tag).map(card => {
+          const cardLabel = `C${String(card.slot).padStart(2, '0')}`
+          return <Row key={card.id} depth={d + 2} open={!!open[card.id]} onToggle={() => toggle(card.id)} icon={<DvIcon kind="item" />}
+            selected={selection?.kind === 'ioCard' && selection.cardId === card.id}
+            onClick={() => onSelect({ kind: 'ioCard', cardId: card.id, label: cardLabel })}
+            label={<span>{cardLabel}</span>} sub={`${IO_CARD_LABEL[card.type]} card, 8 channels`} dataAttr={{ 'data-io-card': card.id }}>
+            {card.channels.map(ch => <Row key={ch.channel} depth={d + 3} icon={<DvIcon kind="item" />} label={<span>{channelName(ch.channel)}</span>}
+              sub={`${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ''}`} dataAttr={{ 'data-io-channel': `${card.id}/${channelName(ch.channel)}` }}
+              onClick={() => onSelect({ kind: 'ioCard', cardId: card.id, label: cardLabel })}
+              onDoubleClick={() => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel })}
+              onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: `${channelName(ch.channel)}`, items: [
+                { label: 'Properties', onClick: () => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel }) }] }) }} />)}
+          </Row>
+        })}
         {serialCardsOf(serialCards, c.tag).map(card => <Row key={card.id} depth={d + 2} open={!!open[card.id]} onToggle={() => toggle(card.id)} icon={<DvIcon kind="item" />}
           label={<span>{slotName(card.slot)}</span>} sub={`Serial card${card.placeholder ? ' (placeholder)' : ''}, 2 ports${card.deployed ? '' : ' · not downloaded'}`} dataAttr={{ 'data-io-serial-card': card.id }}
           pending={!card.deployed || JSON.stringify(card.deployed) !== JSON.stringify(card.configured) ? tri : undefined}
@@ -463,6 +488,21 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         </Row>)}
         <FieldbusTreeRows controller={c.tag} depth={d + 2} selection={selection} onSelect={onSelect} />
       </Row>}
+      {c.commissioned && Object.keys(ciocs ?? {}).length > 0 && <Row depth={d + 1} open={open[`${c.tag}:assignedio`] !== false}
+        onToggle={() => setOpen(o => ({ ...o, [`${c.tag}:assignedio`]: o[`${c.tag}:assignedio`] === false }))}
+        selected={selection?.kind === 'assignedIo' && selection.controller === c.tag}
+        onClick={() => onSelect({ kind: 'assignedIo', controller: c.tag })}
+        icon={<DvIcon kind="folder" />} label={<span>Assigned I/O</span>}
+        sub={`${Object.values(ciocs ?? {}).filter(ci => ci.assignedController === c.tag).length} CIOC(s)`}
+        dataAttr={{ 'data-assigned-io': c.tag }}
+        drop={{ accepts: [DRAG_CIOC], onDrop: (_t, ciocTag) => { const err = assignCiocToController(ciocTag, c.tag); if (err) window.alert(err) } }}>
+        {Object.values(ciocs ?? {}).filter(ci => ci.assignedController === c.tag).map(ci => (
+          <Row key={ci.tag} depth={d + 2} icon={<DvIcon kind="item" />} label={<span>{ci.tag} ({c.tag})</span>}
+            sub={`${ci.charms.filter(x => x.enabled).length} enabled CHARM(s)`}
+            dataAttr={{ 'data-assigned-cioc': ci.tag }}
+            onClick={() => onSelect({ kind: 'cioc', tag: ci.tag })} />
+        ))}
+      </Row>}
       {unitsOn(c.tag).map(u => <Row key={u} depth={d + 1} icon={<BatchIcon kind="unit" />} label={<span>{u}</span>} sub="Assigned unit module"
         dataAttr={{ 'data-controller-unit': u }}
         selected={selection?.kind === 'batch' && selection.sel.t === 'unit' && selection.sel.name === u}
@@ -476,16 +516,34 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
       onContextMenu={e => { onSelect({ kind: 'network' }); setMenu({ x: e.clientX, y: e.clientY, label: 'Physical Network', items: [
         { label: 'Explore', onClick: () => onSelect({ kind: 'network' }) },
         { label: 'Export', onClick: () => useSecUi.getState().open({ t: 'export', kind: 'physical-network', names: [] }) }] }) }}>
-      <Row depth={depth + 1} open={!!open.decom} onToggle={all.some(c => !c.commissioned) ? () => toggle('decom') : undefined}
+      <Row depth={depth + 1} open={!!open.decom}
+        onToggle={all.some(c => !c.commissioned) || Object.values(ciocs ?? {}).some(ci => !ci.commissioned) ? () => toggle('decom') : undefined}
         selected={selection?.kind === 'decom'} icon={<DvIcon kind="decom" />} label={<span>Decommissioned Nodes</span>}
         onClick={() => onSelect({ kind: 'decom' })}>
         {all.filter(c => !c.commissioned).map(c => node(c, depth + 2))}
+        {Object.values(ciocs ?? {}).filter(ci => !ci.commissioned).map(ci => (
+          <Row key={ci.tag} depth={depth + 2} icon={<DvIcon kind="item" />} label={<span>{ci.tag}</span>}
+            sub="CHARMs I/O Card · decommissioned"
+            dataAttr={{ 'data-decom-cioc': ci.tag }}
+            drag={{ type: DRAG_CIOC, value: ci.tag }}
+            onClick={() => onSelect({ kind: 'decom' })}
+            onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: ci.tag, items: [
+              { label: 'Commission...', onClick: () => useM2Ui.getState().open({ t: 'commissionCioc', tag: ci.tag }) }
+            ] }) }} />
+        ))}
       </Row>
       <Row depth={depth + 1} open={!!open.ctlnet} onToggle={() => toggle('ctlnet')} selected={selection?.kind === 'ctlnet'}
-        icon={<DvIcon kind="ctlnet" />} pending={dp.anyController ? tri : undefined} label={<span>Control Network</span>} onClick={() => onSelect({ kind: 'ctlnet' })}
+        icon={<DvIcon kind="ctlnet" />} pending={dp.anyController ? tri : undefined} label={<span>Control Network</span>}
+        dataAttr={{ 'data-ctlnet': 'true' }}
+        onClick={() => onSelect({ kind: 'ctlnet' })}
+        onContextMenu={e => { onSelect({ kind: 'ctlnet' }); setMenu({ x: e.clientX, y: e.clientY, label: 'Control Network', items: [
+          { label: 'Explore', onClick: () => onSelect({ kind: 'ctlnet' }) },
+          { label: 'Download ▸ Control Network...', onClick: () => useM2Ui.getState().open({ t: 'downloadNetwork' }) }
+        ] }) }}
         drop={{ accepts: [DRAG_CONTROLLER], onDrop: (_type, tag) => useCtlUi.getState().open({ t: 'commission', tag }) }}>
         {onWorkstation && <Row depth={depth + 2} selected={workstationSelected} icon={<DvIcon kind="workstation" />}
-          open={batchOn ? open.proplus !== false : undefined} onToggle={batchOn ? () => setOpen(o => ({ ...o, proplus: o.proplus === false })) : undefined}
+          open={batchOn || course === '7009' ? open.proplus !== false : undefined}
+          onToggle={batchOn || course === '7009' ? () => setOpen(o => ({ ...o, proplus: o.proplus === false })) : undefined}
           label={<span>PROPLUS</span>} sub="ProfessionalPLUS workstation (simulated) — Licensing Properties" onClick={onWorkstation}
           onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: 'PROPLUS', items: [
             { label: 'Explore', onClick: onWorkstation },
@@ -495,6 +553,16 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
               [{ label: 'Download ▸ Workstation...', onClick: () => useExecUi.getState().openDialog({ t: 'downloadEquipment' }), disabled: batchOn ? undefined : 'Enable Batch in System Preferences first' }]),
             { label: 'Properties', onClick: onWorkstation }] }) }}
           dataAttr={{ 'data-workstation': 'PROPLUS' }}>
+          {course === '7009' && <Row depth={depth + 3} icon={<DvIcon kind="item" />} label={<span>Alarms And Events</span>}
+            sub={`Subsystem · ${(workstationAreas ?? ['AREA_A']).join(', ')}`}
+            selected={selection?.kind === 'alarmsEvents'}
+            dataAttr={{ 'data-alarms-events': 'PROPLUS' }}
+            drop={{ accepts: [DRAG_AREA], onDrop: (_t, area) => { const err = assignWorkstationArea(area); if (err) window.alert(err) } }}
+            onClick={() => onSelect({ kind: 'alarmsEvents' })}
+            onContextMenu={e => { onSelect({ kind: 'alarmsEvents' }); setMenu({ x: e.clientX, y: e.clientY, label: 'Alarms And Events', items: [
+              { label: 'Explore', onClick: () => onSelect({ kind: 'alarmsEvents' }) },
+              { label: 'Assign Area...', onClick: () => useM2Ui.getState().open({ t: 'assignArea' }) }
+            ] }) }} />}
           {batchOn && <ExecutiveRows depth={depth + 3} selection={selection} onSelect={onSelect} />}
           {batchOn && <Row depth={depth + 3} icon={<BatchIcon kind="subsystem" />} label={<span>Batch Historian</span>}
             sub="Subsystem" dataAttr={{ 'data-subsystem': 'Batch Historian' }} selected={selection?.kind === 'batch' && selection.sel.t === 'subsystem' && selection.sel.name === 'Batch Historian'}
@@ -511,7 +579,62 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
               { label: 'Client Configuration', onClick: () => useCampUi.getState().open('clientConfig') },
               { label: 'Properties', onClick: () => useCampUi.getState().open('props') }] }) }} />}
         </Row>}
+        {Object.values(placeholders ?? {}).map(ph => (
+          <Row key={`ph:${ph.name}`} depth={depth + 2} icon={<DvIcon kind="controller" />} label={<span>{ph.name}</span>}
+            sub={`Controller placeholder${ph.description ? ` · ${ph.description}` : ''}`}
+            dataAttr={{ 'data-placeholder': ph.name }}
+            drop={{ accepts: [DRAG_CONTROLLER], onDrop: (_t, rawTag) => { const err = recommissionToPlaceholder(rawTag, ph.name); if (err) window.alert(err) } }}
+            onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: `${ph.name} (placeholder)`, items: [
+              { label: 'Commission Controller...', onClick: () => useM2Ui.getState().open({ t: 'recommission', rawTag: all.find(c => !c.commissioned)?.tag ?? '', placeholder: ph.name }) },
+              { label: 'Delete', danger: true, onClick: () => { const err = useStore.getState().deletePlaceholder(ph.name); if (err) window.alert(err) } }
+            ] }) }} />
+        ))}
         {all.filter(c => c.commissioned).map(c => node(c, depth + 2))}
+        {Object.keys(ciocs ?? {}).length > 0 && <Row depth={depth + 2} open={open.ionet !== false}
+          onToggle={() => setOpen(o => ({ ...o, ionet: o.ionet === false }))}
+          selected={selection?.kind === 'ionet'} icon={<DvIcon kind="ctlnet" />} label={<span>I/O Network</span>}
+          pending={Object.values(ciocs ?? {}).some(ci => dp.cioc(ci.tag)) ? tri : undefined}
+          dataAttr={{ 'data-ionet': 'true' }}
+          onClick={() => onSelect({ kind: 'ionet' })}
+          drop={{ accepts: [DRAG_CIOC], onDrop: (_t, tag) => useM2Ui.getState().open({ t: 'commissionCioc', tag }) }}
+          onContextMenu={e => { onSelect({ kind: 'ionet' }); const uncom = Object.values(ciocs ?? {}).find(ci => !ci.commissioned); setMenu({ x: e.clientX, y: e.clientY, label: 'I/O Network', items: [
+            { label: 'Explore', onClick: () => onSelect({ kind: 'ionet' }) },
+            { label: 'Commission CIOC...', disabled: uncom ? undefined : 'No decommissioned CIOC', onClick: uncom ? () => useM2Ui.getState().open({ t: 'commissionCioc', tag: uncom.tag }) : undefined }
+          ] }) }}>
+          {Object.values(ciocs ?? {}).filter(ci => ci.commissioned).map(ci => (
+            <Row key={ci.tag} depth={depth + 3} open={open[`cioc:${ci.tag}`] !== false}
+              onToggle={() => setOpen(o => ({ ...o, [`cioc:${ci.tag}`]: o[`cioc:${ci.tag}`] === false }))}
+              selected={selection?.kind === 'cioc' && selection.tag === ci.tag}
+              icon={<DvIcon kind="item" />} pending={dp.cioc(ci.tag) ? tri : undefined}
+              label={<span>{ci.assignedController ? `${ci.tag} (${ci.assignedController})` : ci.tag}</span>}
+              sub={`CHARMs I/O Card${ci.assignedController ? ` · assigned to ${ci.assignedController}` : ' · unassigned'}`}
+              dataAttr={{ 'data-cioc': ci.tag }}
+              drag={{ type: DRAG_CIOC, value: ci.tag }}
+              onClick={() => onSelect({ kind: 'cioc', tag: ci.tag })}
+              onContextMenu={e => { onSelect({ kind: 'cioc', tag: ci.tag }); setMenu({ x: e.clientX, y: e.clientY, label: ci.tag, items: [
+                { label: 'Explore', onClick: () => onSelect({ kind: 'cioc', tag: ci.tag }) },
+                { label: 'Auto-Sense CHARMs...', onClick: () => useM2Ui.getState().open({ t: 'senseCioc', tag: ci.tag }) },
+                { label: 'Assign to Controller...', onClick: () => useM2Ui.getState().open({ t: 'assignCioc', cioc: ci.tag }) }
+              ] }) }}>
+              {ci.charmsSensed && <Row depth={depth + 4} open={open[`charms:${ci.tag}`] !== false}
+                onToggle={() => setOpen(o => ({ ...o, [`charms:${ci.tag}`]: o[`charms:${ci.tag}`] === false }))}
+                onClick={() => onSelect({ kind: 'cioc', tag: ci.tag })}
+                icon={<DvIcon kind="folder" />} pending={dp.cioc(ci.tag) ? tri : undefined}
+                label={<span>CHARMs</span>} sub={`${ci.charms.length} slot(s)`} dataAttr={{ 'data-charms-folder': ci.tag }}>
+                {ci.charms.map(ch => (
+                  <Row key={ch.slot} depth={depth + 5} icon={<DvIcon kind="item" />} pending={dp.cioc(ci.tag) ? tri : undefined}
+                    label={<span>{charmSlotName(ch.slot)}{ci.assignedController ? ` (${ci.assignedController})` : ''}</span>}
+                    sub={`${ch.functionality} · ${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ' · disabled'}`}
+                    dataAttr={{ 'data-charm-slot': `${ci.tag}/${charmSlotName(ch.slot)}` }}
+                    onDoubleClick={() => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot })}
+                    onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: charmSlotName(ch.slot), items: [
+                      { label: 'Properties', onClick: () => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot }) }
+                    ] }) }} />
+                ))}
+              </Row>}
+            </Row>
+          ))}
+        </Row>}
       </Row>
     </Row>
     {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
@@ -663,10 +786,95 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
         { key: 'decom', icon: <DvIcon kind="decom" />, name: 'Decommissioned Nodes', type: 'Decommissioned Nodes', onOpen: () => onSelect({ kind: 'decom' }) },
         { key: 'ctl', icon: <DvIcon kind="ctlnet" />, name: 'Control Network', type: 'Control Network', onOpen: () => onSelect({ kind: 'ctlnet' }) }
       ]} />)
-    case 'decom': case 'ctlnet':
-      return pane(<ContentsList rows={Object.values(main.hardware.controllers).filter(c => c.commissioned === (selection.kind === 'ctlnet'))
-        .map(c => ({ key: c.tag, icon: <DvIcon kind="controller" />, name: c.tag, type: 'Controller', onOpen: () => onSelect({ kind: 'controller', tag: c.tag }) }))}
-        empty="No nodes." />)
+    case 'decom':
+      return pane(<ContentsList rows={[
+        ...Object.values(main.hardware.controllers).filter(c => !c.commissioned)
+          .map(c => ({ key: c.tag, icon: <DvIcon kind="controller" />, name: c.tag, type: 'Controller', onOpen: () => useCtlUi.getState().open({ t: 'commission', tag: c.tag }) })),
+        ...Object.values(main.hardware.ciocs ?? {}).filter(ci => !ci.commissioned)
+          .map(ci => ({ key: ci.tag, icon: <DvIcon kind="item" />, name: ci.tag, type: 'CHARMs I/O Card', onOpen: () => useM2Ui.getState().open({ t: 'commissionCioc', tag: ci.tag }) }))
+      ]} empty="No decommissioned nodes." />)
+    case 'ctlnet':
+      return pane(<ContentsList rows={[
+        ...Object.values(main.hardware.controllers).filter(c => c.commissioned)
+          .map(c => ({ key: c.tag, icon: <DvIcon kind="controller" />, name: c.tag, type: 'Controller', onOpen: () => onSelect({ kind: 'controller', tag: c.tag }) })),
+        ...Object.values(main.hardware.placeholders ?? {})
+          .map(ph => ({ key: `ph:${ph.name}`, icon: <DvIcon kind="controller" />, name: ph.name, type: 'Controller Placeholder', onOpen: () => useM2Ui.getState().open({ t: 'recommission', rawTag: Object.values(main.hardware.controllers).find(c => !c.commissioned)?.tag ?? '', placeholder: ph.name }) })),
+        { key: 'proplus', icon: <DvIcon kind="workstation" />, name: 'PROPLUS', type: 'ProfessionalPLUS Workstation', onOpen: () => onSelect({ kind: 'alarmsEvents' }) },
+        ...(Object.keys(main.hardware.ciocs ?? {}).length ? [{ key: 'ionet', icon: <DvIcon kind="ctlnet" />, name: 'I/O Network', type: 'I/O Network', onOpen: () => onSelect({ kind: 'ionet' }) }] : [])
+      ]} empty="No nodes." />,
+      <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'downloadNetwork' })}>Download Control Network...</button>)
+    case 'alarmsEvents':
+      return pane(<ContentsList rows={(main.hardware.workstationAreas ?? ['AREA_A']).map(a => ({
+        key: a, icon: <DvIcon kind="area" />, name: a, type: 'Plant Area'
+      }))} empty="No areas assigned." />,
+      <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignArea' })}>Assign Area...</button>)
+    case 'ionet':
+      return pane(<ContentsList rows={Object.values(main.hardware.ciocs ?? {}).filter(ci => ci.commissioned)
+        .map(ci => ({ key: ci.tag, icon: <DvIcon kind="item" />, name: ci.tag, type: `CHARMs I/O Card${ci.assignedController ? ` (${ci.assignedController})` : ''}`, onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag }) }))}
+        empty="No commissioned CIOCs. Drag CIOC-33343A from Decommissioned Nodes onto I/O Network." />)
+    case 'cioc': {
+      const ci = main.hardware.ciocs?.[selection.tag]
+      if (!ci) return <div className="exp-empty">CIOC not found.</div>
+      return pane(<ContentsList rows={ci.charms.map(ch => ({
+        key: String(ch.slot),
+        icon: <DvIcon kind="item" />,
+        name: charmSlotName(ch.slot),
+        type: `${ch.functionality} · ${ch.enabled ? 'Enabled' : 'Disabled'}`,
+        onOpen: () => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot }),
+        onContextMenu: (e: React.MouseEvent) => setMenu({ x: e.clientX, y: e.clientY, label: charmSlotName(ch.slot), items: [
+          { label: 'Properties', onClick: () => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot }) }
+        ] })
+      }))} extraColumn={{ title: 'Device Tag', value: r => ci.charms.find(x => String(x.slot) === r.key)?.dst || '—' }}
+      empty="Auto-sense CHARMs to list installed slots." />,
+      <><button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'senseCioc', tag: ci.tag })}>Auto-Sense CHARMs...</button>
+        <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignCioc', cioc: ci.tag })}>Assign to Controller...</button>{menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}</>)
+    }
+    case 'ioFolder': {
+      const cards = Object.values(main.hardware.traditionalCards ?? {})
+        .filter(card => card.controllerTag === selection.controller && !card.fieldbus && !card.serial && !card.charm)
+        .sort((a, b) => a.slot - b.slot)
+      return pane(<ContentsList rows={cards.map(card => {
+        const label = `C${String(card.slot).padStart(2, '0')}`
+        return {
+          key: card.id,
+          icon: <DvIcon kind="item" />,
+          name: label,
+          type: `${IO_CARD_LABEL[card.type]} Card (8 channels)`,
+          onOpen: () => onSelect({ kind: 'ioCard', cardId: card.id, label })
+        }
+      })} empty="No I/O cards sensed yet. Right-click I/O > Auto-Sense I/O Cards..." />,
+      <button className="tbtn sm" onClick={() => useCtlUi.getState().open({ t: 'sense', tag: selection.controller })}>Auto-Sense I/O Cards...</button>)
+    }
+    case 'ioCard': {
+      const card = main.hardware.traditionalCards?.[selection.cardId]
+      if (!card) return <div className="exp-empty">I/O card not found.</div>
+      return pane(<>
+        <ContentsList rows={card.channels.map(ch => ({
+          key: String(ch.channel),
+          icon: <DvIcon kind="item" />,
+          name: channelName(ch.channel),
+          type: `${IO_CARD_LABEL[card.type]} · ${ch.enabled ? 'Enabled' : 'Disabled'}`,
+          data: { 'data-contents-channel': `${card.id}/${channelName(ch.channel)}` },
+          onOpen: () => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel }),
+          onContextMenu: (e: React.MouseEvent) => setMenu({ x: e.clientX, y: e.clientY, label: channelName(ch.channel), items: [
+            { label: 'Properties', onClick: () => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel }) }
+          ] })
+        }))} extraColumn={{ title: 'Device Tag', value: r => card.channels.find(x => String(x.channel) === r.key)?.dst || '—' }} />
+        {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
+      </>)
+    }
+    case 'assignedIo': {
+      const assigned = Object.values(main.hardware.ciocs ?? {}).filter(ci => ci.assignedController === selection.controller)
+      const unassigned = Object.values(main.hardware.ciocs ?? {}).find(ci => ci.commissioned && ci.assignedController !== selection.controller)
+      return pane(<ContentsList rows={assigned.map(ci => ({
+        key: ci.tag,
+        icon: <DvIcon kind="item" />,
+        name: `${ci.tag} (${selection.controller})`,
+        type: `Assigned CIOC · ${ci.charms.filter(x => x.enabled).length} enabled CHARM(s)`,
+        onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag })
+      }))} empty={`No CIOCs assigned yet. Drag your commissioned CIOC onto Assigned I/O under ${selection.controller}.`} />,
+      unassigned ? <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignCioc', cioc: unassigned.tag })}>Assign {unassigned.tag}...</button> : undefined)
+    }
     case 'controller': {
       const c = main.hardware.controllers[selection.tag]
       if (!c) return <div className="exp-empty">Controller not found.</div>
@@ -682,7 +890,7 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
         ] }) } })]}
         extraColumn={{ title: 'Download', value: r => r.key.startsWith('unit:') ? STATE_LABEL[unitDownloadState(batch, r.key.slice(5))] : lib.instances[r.key] ? STATE_LABEL[downloadState(lib, r.key)] : 'Downloaded' }}
         empty={`No modules assigned. Drag a Plant Area (for example ED_CENTER_BATCH) onto ${c.tag}.`} />,
-      <button className="tbtn sm" onClick={() => setDownloading(c.tag)}>Download Controller...</button>,
+      <button className="tbtn sm" onClick={() => (c.trackDownload ? useCtlUi.getState().open({ t: 'download', tag: c.tag }) : setDownloading(c.tag))}>Download Controller...</button>,
       <>{lib.lastDownload && <div className="exp-props-alarms">
           <div className="exp-props-subhead">Last download: {lib.lastDownload.target}</div>
           {lib.lastDownload.warnings.length ? lib.lastDownload.warnings.map(w => <div key={w} className="exp-hint">⚠ {w}</div>) : <div className="exp-hint">No warnings.</div>}

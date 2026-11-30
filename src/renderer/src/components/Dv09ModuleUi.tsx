@@ -4,6 +4,7 @@ import { useStore } from '../engine/store'
 import { createBlankModule, nameInUse } from '../engine/dv09Cm'
 import { moduleNameError } from '../engine/naming'
 import { useUi } from '../ui/uiStore'
+import { useWindows } from '../ui/windowStore'
 import { isOperateCourse } from '../ui/courses'
 import { openOperate } from '../ui/dv09Operate'
 
@@ -48,6 +49,12 @@ export function Dv09OperateButtons(): JSX.Element {
     </button>
     <button className="dvx-tool" title="DeltaV Operate (Configure)" aria-label="DeltaV Operate (Configure)" onClick={() => openOperate('configure')}>
       <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden><rect x={1} y={1} width={14} height={14} fill="#fff" stroke="#3f444b" /><path d="M1,5 H15 M5,5 V15 M9,9 H15" stroke="#4f6fa8" strokeWidth={1.2} /></svg>
+    </button>
+    <button className="dvx-tool" title="Diagnostics" aria-label="Diagnostics" onClick={() => {
+      if (useWindows.getState().wins.explorer.open && !useWindows.getState().wins.explorer.minimized) useWindows.getState().minimize('explorer')
+      useUi.getState().navigate('hardware')
+    }}>
+      <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden><rect x={1} y={2} width={14} height={12} fill="#111" stroke="#3f444b" /><path d="M2,9 H5 L7,4 L9,12 L11,7 H14" stroke="#37d36b" strokeWidth={1.4} fill="none" /></svg>
     </button>
   </>
 }

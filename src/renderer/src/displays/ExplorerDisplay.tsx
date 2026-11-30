@@ -312,7 +312,8 @@ export function ExplorerDisplay(): JSX.Element {
   const libLabel = (s: LibrarySelection): string => s.kind === 'batch' ? batchLabel(s.sel) : s.kind === 'library' ? 'Library' : s.kind === 'folder' ? s.path[s.path.length - 1] :
     s.kind === 'template' || s.kind === 'category' || s.kind === 'class' ? s.name : s.kind === 'advanced' ? 'Advanced Definitions' :
       s.kind === 'emClasses' ? 'Equipment Module Classes' : s.kind === 'cmClasses' ? 'Control Module Classes' : s.kind === 'network' ? 'Physical Network' :
-        s.kind === 'decom' ? 'Decommissioned Nodes' : s.kind === 'ctlnet' ? 'Control Network' : s.kind === 'fieldbus' ? s.label : s.tag
+        s.kind === 'decom' ? 'Decommissioned Nodes' : s.kind === 'ctlnet' ? 'Control Network' : s.kind === 'alarmsEvents' ? 'Alarms And Events' :
+          s.kind === 'ionet' ? 'I/O Network' : s.kind === 'ioFolder' ? 'I/O' : s.kind === 'ioCard' ? s.label : s.kind === 'assignedIo' ? 'Assigned I/O' : s.kind === 'fieldbus' ? s.label : s.tag
   const contentsName = libSel ? libLabel(libSel) : node ? (NODE_LABEL[node] ?? node.replace(/^[A-Z]+:/, '')) :
     setupView !== 'modules' ? SETUP_LABEL[setupView] ?? '' : selectedTag ?? databaseName
 
@@ -379,6 +380,7 @@ export function ExplorerDisplay(): JSX.Element {
       label={editingArea?.original === area ? <input aria-label="Area name" className="exp-area-editor" autoFocus value={editingArea.value}
         onFocus={e => e.target.select()} onClick={e => e.stopPropagation()}
         onChange={e => setEditingArea({ original: area, value: e.target.value })}
+        onBlur={finishAreaRename}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); finishAreaRename() } else if (e.key === 'Escape') setEditingArea(null) }} /> :
         <span title={area}>{AREA_LABEL[area] ?? area}</span>}
       sub={`Plant Area · ${mods.length} modules`}

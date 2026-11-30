@@ -7,12 +7,14 @@ import { controllerIsDown, type Controller, type HardwareState } from './hardwar
 
 /** What a total download carries for the controller itself: cold restart, redundancy and its I/O cards with their DSTs. */
 export function controllerConfigSignature(c: Controller, hw: HardwareState): string {
-  const cards = Object.values(hw.traditionalCards ?? {}).filter(card => card.controllerTag === c.tag).sort((a, b) => a.slot - b.slot)
+  const cards = Object.values(hw.traditionalCards ?? {}).filter(card => card.controllerTag === c.tag && !card.charm).sort((a, b) => a.slot - b.slot)
+  const ciocs = Object.values(hw.ciocs ?? {}).filter(cioc => cioc.commissioned && cioc.assignedController === c.tag).sort((a, b) => a.tag.localeCompare(b.tag))
   return JSON.stringify({
     cold: c.coldRestartMinutes, redundant: c.redundant, network: c.networkRedundant, alarms: !!c.hardwareAlarms, sync: !!c.timeSyncIntegrity,
     cards: cards.map(card => ({ slot: card.slot, type: card.type,
       ch: card.channels.map(ch => [ch.channel, ch.dst, ch.enabled, ch.description ?? '', ch.outputOption ?? null, ch.tiebackDst ?? ''])
-    }))
+    })),
+    ...(ciocs.length ? { ciocs: ciocs.map(cioc => ({ tag: cioc.tag, charms: cioc.charms.map(ch => [ch.slot, ch.functionality, ch.dst, ch.enabled, ch.description]) })) } : {})
   })
 }
 
@@ -26,16 +28,24 @@ export interface VerifyResult { problems: string[]; cards: number; dsts: number 
 /** "Verify the configuration" (p2-100): enabled channels without a DST and module bindings to DSTs that no longer exist. */
 export function verifyControllerConfig(tag: string): VerifyResult {
   const hw = useStore.getState().hardware
-  const cards = Object.values(hw.traditionalCards ?? {}).filter(card => card.controllerTag === tag)
+  const cards = Object.values(hw.traditionalCards ?? {}).filter(card => card.controllerTag === tag && !card.charm)
+  const ciocs = Object.values(hw.ciocs ?? {}).filter(cioc => cioc.commissioned && cioc.assignedController === tag)
   const problems: string[] = []
   for (const card of cards) {
     for (const ch of card.channels) if (ch.enabled && !ch.dst) problems.push(`${card.id.split('/').pop()} CH${String(ch.channel).padStart(2, '0')} is enabled without a Device Tag`)
   }
+  for (const cioc of ciocs) {
+    for (const ch of cioc.charms) if (ch.enabled && !ch.dst) problems.push(`${cioc.tag} CHM1-${String(ch.slot).padStart(2, '0')} is enabled without a Device Tag`)
+  }
   const bound = [...Object.entries(hw.discreteBindings ?? {}).map(([m, dst]) => [m, dst]),
     ...Object.entries(hw.analogBindings ?? {}).flatMap(([m, b]) => Object.values(b).map(dst => [m, dst])),
     ...Object.entries(hw.deviceBindings ?? {}).flatMap(([m, b]) => Object.values(b).map(dst => [m, dst]))]
-  for (const [module, dst] of bound) if (dst && !Object.values(hw.traditionalCards ?? {}).some(card => card.channels.some(ch => ch.dst === dst))) problems.push(`${module} refers to ${dst}, which does not exist`)
-  return { problems, cards: cards.length, dsts: cards.reduce((n, card) => n + card.channels.filter(ch => ch.dst).length, 0) }
+  const knownDst = (dst: string): boolean =>
+    Object.values(hw.traditionalCards ?? {}).some(card => card.channels.some(ch => ch.dst === dst)) ||
+    Object.values(hw.ciocs ?? {}).some(cioc => cioc.commissioned && cioc.charms.some(ch => ch.enabled && ch.dst === dst))
+  for (const [module, dst] of bound) if (dst && !knownDst(dst)) problems.push(`${module} refers to ${dst}, which does not exist`)
+  const charmDsts = ciocs.reduce((n, cioc) => n + cioc.charms.filter(ch => ch.enabled && ch.dst).length, 0)
+  return { problems, cards: cards.length + ciocs.length, dsts: cards.reduce((n, card) => n + card.channels.filter(ch => ch.dst).length, 0) + charmDsts }
 }
 
 export interface DownloadItem { label: string; needed: boolean }

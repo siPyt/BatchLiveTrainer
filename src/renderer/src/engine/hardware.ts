@@ -123,11 +123,37 @@ export function isValidControllerTag(tag: string): boolean {
   return isValidDeltaVTag(tag)
 }
 
+export type CharmFunctionality = 'Analog Input 4-20mA' | 'Analog Output 4-20mA' | 'Discrete Input' | 'Discrete Output' | 'Not Used'
+
+export interface CharmSlotConfig {
+  slot: number
+  functionality: CharmFunctionality
+  dst: string
+  enabled: boolean
+  description: string
+  cablingId: string
+}
+
+export interface CiocNode {
+  tag: string
+  description: string
+  commissioned: boolean
+  assignedController: string | null
+  charmsSensed: boolean
+  installedCharms: { slot: number; functionality: CharmFunctionality }[]
+  charms: CharmSlotConfig[]
+  downloadedConfig?: string
+}
+
 export interface HardwareState {
   controllers: Record<string, Controller>
   carriers: Record<string, IoCarrier>
   baseplates: Record<string, CharmBaseplate>
   traditionalCards?: Record<string, TraditionalCard>
+  /** Course 7009 Electronic Marshalling CIOCs (I/O Network -> CIOC -> CHARMs). */
+  ciocs?: Record<string, CiocNode>
+  /** Course 7009 workstation Alarms and Events area assignments (PROPLUS -> Alarms And Events). */
+  workstationAreas?: string[]
   /** DV09-086..093 serial (Modbus) cards keyed by card id. */
   serialCards?: Record<string, import('./serialIo').SerialCard>
   /** DV09-096..127 FOUNDATION fieldbus H1 cards keyed by card id. */

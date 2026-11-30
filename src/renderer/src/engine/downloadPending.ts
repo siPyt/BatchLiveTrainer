@@ -4,6 +4,7 @@ import { useBatch, unitDownloadState } from './batchStore'
 import { useEm, emDownloadState } from './emStore'
 import { moduleDownloadStatus } from './downloadStatus'
 import { controllerHardwarePending } from './controllerConfig'
+import { ciocNeedsDownload } from './course7009M2'
 import { useDv09Cm, cmNeedsDownload } from './dv09Cm'
 
 /**
@@ -18,6 +19,7 @@ export interface DownloadPending {
   area: (name: string) => boolean
   /** A module or unit assigned to this controller differs from what was downloaded. */
   controller: (tag: string) => boolean
+  cioc: (tag: string) => boolean
   anyArea: boolean
   anyController: boolean
 }
@@ -71,6 +73,13 @@ export function computeDownloadPending(): DownloadPending {
   for (const tag of assignedTags) controllers.add(lib.assignments[tag])
   for (const u of unitOwn) { const c = batch.unitAssignments[u]; if (c) controllers.add(c) }
   for (const c of Object.values(main.hardware.controllers)) if (controllerHardwarePending(c, main.hardware)) controllers.add(c.tag)
+  const ciocs = new Set<string>()
+  for (const cioc of Object.values(main.hardware.ciocs ?? {})) {
+    if (ciocNeedsDownload(cioc)) {
+      ciocs.add(cioc.tag)
+      if (cioc.assignedController) controllers.add(cioc.assignedController)
+    }
+  }
 
   return {
     tag: t => rowTags.has(t),
@@ -78,7 +87,8 @@ export function computeDownloadPending(): DownloadPending {
     cell: n => cellPending.has(n),
     area: n => areaPending.has(n),
     controller: t => controllers.has(t),
+    cioc: t => ciocs.has(t),
     anyArea: areaPending.size > 0,
-    anyController: controllers.size > 0
+    anyController: controllers.size > 0 || ciocs.size > 0
   }
 }
