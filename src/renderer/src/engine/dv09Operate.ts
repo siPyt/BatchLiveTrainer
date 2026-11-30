@@ -94,7 +94,7 @@ libraryHooks.course7009Install.push(() => ensureCourse7009Pictures())
 export function createMainPicture(name: string, template = 'main'): string | null {
   const key = pictureKey(name)
   if (!key) return (reject(name, 'Picture name is required'), 'Picture name is required')
-  if (template.toLowerCase() !== 'main') return (reject(key, `Template ${template} is not modeled; select the main template`), `Template ${template} is not modeled`)
+  if (!/^main(1280|1680|1920)?$/i.test(template.trim())) return (reject(key, `Template ${template} is not modeled; select the main template`), `Template ${template} is not modeled`)
   if (usePictures.getState().pictures[key]) return (reject(key, 'A picture with this name already exists'), 'A picture with this name already exists')
   if (!/^[A-Z][A-Z0-9_]*$/.test(key)) return (reject(key, 'Picture names use letters, digits and underscore and start with a letter'), 'Picture names use letters, digits and underscore and start with a letter')
   if (!requireUnlockedKey('CAN_CONFIGURE', `Create dynamic picture element ${key}`)) return 'Requires the Can Configure key'
@@ -187,9 +187,9 @@ export function setTextCaption(pic: string, id: string, caption: string, via: Te
   if (ok) log(pic, via === 'Text Caption Editor' ? `Text Caption Editor: Write Caption "${caption}"` : `Text caption changed to "${caption}" (Property Window)`)
   return ok
 }
-export function setTextFont(pic: string, id: string, font: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean }, via: 'Property Window' | 'Font dialog'): boolean {
+export function setTextFont(pic: string, id: string, font: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean }, via: 'Property Window' | 'Font dialog' | 'Toolbox Font'): boolean {
   const ok = usePictures.getState().updateElement(pic, id, font)
-  if (ok) log(pic, via === 'Font dialog' ? 'Text font set in the Font dialog' : 'Text FontName / FontSize / FontStyle set in the Property Window')
+  if (ok) log(pic, via === 'Font dialog' ? 'Text font set in the Font dialog' : via === 'Toolbox Font' ? 'Text font set with the Font button' : 'Text FontName / FontSize / FontStyle set in the Property Window')
   return ok
 }
 

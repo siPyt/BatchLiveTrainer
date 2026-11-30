@@ -42,6 +42,7 @@ export function Dv09ControlStudio({ tag }: { tag: string }): JSX.Element {
   if (!cm) return <div className="display studio"><div className="exp-empty">{tag} was not found.</div></div>
 
   const block = cm.blocks[0]
+  const canAdd = (t: Dv09BlockType): boolean => !online && (cm.blocks.length === 0 || (t === 'DO' && cm.blocks.length === 1 && cm.blocks[0].type === 'DI'))
   const dirty = cmDirty(cm)
   const status = (): string => (cm.deployed === undefined ? 'Not downloaded' : cmNeedsDownload(cm) ? 'Download required' : 'Downloaded')
   const run = (err: string | null): void => setMessage(err ?? '')
@@ -85,28 +86,32 @@ export function Dv09ControlStudio({ tag }: { tag: string }): JSX.Element {
         <div className="studio-pane studio-hier" style={{ width: 190, minWidth: 190, flex: '0 0 190px' }}>
           <div className="studio-tree">
             <div className="studio-tree-root" role="button" tabIndex={0} onClick={() => setSelected(null)}><ModuleIcon kind="control" /> {tag}</div>
-            {block && <button type="button" className={'studio-tree-node studio-block-select' + (selected === block.name ? ' active' : '')}
-              aria-label={`Select ${block.name}`} onClick={() => select(block.name)}><FunctionBlockIcon type={block.type} />{block.name}</button>}
+            {cm.blocks.map(b => <button key={b.name} type="button" className={'studio-tree-node studio-block-select' + (selected === b.name ? ' active' : '')}
+              aria-label={`Select ${b.name}`} onClick={() => select(b.name)}><FunctionBlockIcon type={b.type as Dv09BlockType} />{b.name}</button>)}
           </div>
           <div className="studio-pane-label">Hierarchy View</div>
         </div>
         <div className="studio-center">
           <div className="studio-page dv09-diagram" role="document" aria-label={`${tag} diagram`}
-            onDragOver={e => { if (!block && !online && e.dataTransfer.types.includes(DND_BLOCK)) { e.preventDefault(); setDropping(true) } }}
+            onDragOver={e => { if (!online && e.dataTransfer.types.includes(DND_BLOCK) && (cm.blocks.length === 0 || (cm.blocks.length === 1 && cm.blocks[0].type === 'DI'))) { e.preventDefault(); setDropping(true) } }}
             onDragLeave={() => setDropping(false)}
-            onDrop={e => { const t = e.dataTransfer.getData(DND_BLOCK); if (t === 'DO' || t === 'DI' || t === 'AO' || t === 'AI') { e.preventDefault(); if (!block && !online) drop(t) } }}>
+            onDrop={e => { const t = e.dataTransfer.getData(DND_BLOCK); if (t === 'DO' || t === 'DI' || t === 'AO' || t === 'AI') { e.preventDefault(); if (canAdd(t)) drop(t) } }}>
             {!block ? <div className={'dv09-diagram-empty' + (dropping ? ' over' : '')} data-diagram-empty>
               <div>Diagram View — drag and drop a function block from the IO palette here
                 {m === undefined && <div className="exp-hint">Discrete Output for a discrete output module, Discrete Input for a discrete input module.</div>}</div>
             </div> :
-              <div className={'dv09-block' + (selected === block.name ? ' selected' : '')} data-block={block.name} role="button" tabIndex={0}
-                onClick={() => select(block.name)}>
-                <div className="dv09-block-title">{block.name}<span className="dv09-block-icon" /></div>
-                {block.type === 'DO' ? <>
-                  <div className="dv09-block-row"><span className="pin in">CAS_IN_D</span><span className="pin out">BKCAL_OUT_D</span></div>
-                  <div className="dv09-block-row"><span /><span className="pin out">OUT_D</span></div>
-                </> : <div className="dv09-block-row"><span /><span className="pin out">OUT_D</span></div>}
-                <div className="dv09-block-foot">#1</div>
+              <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                {cm.blocks.map((b, idx) => (
+                  <div key={b.name} className={'dv09-block' + (selected === b.name ? ' selected' : '')} data-block={b.name} role="button" tabIndex={0}
+                    onClick={() => select(b.name)}>
+                    <div className="dv09-block-title">{b.name}<span className="dv09-block-icon" /></div>
+                    {b.type === 'DO' ? <>
+                      <div className="dv09-block-row"><span className="pin in">CAS_IN_D</span><span className="pin out">BKCAL_OUT_D</span></div>
+                      <div className="dv09-block-row"><span /><span className="pin out">OUT_D</span></div>
+                    </> : <div className="dv09-block-row"><span /><span className="pin out">OUT_D</span></div>}
+                    <div className="dv09-block-foot">#{idx + 1}</div>
+                  </div>
+                ))}
               </div>}
           </div>
           <PaneResizer axis="y" sign={-1} value={bottomHeight} min={96} max={600} onChange={setBottomHeight} label="Resize parameter and alarm panel" />
@@ -122,11 +127,14 @@ export function Dv09ControlStudio({ tag }: { tag: string }): JSX.Element {
           <div className="studio-palette-body">
             <div className="studio-pal-group">
               <div className="studio-pal-head">IO</div>
-              {IO_PALETTE.map(item => <div key={item.label} className="studio-pal-item" data-palette={item.label} aria-disabled={!item.type}
-                draggable={!!item.type && !block && !online} title={item.type ? (block ? `${tag} already has a block` : item.note) : item.note}
-                onDragStart={e => { if (item.type) { e.dataTransfer.setData(DND_BLOCK, item.type); e.dataTransfer.setData('text/plain', item.label); e.dataTransfer.effectAllowed = 'copy' } }}
-                onDoubleClick={() => { if (item.type && !block && !online) drop(item.type) }}>
-                <FunctionBlockIcon type={item.type ?? 'AI'} /><span>{item.label}</span></div>)}
+              {IO_PALETTE.map(item => {
+                const allowed = !!item.type && canAdd(item.type)
+                return <div key={item.label} className="studio-pal-item" data-palette={item.label} aria-disabled={!allowed}
+                  draggable={allowed} title={allowed ? item.note : `${tag} already has this block`}
+                  onDragStart={e => { if (item.type && allowed) { e.dataTransfer.setData(DND_BLOCK, item.type); e.dataTransfer.setData('text/plain', item.label); e.dataTransfer.effectAllowed = 'copy' } }}
+                  onDoubleClick={() => { if (item.type && allowed) drop(item.type) }}>
+                  <FunctionBlockIcon type={item.type ?? 'AI'} /><span>{item.label}</span></div>
+              })}
             </div>
           </div>
           <div className="studio-pane-label">Palette · IO</div>
@@ -154,48 +162,56 @@ function ParameterView({ tag, online, selected, onFilter, onMessage, hardware }:
   const all = filters.includes('All Parameters')
   const quick = all || filters.includes('Quick Configuration')
   const common = all || filters.includes('Common Configuration')
-  const block = cm?.blocks[0]
+  const selBlock = cm?.blocks.find(b => b.name === selected)
   const filterText = filters.length ? filters.join(', ') : '(none)'
-  const channels = traditionalChannels(hardware).filter(item => !!block && item.card.type === block.type && item.channel.dst)
-  const binding = hardware.discreteBindings?.[tag] ?? ''
+  const channels = traditionalChannels(hardware).filter(item => !!selBlock && item.card.type === selBlock.type && item.channel.dst)
+  const isCompDo = m?.type === 'DI' && !!m.hasDoBlock && selBlock?.type === 'DO'
+  const binding = isCompDo ? hardware.discreteOutputBindings?.[tag] ?? '' : hardware.discreteBindings?.[tag] ?? ''
   const rows: JSX.Element[] = []
   const row = (name: string, value: JSX.Element | string, status: string): void => {
     rows.push(<tr key={name} data-param={name}><td>{name}</td><td className="pv">{value}</td><td className={status === 'Bad' ? 'bad' : 'good'}>{status}</td></tr>)
   }
-  if (!block || !m || (m.type !== 'DO' && m.type !== 'DI') || selected !== block.name) {
+  if (!selBlock || !m || (m.type !== 'DO' && m.type !== 'DI')) {
     row('NAME', tag, 'Good')
     row('DESCRIPTION', cm?.description || tag, 'Good')
     row('AREA', cm?.area ?? '', 'Good')
     row('ASSIGNED NODE', assigned ?? '(not assigned)', 'Good')
     row('PRIMARY CONTROL DISPLAY', m && 'primaryDisplay' in m ? m.primaryDisplay ?? '' : '', 'Good')
-    if (!block) rows.push(<tr key="hint"><td colSpan={3}>The module has no function block yet.</td></tr>)
-  } else {
-    const bad = !!m.ioBad
-    if (m.type === 'DO') {
-      row('SP_D', online ? <select aria-label="SP_D" value={m.commanded ? '1' : '0'} onChange={e => onMessage(writeSpD(tag, e.target.value === '1' ? 1 : 0) ?? '')}>
-        <option value="0">0</option><option value="1">1</option></select> : String(Number(m.commanded)), bad ? 'Bad' : 'Good')
-      row('PV_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
-      row('OUT_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
-    } else {
-      row('PV_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
-      row('OUT_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
-    }
-    if (quick) row(m.type === 'DO' ? 'IO_OUT' : 'IO_IN', <select aria-label={m.type === 'DO' ? 'IO_OUT' : 'IO_IN'} disabled={online} value={binding}
-      onChange={e => onMessage(setIoDst(tag, e.target.value) ?? '')}>
+    if (!cm?.blocks.length) rows.push(<tr key="hint"><td colSpan={3}>The module has no function block yet.</td></tr>)
+  } else if (selBlock.type === 'DO') {
+    const cmd = isCompDo ? !!m.doCommanded : (m.type === 'DO' ? m.commanded : false)
+    const st = isCompDo ? !!m.doState : m.state
+    const bad = isCompDo ? !!m.doIoBad : !!m.ioBad
+    const modeTarget = isCompDo ? m.doModeTarget ?? 'CAS' : (m.type === 'DO' ? m.modeTarget ?? 'AUTO' : 'AUTO')
+    row('SP_D', online ? <select aria-label="SP_D" value={cmd ? '1' : '0'} onChange={e => onMessage(writeSpD(tag, e.target.value === '1' ? 1 : 0) ?? '')}>
+      <option value="0">0</option><option value="1">1</option></select> : String(Number(cmd)), bad ? 'Bad' : 'Good')
+    row('PV_D', String(Number(st)), bad ? 'Bad' : 'Good')
+    row('OUT_D', String(Number(st)), bad ? 'Bad' : 'Good')
+    if (quick) row('IO_OUT', <select aria-label="IO_OUT" disabled={online} value={binding}
+      onChange={e => onMessage(setIoDst(tag, e.target.value, 'DO') ?? '')}>
       <option value="">(none)</option>
       {binding && !channels.some(c => c.channel.dst === binding) && <option value={binding}>{binding}</option>}
       {channels.map(c => <option key={c.channel.dst} value={c.channel.dst}>{c.channel.dst}</option>)}
     </select>, binding ? (bad ? 'Bad' : 'Good') : 'Bad')
     if (common) {
-      if (m.type === 'DO') {
-        row('MODE.TARGET', <select aria-label="MODE target" disabled={online} value={m.modeTarget ?? 'AUTO'} onChange={e => onMessage(setModeTarget(tag, e.target.value as 'CAS' | 'AUTO' | 'MAN' | 'OOS') ?? '')}>
-          <option value="CAS">Cascade</option><option value="AUTO">Auto</option><option value="MAN">Manual</option><option value="OOS">Out of Service</option></select>, 'Good')
-        row('MODE.ACTUAL', m.modeTarget === 'CAS' ? 'Cascade (CAS_IN_D not connected)' : m.mode === 'OOS' ? 'Out of Service' : (m.modeTarget ?? 'AUTO') === 'MAN' ? 'Manual' : 'Auto', 'Good')
-        row('MODE.PERMITTED', 'OOS, MAN, AUTO, CAS', 'Good')
-      } else {
-        row('MODE.TARGET', m.mode === 'OOS' ? 'Out of Service' : 'Auto', 'Good')
-        row('MODE.PERMITTED', 'OOS, AUTO', 'Good')
-      }
+      row('MODE.TARGET', <select aria-label="MODE target" disabled={online} value={modeTarget} onChange={e => onMessage(setModeTarget(tag, e.target.value as 'CAS' | 'AUTO' | 'MAN' | 'OOS') ?? '')}>
+        <option value="CAS">Cascade</option><option value="AUTO">Auto</option><option value="MAN">Manual</option><option value="OOS">Out of Service</option></select>, 'Good')
+      row('MODE.ACTUAL', modeTarget === 'CAS' ? 'Cascade (CAS_IN_D not connected)' : m.mode === 'OOS' || modeTarget === 'OOS' ? 'Out of Service' : modeTarget === 'MAN' ? 'Manual' : 'Auto', 'Good')
+      row('MODE.PERMITTED', 'OOS, MAN, AUTO, CAS', 'Good')
+    }
+  } else {
+    const bad = !!m.ioBad
+    row('PV_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
+    row('OUT_D', String(Number(m.state)), bad ? 'Bad' : 'Good')
+    if (quick) row('IO_IN', <select aria-label="IO_IN" disabled={online} value={binding}
+      onChange={e => onMessage(setIoDst(tag, e.target.value, 'DI') ?? '')}>
+      <option value="">(none)</option>
+      {binding && !channels.some(c => c.channel.dst === binding) && <option value={binding}>{binding}</option>}
+      {channels.map(c => <option key={c.channel.dst} value={c.channel.dst}>{c.channel.dst}</option>)}
+    </select>, binding ? (bad ? 'Bad' : 'Good') : 'Bad')
+    if (common) {
+      row('MODE.TARGET', m.mode === 'OOS' ? 'Out of Service' : 'Auto', 'Good')
+      row('MODE.PERMITTED', 'OOS, AUTO', 'Good')
     }
   }
   return (
@@ -207,7 +223,7 @@ function ParameterView({ tag, online, selected, onFilter, onMessage, hardware }:
         <thead><tr><th>Parameter</th><th>Value</th><th>Status</th></tr></thead>
         <tbody>{rows}</tbody>
       </table>
-      <div className="studio-pane-label">Parameter View — {tag}{block && selected === block.name ? `/${block.name}` : ''}</div>
+      <div className="studio-pane-label">Parameter View — {tag}{selBlock ? `/${selBlock.name}` : ''}</div>
     </div>
   )
 }

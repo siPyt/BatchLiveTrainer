@@ -1286,6 +1286,24 @@ export const useStore = create<StoreState>((set, get) => ({
   toggleDO: (tag) => {
     if (!useSecurity.getState().requireLock('CONTROL', `Toggle ${tag}`)) return
     const module = get().modules[tag]
+    if (module?.type === 'DI' && module.hasDoBlock) {
+      if (module.doModeTarget === 'CAS' || module.doModeTarget === 'OOS' || module.downloaded === false || module.mode === 'OOS') {
+        const message = module.downloaded === false ? `${tag} is not downloaded; download it before writing SP_D` :
+          `${tag}/DO1/SP_D cannot be written: the MODE target is ${module.doModeTarget ?? module.mode}, not AUTO`
+        get().logEvent('DIAGNOSTIC', tag, message)
+        window.alert(message)
+        return
+      }
+      mutateModule(set, get, tag, (m) => {
+        if (m.type === 'DI' && m.hasDoBlock) {
+          m.doCommanded = !m.doCommanded
+          if (!get().hardware.discreteOutputBindings?.[tag]) m.doState = m.doCommanded
+        }
+      })
+      const written = get().modules[tag]
+      if (written?.type === 'DI') get().logEvent('OPERATOR', tag, `${tag}/DO1/SP_D set to ${written.doCommanded ? 1 : 0}`)
+      return
+    }
     if (module?.type === 'DO' && (module.modeTarget === 'CAS' || module.downloaded === false)) {
       const message = module.downloaded === false ? `${tag} is not downloaded; download it before writing SP_D` :
         `${tag}/DO1/SP_D cannot be written: the MODE target is CAS, not AUTO`

@@ -38,24 +38,27 @@ export function DiscreteFaceplate({ tag }: { tag: string }): JSX.Element | null 
         <span>{m.ioBad ? 'Bad — held signal' : 'Good'}</span>
       </div>
 
-      {m.type === 'DO' && (
-        <div className="fp-row" style={{ marginTop: 4 }}>
-          <button
-            className={'fp-btn run' + (m.commanded ? ' active' : '')}
-            disabled={m.mode === 'OOS'}
-            onClick={() => !m.commanded && toggleDO(tag)}
-          >
-            {m.activeDescriptor}
-          </button>
-          <button
-            className={'fp-btn stop' + (!m.commanded ? ' active' : '')}
-            disabled={m.mode === 'OOS'}
-            onClick={() => m.commanded && toggleDO(tag)}
-          >
-            {m.inactiveDescriptor}
-          </button>
-        </div>
-      )}
+      {(m.type === 'DO' || (m.type === 'DI' && m.hasDoBlock)) && (() => {
+        const cmd = m.type === 'DO' ? m.commanded : !!m.doCommanded
+        return (
+          <div className="fp-row" style={{ marginTop: 4 }}>
+            <button
+              className={'fp-btn run' + (cmd ? ' active' : '')}
+              disabled={m.mode === 'OOS'}
+              onClick={() => !cmd && toggleDO(tag)}
+            >
+              {m.activeDescriptor}
+            </button>
+            <button
+              className={'fp-btn stop' + (!cmd ? ' active' : '')}
+              disabled={m.mode === 'OOS'}
+              onClick={() => cmd && toggleDO(tag)}
+            >
+              {m.inactiveDescriptor}
+            </button>
+          </div>
+        )
+      })()}
     </div>
   )
 }

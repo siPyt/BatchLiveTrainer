@@ -171,7 +171,12 @@ export function pictureSourcePaths(module: AnyModule | undefined): { path: strin
     out.push({ path: 'DC1/SP_D', description: 'Command (writable with discrete entry)' }, { path: 'DC1/PV_D', description: 'Feedback (read-only)' })
   } else if (module.type === 'DO') {
     out.push({ path: 'DO1/SP_D', description: 'Command (writable with discrete entry)' }, { path: 'DO1/PV_D', description: 'Feedback (read-only)' })
-  } else if (module.type === 'DI') out.push({ path: 'DI1/PV_D', description: 'Feedback (read-only)' })
+  } else if (module.type === 'DI') {
+    out.push({ path: 'DI1/PV_D', description: 'Feedback (read-only)' })
+    if (module.hasDoBlock) {
+      out.push({ path: 'DO1/SP_D', description: 'Command (writable with discrete entry)' }, { path: 'DO1/PV_D', description: 'Output readback (read-only)' })
+    }
+  }
   out.push({ path: 'ALARMS[1].A_LAALM', description: 'Highest-ranked alarm (alarm visibility)' })
   if (module.type === 'AI' || module.type === 'PID') {
     for (const name of ['HI_HI', 'HI', 'LO', 'LO_LO']) out.push({ path: `${name}_ALM`, description: `${name}_ALM latched alarm (OK / alarm word)` })
@@ -219,6 +224,10 @@ export function pictureDiscreteSignal(el: Pick<PicElement, 'tag' | 'path' | 'ent
     on = path.role === 'command' ? m.commanded : m.state
     bad = path.role === 'feedback' && !!m.ioBad
     labels = [m.inactiveDescriptor, m.activeDescriptor]
+  } else if (m.type === 'DI' && m.hasDoBlock && path.block === 'DO1') {
+    on = path.role === 'command' ? !!m.doCommanded : !!m.doState
+    bad = path.role === 'feedback' && !!m.doIoBad
+    labels = [m.inactiveDescriptor, m.activeDescriptor]
   } else if (m.type === 'DI' && path.block === 'DI1' && path.role === 'feedback') {
     on = m.state
     bad = !!m.ioBad || m.mode === 'OOS'
@@ -246,7 +255,7 @@ export function discreteEntryError(el: PicElement, modules: Record<string, AnyMo
 // --- course dynamo library (DV09-031/051/062) ------------------------------
 // Isolated, opt-in custom-picture objects. They never replace the approved plant mechanical symbols.
 
-export type DynamoSetName = 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1'
+export type DynamoSetName = 'VALVE12' | 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1'
 
 export interface DynamoSetInfo {
   label: string
@@ -259,6 +268,7 @@ export interface DynamoSetInfo {
 }
 
 export const DYNAMO_SETS: Record<DynamoSetName, DynamoSetInfo> = {
+  VALVE12: { label: 'Valve12', width: 72, height: 56, modules: ['VALVE', 'PID', 'DO', 'DI'], defaults: ['#ffffff', '#ffe000'], hint: 'On/off solenoid valve (Valves2.fds); follows discrete valve feedback' },
   VALVE17: { label: 'Valve17', width: 72, height: 56, modules: ['VALVE', 'PID', 'DO'], defaults: ['#ffffff', '#ffe000'], hint: 'On/off valve; follows open feedback (VALVE), the discrete output state (DO) or applied output (PID)' },
   PUMPS_ANIM: { label: 'PumpsAnim', width: 72, height: 72, modules: ['MOTOR'], defaults: ['#ffffff', '#ffe000'], hint: 'Pump; impeller turns while the motor feedback is running' },
   PIPES_ANIM: { label: 'PipesAnim', width: 160, height: 16, modules: ['MOTOR', 'VALVE'], defaults: ['#ffffff', '#ffe000'], hint: 'Pipe segment; flow marks move while the motor runs or the valve is open' },
@@ -292,6 +302,7 @@ export function dynamoState(el: PicElement, modules: Record<string, AnyModule>):
   if (m.type === 'MOTOR') { active = m.running; bad = !!(m.ioInputBad || m.ioOutputBad) }
   else if (m.type === 'VALVE') { active = m.open; bad = !!(m.ioInputBad || m.ioOutputBad) }
   else if (m.type === 'DO') { active = m.state; bad = !!m.ioBad }
+  else if (m.type === 'DI') { active = m.state; bad = !!m.ioBad }
   else if (m.type === 'PID') { position = m.out; active = m.out > 0; bad = !Number.isFinite(m.out) }
   else if (m.type === 'AO') { position = m.out; active = m.out > 0; bad = m.bad }
   return { active, position, bad, color: bad ? '#b8b8b8' : active ? colors.active : colors.inactive }

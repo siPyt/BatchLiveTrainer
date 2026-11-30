@@ -552,6 +552,12 @@ export interface DiscreteInput extends ModuleDisplayProperties {
   /** Course DV-09 modules are created undownloaded: the discrete I/O does not run until the module is downloaded. */
   downloaded?: boolean
   controllerTag?: string
+  /** Course 7009 composite discrete module (XV-101 = DI1 + DO1): optional DO1 block state on a DI module. */
+  hasDoBlock?: boolean
+  doCommanded?: boolean
+  doState?: boolean
+  doModeTarget?: 'CAS' | 'AUTO' | 'MAN' | 'OOS'
+  doIoBad?: boolean
   activeDescriptor: string
   inactiveDescriptor: string
   alarms: AlarmLimit[]

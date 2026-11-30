@@ -4,9 +4,9 @@ import { useLibrary, libraryHooks } from './libraryStore'
 import { requireUnlockedKey } from './security'
 import { moduleNameError } from './naming'
 import { controllerIsDown } from './hardware'
-import { findDst } from './traditionalIo'
+import { compositeDoBindingError, findDst } from './traditionalIo'
 import { usePictures } from './pictureStore'
-import type { AnyModule, DiscreteInput, DiscreteOutput } from './types'
+import type { AnyModule, DiscreteInput } from './types'
 
 // Course DV-09 chapter 3 (DeltaV Control Modules): the Explorer / Control Studio authoring flow of a discrete module.
 // A module is created empty (New > Control Module), gets its DO / DI block from the palette (or comes from the DISCRETE
@@ -97,11 +97,18 @@ export const setCmsPatch = (tag: string, patch: Partial<Dv09Cm>): void => setCms
 
 const blockName = (type: Dv09BlockType): string => `${type}1`
 
-/** Drag and drop Discrete Output / Discrete Input from the IO palette onto an empty module. */
+/** Drag and drop Discrete Output / Discrete Input from the IO palette onto an empty module (or add DO1 to a DISCRETE DI1 module in Course 7009). */
 export function addBlock(tag: string, type: Dv09BlockType): string | null {
   const cm = useDv09Cm.getState().cms[tag]
   if (!cm) return fail(tag, `${tag} is not a module created in DeltaV Explorer`)
   if (type !== 'DO' && type !== 'DI') return fail(tag, `${type} blocks are added with the analog palette of Control Studio`)
+  if (cm.blocks.length === 1 && cm.blocks[0].type === 'DI' && type === 'DO') {
+    if (!requireUnlockedKey('CAN_CONFIGURE', `Configure ${tag}`)) return 'Requires the Can Configure key'
+    patchModule(tag, { hasDoBlock: true, doCommanded: false, doState: false, doModeTarget: 'CAS', doIoBad: true })
+    setCms(cms => ({ ...cms, [tag]: { ...cm, blocks: [...cm.blocks, { name: 'DO1', type: 'DO' }] } }))
+    log(tag, 'Discrete Output block DO1 added')
+    return null
+  }
   if (cm.blocks.length) return fail(tag, `${tag} already contains the ${cm.blocks[0].name} block`)
   if (!requireUnlockedKey('CAN_CONFIGURE', `Configure ${tag}`)) return 'Requires the Can Configure key'
   if (!useStore.getState().createModule({ tag, type, description: cm.description || tag, area: cm.area })) return 'The module could not be created (see the Event Journal)'
@@ -125,8 +132,10 @@ export function createFromTemplate(template: string, area: string): { tag: strin
     const alarm = { type: 'HI' as const, label: 'DISCRETE', priority: 'WARNING' as const, enabled: true }
     return { modules: { ...st.modules, [tag]: { ...m, downloaded: false, mode: 'AUTO', alarmOnValue: true, alarms: [alarm] } as DiscreteInput }, rev: st.rev + 1 }
   })
-  // The Parameter View filter is a Control Studio setting that stays selected from module to module.
-  const inherited = Object.values(useDv09Cm.getState().cms).find(c => c.filters.length)?.filters ?? ['Quick Configuration', 'Common Configuration']
+  // The Parameter View filter is a Control Studio setting that stays selected from module to module (in Course 7009 the first module starts empty for Steps 5-6).
+  const isCourse7009 = Object.keys(s.hardware.ciocs ?? {}).length > 0
+  const existingFilters = Object.values(useDv09Cm.getState().cms).find(c => c.filters.length)?.filters
+  const inherited = existingFilters ?? (isCourse7009 ? [] : ['Quick Configuration', 'Common Configuration'])
   useDv09Cm.setState(st => ({ cms: { ...st.cms, [tag]: { tag, description: 'Discrete monitoring', area, template, blocks: [{ name: 'DI1', type: 'DI' }], filters: inherited } } }))
   log(tag, `Module created from template ${template}`)
   return { tag }
@@ -153,7 +162,11 @@ export function renameModule(oldTag: string, next: string): string | null {
     if (modules[oldTag]) { modules[tag] = { ...modules[oldTag], tag } as AnyModule; delete modules[oldTag] }
     return {
       modules,
-      hardware: { ...s.hardware, discreteBindings: rekey(s.hardware.discreteBindings) },
+      hardware: {
+        ...s.hardware,
+        discreteBindings: rekey(s.hardware.discreteBindings),
+        discreteOutputBindings: rekey(s.hardware.discreteOutputBindings)
+      },
       alarms: s.alarms.map(a => a.moduleTag === oldTag ? { ...a, moduleTag: tag } : a),
       rev: s.rev + 1
     }
@@ -182,7 +195,9 @@ export function signatureFor(s: ReturnType<typeof useStore.getState>, assignment
   const alarm = diModule?.alarms.find(a => a.type === 'HI')
   return JSON.stringify({
     description: cm.description, area: cm.area, blocks: cm.blocks.map(b => b.name),
-    ioDst: s.hardware.discreteBindings?.[cm.tag] ?? '', modeTarget: doModule?.modeTarget ?? null,
+    ioDst: s.hardware.discreteBindings?.[cm.tag] ?? '',
+    modeTarget: doModule?.modeTarget ?? (diModule?.hasDoBlock ? diModule.doModeTarget ?? 'CAS' : null),
+    ...(diModule?.hasDoBlock ? { doIoDst: s.hardware.discreteOutputBindings?.[cm.tag] ?? '' } : {}),
     alarmOn: diModule ? diModule.alarmOnValue ?? true : null, alarmEnabled: alarm ? alarm.enabled : null,
     primary: m && 'primaryDisplay' in m ? m.primaryDisplay ?? '' : '', detail: m && 'detailDisplay' in m ? m.detailDisplay ?? '' : '',
     controller: assignments[cm.tag] ?? '',
@@ -203,17 +218,35 @@ export function setFilters(tag: string, filters: string[]): string | null {
 }
 
 /** IO_OUT / IO_IN: the DST of the card channel the block reads or writes. */
-export function setIoDst(tag: string, dst: string): string | null {
+export function setIoDst(tag: string, dst: string, blockType?: 'DI' | 'DO'): string | null {
   if (!useDv09Cm.getState().cms[tag]?.blocks.length) return fail(tag, `${tag} has no I/O block yet; drag Discrete Output or Discrete Input from the IO palette`)
+  const m = useStore.getState().modules[tag]
+  if (blockType === 'DO' && m?.type === 'DI' && m.hasDoBlock) {
+    if (!requireUnlockedKey('CAN_CONFIGURE', `Bind DO1 IO_OUT on ${tag}`)) return 'Requires the Can Configure key'
+    const clean = dst.trim().toUpperCase()
+    const err = compositeDoBindingError(useStore.getState().hardware, m, clean)
+    if (err) return fail(tag, err)
+    useStore.setState(s => {
+      const nextBindings = { ...(s.hardware.discreteOutputBindings ?? {}) }
+      if (clean) nextBindings[tag] = clean; else delete nextBindings[tag]
+      return { hardware: { ...s.hardware, discreteOutputBindings: nextBindings }, rev: s.rev + 1 }
+    })
+    log(tag, `DO1/IO_OUT bound to ${clean || '(none)'}`)
+    return null
+  }
   return useStore.getState().bindDiscreteDst(tag, dst) ? null : 'The DST was not bound (see the Event Journal)'
 }
 
 export function setModeTarget(tag: string, target: 'CAS' | 'AUTO' | 'MAN' | 'OOS'): string | null {
   const m = useStore.getState().modules[tag]
-  if (m?.type !== 'DO') return fail(tag, 'MODE target applies to the Discrete Output block')
+  if (m?.type !== 'DO' && !(m?.type === 'DI' && m.hasDoBlock)) return fail(tag, 'MODE target applies to the Discrete Output block')
   if (!['CAS', 'AUTO', 'MAN', 'OOS'].includes(target)) return fail(tag, `Unknown mode ${target}`)
   if (!requireUnlockedKey('CAN_CONFIGURE', `Configure ${tag}`)) return 'Requires the Can Configure key'
-  patchModule(tag, { modeTarget: target, mode: target === 'OOS' ? 'OOS' : 'AUTO' })
+  if (m.type === 'DI' && m.hasDoBlock) {
+    patchModule(tag, { doModeTarget: target })
+  } else {
+    patchModule(tag, { modeTarget: target, mode: target === 'OOS' ? 'OOS' : 'AUTO' })
+  }
   log(tag, `DO1/MODE target set to ${target}`)
   return null
 }
@@ -281,6 +314,17 @@ function deploy(tag: string, controller: string): void {
 /** On-line view: write SP_D of the DO block. Only a downloaded module whose mode is AUTO (or MAN) accepts it. */
 export function writeSpD(tag: string, value: 0 | 1): string | null {
   const m = useStore.getState().modules[tag]
+  if (m?.type === 'DI' && m.hasDoBlock) {
+    if (!requireUnlockedKey('CONTROL', `Toggle ${tag}`)) return 'Requires the Control key'
+    if (m.downloaded === false) return fail(tag, `${tag} is not downloaded; download it before writing SP_D`)
+    if (m.doModeTarget === 'CAS' || m.doModeTarget === 'OOS' || m.mode === 'OOS') {
+      return fail(tag, `${tag}/DO1/SP_D cannot be written: the MODE target is ${m.doModeTarget ?? m.mode}, not AUTO`)
+    }
+    patchModule(tag, { doCommanded: value === 1 })
+    if (!useStore.getState().hardware.discreteOutputBindings?.[tag]) patchModule(tag, { doState: value === 1 })
+    log(tag, `${tag}/DO1/SP_D set to ${value}`, 'OPERATOR')
+    return null
+  }
   if (m?.type !== 'DO') return fail(tag, `${tag} has no DO1 block`)
   if (!requireUnlockedKey('CONTROL', `Toggle ${tag}`)) return 'Requires the Control key'
   if (m.downloaded === false) return fail(tag, `${tag} is not downloaded; download it before writing SP_D`)
@@ -324,16 +368,17 @@ useStore.subscribe(s => {
       const before = inputState.get(cm.tag)
       inputState.set(cm.tag, m.state)
       if (before !== undefined && before !== m.state) log(cm.tag, `${cm.tag}/DI1/PV_D changed to ${m.state ? 1 : 0} (${dst})`, 'DIAGNOSTIC')
-      continue
+    } else if (m?.type === 'DI') {
+      inputState.delete(cm.tag)
     }
-    if (m?.type === 'DI') inputState.delete(cm.tag)
-    if (m?.type !== 'DO' || !dst) continue
-    const target = findDst(s.hardware, dst)
+    const outDst = m?.type === 'DO' ? dst : m?.type === 'DI' && m.hasDoBlock ? s.hardware.discreteOutputBindings?.[cm.tag] : undefined
+    if (!outDst) continue
+    const target = findDst(s.hardware, outDst)
     const on = !!target && target.channel.value !== 0 && !target.channel.bad
     if (on && !channelOn.has(cm.tag)) {
       channelOn.add(cm.tag)
       const where = `${target!.card.id.split('/').pop()} CH${String(target!.channel.channel).padStart(2, '0')}`
-      log(cm.tag, `${cm.tag}/DO1/OUT_D: card ${target!.card.slot} channel ${target!.channel.channel} (${dst}, ${where}) is on`, 'DIAGNOSTIC')
+      log(cm.tag, `${cm.tag}/DO1/OUT_D: card ${target!.card.slot} channel ${target!.channel.channel} (${outDst}, ${where}) is on`, 'DIAGNOSTIC')
     } else if (!on) channelOn.delete(cm.tag)
   }
 })

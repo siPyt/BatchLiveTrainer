@@ -166,6 +166,8 @@ export interface HardwareState {
   placeholders?: Record<string, { name: string; description: string }>
   /** DI IO_IN / DO IO_OUT keyed by module, independently of channel DST names. */
   discreteBindings?: Record<string, string>
+  /** Course 7009 composite discrete module DO1 IO_OUT bindings (module tag -> DO DST). */
+  discreteOutputBindings?: Record<string, string>
   /** Standalone AI / PID AI1, AO1, AO2 physical channel bindings. */
   analogBindings?: Record<string, AnalogDstBindings>
   deviceBindings?: Record<string, DeviceDstBindings>

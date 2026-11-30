@@ -44,6 +44,7 @@ export function CourseDynamo({ element, modules, alarms, onMouseDown, onClick, s
         </g>
       </g>
       break
+    case 'VALVE12':
     case 'VALVE17':
       body = <g>
         <rect x={w / 2 - 10} y={2} width={20} height={14} fill="#e8e8e8" stroke={outline} strokeWidth={alarming ? 3 : 1.5} />

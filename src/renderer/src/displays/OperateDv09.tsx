@@ -22,9 +22,47 @@ import { FRS_ITEMS, FrsDynamoDialog, askFrsProperties } from './OperateDv09Frs'
 // Course DV-09 chapter 3: DeltaV Operate (Configure / Run) as the manual shows it (pp 3-20 .. 3-50): title bar, menu bar, button bar,
 // System Tree, the DeltaV_ToolBox and the work area with the pictures. The pictures themselves are the Display Builder pictures.
 
-const TEMPLATES = ['FullScreen', 'HARTDetail', 'HARTDetailDVC', 'Help', 'Ia', 'Iafb', 'main', 'Main1280', 'Main1680']
+const TEMPLATES = ['FullScreen', 'HARTDetail', 'HARTDetailDVC', 'Help', 'Ia', 'Iafb', 'main', 'Main1280', 'Main1680', 'Main1920']
 const COLORS = ['#000000', '#ffffff', '#ff0000', '#00aa00', '#0000ff', '#ffff00', '#ff8800', '#8800aa', '#00aaaa', '#888888', '#c9e4c5', '#add8e6',
   '#f4cccc', '#fff2cc', '#d9ead3', '#cfe2f3', '#ead1dc', '#b6d7a8']
+const THEME_COLOR_SETS: Record<string, { name: string; color: string }[]> = {
+  'Shades of Silver Theme': [
+    { name: 'Background', color: '#d6d9df' },
+    { name: 'PV Foreground', color: '#1b365d' },
+    { name: 'Data Values', color: '#005596' },
+    { name: 'Main Pipe', color: '#8c949e' },
+    { name: 'Title Text', color: '#222831' }
+  ],
+  'Shades of Light Blue Theme': [
+    { name: 'Background', color: '#d7e6f5' },
+    { name: 'PV Foreground', color: '#0f2f57' },
+    { name: 'Data Values', color: '#005a9c' },
+    { name: 'Main Pipe', color: '#7fa1c3' },
+    { name: 'Title Text', color: '#102a43' }
+  ],
+  'Shades of Dark Blue Theme': [
+    { name: 'Background', color: '#1e3a5f' },
+    { name: 'PV Foreground', color: '#e6f1ff' },
+    { name: 'Data Values', color: '#7cc4fa' },
+    { name: 'Main Pipe', color: '#5b7db1' },
+    { name: 'Title Text', color: '#ffffff' }
+  ],
+  'Shades of Tan Theme': [
+    { name: 'Background', color: '#e6dfd3' },
+    { name: 'PV Foreground', color: '#3b2f2f' },
+    { name: 'Data Values', color: '#005580' },
+    { name: 'Main Pipe', color: '#a39681' },
+    { name: 'Title Text', color: '#2b2118' }
+  ],
+  'Shades of Dark Gray Theme': [
+    { name: 'Background', color: '#343a40' },
+    { name: 'PV Foreground', color: '#f8f9fa' },
+    { name: 'Data Values', color: '#66d9e8' },
+    { name: 'Main Pipe', color: '#868e96' },
+    { name: 'Title Text', color: '#ffffff' }
+  ]
+}
+const MODELED_VALVES2 = new Set(['Valve12', 'Valve17'])
 const DYNAMO_SET_NAMES = ['frsModules', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
 /** The dynamos of the sets the chapters 4-6 workshops use (name in the set -> what is dropped on the picture). */
 const SET_ITEMS: Record<string, string[]> = { frsModules: FRS_ITEMS, Tanks: ['Tank'], PumpsAnim: ['PumpAnimC1'], ValvesAnim: ['ValveHorizontalControlD1'], PipesAnim: ['PipeAnimH'] }
@@ -41,7 +79,7 @@ export function displayName(key: string): string {
   return key.charAt(0) + key.slice(1).toLowerCase()
 }
 
-type Dialog = null | 'new' | 'open' | 'picture' | 'prevnext' | 'datalink' | 'colors' | 'font' | 'openmain'
+type Dialog = null | 'new' | 'open' | 'picture' | 'prevnext' | 'datalink' | 'colors' | 'font' | 'font-toolbox' | 'openmain'
 type Tool = null | { kind: 'datalink'; source: string; inPlace: boolean; refresh: number } | { kind: 'text' } | { kind: 'rectangle' }
 
 export function OperateDv09(): JSX.Element {
@@ -152,7 +190,8 @@ export function OperateDv09(): JSX.Element {
     const px = Math.max(0, Math.min(900, x)), py = Math.max(0, Math.min(560, y))
     let e: string | null
     if (FRS_ITEMS.includes(value)) { askFrsProperties({ pic: active, item: value, x: px, y: py }); return }
-    if (value === 'Valve17') e = addDynamo(active, 'VALVE17', px, py)
+    if (value === 'Valve12') e = addDynamo(active, 'VALVE12', px, py)
+    else if (value === 'Valve17') e = addDynamo(active, 'VALVE17', px, py)
     else if (value === 'Tank') e = addTank(active, px, py)
     else if (value === 'PumpAnimC1') e = addAnimDynamo(active, 'PUMPS_ANIM', px, py)
     else if (value === 'ValveHorizontalControlD1') e = addAnimDynamo(active, 'VALVE_HORIZONTAL_CONTROL_D1', px, py)
@@ -232,8 +271,8 @@ export function OperateDv09(): JSX.Element {
             {diagram && <Dv09ProcessDiagram onClose={() => setDiagram(false)} />}
             {dynamoWindow && configure && <div className="dv09-fds" aria-label="Valves2.fds">
               <div className="dv09-fds-title">Valves2.fds</div>
-              <div className="dv09-fds-body">{VALVES2.map(v => <div key={v} className={'dv09-fds-item' + (v === 'Valve17' ? ' modeled' : '')}
-                draggable={v === 'Valve17'} title={v === 'Valve17' ? 'Drag onto the picture' : `${v} is not modeled in the simulator`}
+              <div className="dv09-fds-body">{VALVES2.map(v => <div key={v} className={'dv09-fds-item' + (MODELED_VALVES2.has(v) ? ' modeled' : '')}
+                draggable={MODELED_VALVES2.has(v)} title={MODELED_VALVES2.has(v) ? 'Drag onto the picture' : `${v} is not modeled in the simulator`}
                 onDragStart={e => { e.dataTransfer.setData(DND_DYNAMO, v); e.dataTransfer.effectAllowed = 'copy' }}><ValveGlyph /><span>{v}</span></div>)}</div>
             </div>}
             {pic && active ? <PictureWindow key={active} name={active} pic={pic} configure={configure} selEl={selEl} setSelEl={setSelEl} tool={tool}
@@ -246,7 +285,10 @@ export function OperateDv09(): JSX.Element {
               : !dynamoWindow && <div className="dv09-op-empty" data-operate-empty>{configure ? 'No picture is open. Use File > New Picture or File > Open, or double-click a picture in the System Tree.' :
                 'DeltaV Operate (Run). Select the Open Main Display button to open a picture.'}</div>}
             {configure && <ToolBox tool={tool} onDatalink={() => { logOperate('Datalink Stamper selected'); setDialog('datalink') }} onText={() => { if (active) { setTool({ kind: 'text' }); setMessage('Click on the picture where the text is to be placed, then type.') } else setMessage('Open a picture first.') }}
-              onCaptionEditor={() => { logOperate('Text Caption Editor opened'); setCaptionEditor(true) }} onNew={() => setDialog('new')} onOpen={() => setDialog('open')} onSave={save}
+              onCaptionEditor={() => { logOperate('Text Caption Editor opened'); setCaptionEditor(true) }}
+              onColor={() => { if (selEl) setDialog('colors'); else setMessage('Select an object on the picture first.') }}
+              onFont={() => { if (selected?.type === 'text') setDialog('font-toolbox'); else setMessage('Select a text object first.') }}
+              onNew={() => setDialog('new')} onOpen={() => setDialog('open')} onSave={save}
               extra={<ExtButtons pic={active} selected={selected} onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
                 onExpert={kind => { if (active && selected) { expertOpened(active, kind === 'entry' ? 'Data Entry Expert' : 'Visibility Expert'); setExt({ kind, id: selected.id }) } }} />} />}
             {configure && showProps && <PropertyWindow pic={active} element={selected} onClose={() => setShowProps(false)} />}
@@ -274,10 +316,10 @@ export function OperateDv09(): JSX.Element {
       <UserSettingsHost active={active} configure={configure} menuAt={ctx && !(selected && (selected.type === 'text' || selected.type === 'rectangle' || selected.type === 'dynamo' || selected.type === 'tank')) ? ctx : null} closeMenu={() => setCtx(null)} />
       {dialog === 'openmain' && <OpenDialog label="Open Main Display" pictures={pictures} onClose={() => setDialog(null)} onOpen={name => { openMain(name); setDialog(null) }} />}
       {dialog === 'picture' && active && pic && <PictureDialog pic={pic} onClose={() => setDialog(null)} />}
-      {dialog === 'prevnext' && active && pic && <PrevNextDialog pic={pic} onClose={() => setDialog(null)} />}
+      {dialog === 'prevnext' && active && pic && <PrevNextDialog pic={pic} pictures={pictures} onClose={() => setDialog(null)} />}
       {dialog === 'datalink' && <DatalinkDialog onClose={() => setDialog(null)} onOk={t => { setTool(t); setDialog(null); setMessage('Move the stamper to the desired position and click the left mouse button.') }} />}
       {dialog === 'colors' && active && selEl && <ColorDialog onClose={() => setDialog(null)} onPick={c => { setObjectColor(active, selEl, c); setDialog(null) }} />}
-      {dialog === 'font' && active && selected?.type === 'text' && <FontDialog pic={active} element={selected} onClose={() => setDialog(null)} />}
+      {(dialog === 'font' || dialog === 'font-toolbox') && active && selected?.type === 'text' && <FontDialog pic={active} element={selected} via={dialog === 'font-toolbox' ? 'Toolbox Font' : 'Font dialog'} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -314,7 +356,7 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
       }}
       onContextMenu={e => { if (configure) { e.preventDefault(); onContext(e.clientX, e.clientY) } }}
       onDragOver={e => { if (configure && e.dataTransfer.types.includes(DND_DYNAMO)) e.preventDefault() }}
-      onDrop={e => { if (!configure) return; const v = e.dataTransfer.getData(DND_DYNAMO); if (v === 'Valve17' || Object.values(SET_ITEMS).some(items => items.includes(v))) { e.preventDefault(); const p = pos(e); onDropDynamo(v, p.x, p.y) } }}>
+      onDrop={e => { if (!configure) return; const v = e.dataTransfer.getData(DND_DYNAMO); if (MODELED_VALVES2.has(v) || Object.values(SET_ITEMS).some(items => items.includes(v))) { e.preventDefault(); const p = pos(e); onDropDynamo(v, p.x, p.y) } }}>
       <Canvas picture={name} edit={configure} selEl={selEl} setSelEl={setSelEl} />
       {pic.template === 'MAIN' && <div className="dv09-op-nav" data-nav-group>
         <button className="dv09-op-navbtn" aria-label="Previous Picture" title={pic.previousPicture ? `Previous: ${pic.previousPicture}` : 'Previous picture is not configured'}
@@ -346,7 +388,7 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
     if (expanded.DYN) for (const set of DYNAMO_SET_NAMES) {
       rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' ? onOpenDynamoSet : undefined, data: `dynamo-set:${set}` }))
       if (set in SET_ITEMS && expanded[`DYN:${set}`]) for (const v of SET_ITEMS[set]) rows.push(node(`DYN:${set}:${v}`, 3, v, { drag: v, data: `dynamo:${v}` }))
-      if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: v === 'Valve17' ? v : undefined, data: `dynamo:${v}` }))
+      if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: MODELED_VALVES2.has(v) ? v : undefined, data: `dynamo:${v}` }))
     }
     rows.push(node('GLOB', 1, 'Globals', { children: true }), node('HELP', 1, 'Help & Information', { children: true }))
     rows.push(node('PICS', 1, 'Pictures', { children: true }))
@@ -365,8 +407,8 @@ function elementLabel(el: PicElement): string {
   return el.type === 'text' ? `Text: ${el.content}` : el.type === 'datalink' ? `Datalink: ${el.tag}/${el.path}` : el.type === 'dynamo' ? `Dynamo: ${el.dynamoSet ? DYNAMO_SETS[el.dynamoSet].label : 'dynamo'}` : el.type
 }
 
-function ToolBox({ tool, onDatalink, onText, onCaptionEditor, onNew, onOpen, onSave, extra }: {
-  extra?: React.ReactNode; tool: Tool; onDatalink: () => void; onText: () => void; onCaptionEditor: () => void; onNew: () => void; onOpen: () => void; onSave: () => void
+function ToolBox({ tool, onDatalink, onText, onCaptionEditor, onColor, onFont, onNew, onOpen, onSave, extra }: {
+  extra?: React.ReactNode; tool: Tool; onDatalink: () => void; onText: () => void; onCaptionEditor: () => void; onColor: () => void; onFont: () => void; onNew: () => void; onOpen: () => void; onSave: () => void
 }): JSX.Element {
   return <div className="dv09-toolbox" role="toolbar" aria-label="DeltaV_ToolBox">
     <div className="dv09-toolbox-title">DeltaV_ToolBox</div>
@@ -377,6 +419,8 @@ function ToolBox({ tool, onDatalink, onText, onCaptionEditor, onNew, onOpen, onS
       <button aria-label="Datalink Stamper" title="Datalink Stamper" className={tool?.kind === 'datalink' ? 'on' : ''} onClick={onDatalink}><span className="dv09-abc">ABC<br />100</span></button>
       <button aria-label="Text" title="Text" className={tool?.kind === 'text' ? 'on' : ''} onClick={onText}><b className="dv09-textglyph">A</b></button>
       <button aria-label="Text Caption Editor" title="Text Caption Editor" onClick={onCaptionEditor}>✎</button>
+      <button aria-label="Toolbox Color" title="Color" onClick={onColor}>🎨</button>
+      <button aria-label="Toolbox Font" title="Font" onClick={onFont}><b>F</b></button>
       {extra}
     </div>
   </div>
@@ -459,9 +503,27 @@ function OpenDialog({ label, pictures, onOpen, onClose }: { label: string; pictu
 
 function PictureDialog({ pic, onClose }: { pic: Picture; onClose: () => void }): JSX.Element {
   const [color, setColor] = useState(pic.background ?? PICTURE_TEMPLATES.MAIN.background)
+  const [colorSet, setColorSet] = useState('Shades of Silver Theme')
+  const themeItems = THEME_COLOR_SETS[colorSet] ?? []
   return <SimulatorDialog className="module-download-dialog dvd" label="Picture" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
       <p>Picture {displayName(pic.name)}.grf</p>
+      <label>Color Set:
+        <select aria-label="Color Set" value={colorSet} onChange={e => setColorSet(e.target.value)}>
+          {Object.keys(THEME_COLOR_SETS).map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </label>
+      <fieldset className="dvd-group"><legend>Name ({colorSet})</legend>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {themeItems.map(item => (
+            <button key={item.name} type="button" className={'tbtn sm' + (color === item.color ? ' active' : '')}
+              aria-label={`Theme ${item.name}`} onClick={() => setColor(item.color)}>
+              <span style={{ display: 'inline-block', width: 10, height: 10, background: item.color, border: '1px solid #555', marginRight: 4 }} />
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <fieldset className="dvd-group"><legend>Background Color</legend>
         <div className="dv09-swatches">{COLORS.map(c => <button key={c} className={'dv09-swatch' + (c === color ? ' on' : '')} style={{ background: c }} aria-label={`Background color ${c}`} onClick={() => setColor(c)} />)}</div>
         <div className="dv09-swatch-sample" style={{ background: color }}>{color}</div>
@@ -472,21 +534,50 @@ function PictureDialog({ pic, onClose }: { pic: Picture; onClose: () => void }):
 }
 
 function ColorDialog({ onPick, onClose }: { onPick: (c: string) => void; onClose: () => void }): JSX.Element {
+  const [colorSet, setColorSet] = useState('Shades of Silver Theme')
+  const themeItems = THEME_COLOR_SETS[colorSet] ?? []
   return <SimulatorDialog className="module-download-dialog dvd" label="Color Selections" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel"><p>Foreground color of the selected object:</p>
+      <label>Color Set:
+        <select aria-label="Object Color Set" value={colorSet} onChange={e => setColorSet(e.target.value)}>
+          {Object.keys(THEME_COLOR_SETS).map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </label>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+        {themeItems.map(item => (
+          <button key={item.name} type="button" className="tbtn sm" aria-label={`Theme ${item.name}`} onClick={() => onPick(item.color)}>
+            <span style={{ display: 'inline-block', width: 10, height: 10, background: item.color, border: '1px solid #555', marginRight: 4 }} />
+            {item.name}
+          </button>
+        ))}
+      </div>
       <div className="dv09-swatches">{COLORS.map(c => <button key={c} className="dv09-swatch" style={{ background: c }} aria-label={`Color ${c}`} onClick={() => onPick(c)} />)}</div></div>
     <div className="dvd-buttons"><button className="tbtn sm" onClick={onClose}>Cancel</button></div>
   </SimulatorDialog>
 }
 
-function PrevNextDialog({ pic, onClose }: { pic: Picture; onClose: () => void }): JSX.Element {
+function PrevNextDialog({ pic, pictures, onClose }: { pic: Picture; pictures: Record<string, Picture>; onClose: () => void }): JSX.Element {
   const [previous, setPrevious] = useState(pic.previousPicture ?? '')
   const [next, setNext] = useState(pic.nextPicture ?? '')
+  const [browseFor, setBrowseFor] = useState<null | 'prev' | 'next'>(null)
   const [error, setError] = useState<string | null>(null)
+  const candidates = [...new Set(['Ovw_ref.grf', 'alarmList.grf', ...Object.keys(pictures).map(k => `${displayName(k)}.grf`)])]
   return <SimulatorDialog className="module-download-dialog dvd" label="Previous/Next Picture" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
-      <label>Previous Picture Name:<input aria-label="Previous Picture Name" value={previous} onChange={e => setPrevious(e.target.value)} placeholder="Ovw_ref.grf" /></label>
-      <label>Next Picture name:<input aria-label="Next Picture name" value={next} onChange={e => setNext(e.target.value)} placeholder="alarmList.grf" /></label>
+      <div className="dvd-inline" style={{ alignItems: 'flex-end' }}>
+        <label style={{ flex: 1 }}>Previous Picture Name:<input aria-label="Previous Picture Name" value={previous} onChange={e => setPrevious(e.target.value)} placeholder="Ovw_ref.grf" /></label>
+        <button type="button" className="tbtn sm" aria-label="Browse Previous Picture" onClick={() => setBrowseFor(v => (v === 'prev' ? null : 'prev'))}>…</button>
+      </div>
+      {browseFor === 'prev' && <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        {candidates.map(c => <button key={c} type="button" className="tbtn sm" onClick={() => { setPrevious(c); setBrowseFor(null) }}>{c}</button>)}
+      </div>}
+      <div className="dvd-inline" style={{ alignItems: 'flex-end' }}>
+        <label style={{ flex: 1 }}>Next Picture name:<input aria-label="Next Picture name" value={next} onChange={e => setNext(e.target.value)} placeholder="alarmList.grf" /></label>
+        <button type="button" className="tbtn sm" aria-label="Browse Next Picture" onClick={() => setBrowseFor(v => (v === 'next' ? null : 'next'))}>…</button>
+      </div>
+      {browseFor === 'next' && <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        {candidates.map(c => <button key={c} type="button" className="tbtn sm" onClick={() => { setNext(c); setBrowseFor(null) }}>{c}</button>)}
+      </div>}
       {error && <p role="alert" className="lib-dlg-error">{error}</p>}
     </div>
     <div className="dvd-buttons">
@@ -495,7 +586,7 @@ function PrevNextDialog({ pic, onClose }: { pic: Picture; onClose: () => void })
   </SimulatorDialog>
 }
 
-function FontDialog({ pic, element, onClose }: { pic: string; element: PicElement; onClose: () => void }): JSX.Element {
+function FontDialog({ pic, element, via = 'Font dialog', onClose }: { pic: string; element: PicElement; via?: 'Font dialog' | 'Toolbox Font'; onClose: () => void }): JSX.Element {
   const [family, setFamily] = useState(element.fontFamily ?? 'Arial')
   const [style, setStyle] = useState(element.bold && element.italic ? 'Bold Italic' : element.bold ? 'Bold' : element.italic ? 'Italic' : 'Regular')
   const [size, setSize] = useState(element.fontSize ?? 14)
@@ -509,7 +600,7 @@ function FontDialog({ pic, element, onClose }: { pic: string; element: PicElemen
       <div className="dv09-font-sample" style={{ fontFamily: family, fontSize: size, fontWeight: style.includes('Bold') ? 700 : 400, fontStyle: style.includes('Italic') ? 'italic' : 'normal', textDecoration: underline ? 'underline' : 'none' }}>AaBbYyZz</div>
     </div>
     <div className="dvd-buttons">
-      <button className="tbtn sm" onClick={() => { setTextFont(pic, element.id, { fontFamily: family, fontSize: size, bold: style.includes('Bold'), italic: style.includes('Italic'), underline }, 'Font dialog'); onClose() }}>OK</button>
+      <button className="tbtn sm" onClick={() => { setTextFont(pic, element.id, { fontFamily: family, fontSize: size, bold: style.includes('Bold'), italic: style.includes('Italic'), underline }, via); onClose() }}>OK</button>
       <button className="tbtn sm" onClick={onClose}>Cancel</button></div>
   </SimulatorDialog>
 }

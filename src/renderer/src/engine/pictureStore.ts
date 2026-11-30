@@ -344,6 +344,7 @@ export const usePictures = create<PictureState>((set, get) => ({
     if (module.type === 'MOTOR') { if (on) store.startMotor(tag); else store.stopMotor(tag) }
     else if (module.type === 'VALVE') { if (on) store.openValve(tag); else store.closeValve(tag) }
     else if (module.type === 'DO' && module.commanded !== on) store.toggleDO(tag)
+    else if (module.type === 'DI' && module.hasDoBlock && !!module.doCommanded !== on) store.toggleDO(tag)
     const after = pictureDiscreteSignal(element, useStore.getState().modules)
     return !('error' in after) && after.on === on
   },

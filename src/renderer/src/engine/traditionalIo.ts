@@ -15,8 +15,21 @@ export type TraditionalCardType = 'AI' | 'AO' | 'DI' | 'DO'
 
 /** Course DV-09 training rig (slides 3-12, 3-16, 4-9, 6-13): XV-1 (DO) is wired to LSO-1 (DI), ZX-2 (DO) to XI-2 (DI), LY-1 (AO) to LT-1 (AI) and FY-2 (AO) to FT-2 (AI) through the simulated process. */
 export const DV09_SIM_WIRING: Record<string, string> = { 'LSO-1': 'XV-1', 'XI-2': 'ZX-2', 'LT-1': 'LY-1', 'FT-2': 'FY-2' }
-/** The rig wiring of the DV-09 project; databases saved before the analog pairs existed gain them. */
-const simulatedWiring = (hw: HardwareState): Record<string, string> => hw.simulatedWiring ? { ...DV09_SIM_WIRING, ...hw.simulatedWiring } : {}
+/** The rig wiring of the DV-09 / 7009 project; databases saved before the analog pairs existed gain them, plus suffixed CHARM DST pairs (e.g. LSO-1C <- XV-1C). */
+const simulatedWiring = (hw: HardwareState): Record<string, string> => {
+  if (!hw.simulatedWiring) return {}
+  const out: Record<string, string> = { ...DV09_SIM_WIRING, ...hw.simulatedWiring }
+  const dsts = new Set(Object.values(hw.traditionalCards ?? {}).flatMap(c => c.channels.map(ch => ch.dst)).filter(Boolean))
+  for (const [inBase, outBase] of Object.entries(DV09_SIM_WIRING)) {
+    for (const d of dsts) {
+      if (d.length > inBase.length && d.startsWith(inBase)) {
+        const paired = outBase + d.slice(inBase.length)
+        if (dsts.has(paired)) out[d] = paired
+      }
+    }
+  }
+  return out
+}
 
 export interface TraditionalChannel {
   channel: number
@@ -126,6 +139,7 @@ export function channelConfigurationError(
   if (patch.dst !== channel.dst && channel.dst) {
     const referenced = traditionalChannels(hw).some(item => item.channel.tiebackDst === channel.dst) ||
       Object.values(hw.discreteBindings ?? {}).some(dst => dst === channel.dst) ||
+      Object.values(hw.discreteOutputBindings ?? {}).some(dst => dst === channel.dst) ||
       Object.values(hw.deviceBindings ?? {}).some(bindings => Object.values(bindings).includes(channel.dst)) ||
       Object.values(hw.analogBindings ?? {}).some(bindings => Object.values(bindings).includes(channel.dst))
     if (referenced) return `DST ${channel.dst} is in use; disconnect its module bindings and tiebacks before renaming`
@@ -146,12 +160,25 @@ export function discreteBindingError(hw: HardwareState, module: AnyModule | unde
   if (!dst) return null
   const target = findDst(hw, dst)
   if (!target || target.card.type !== module.type) return `Select a named ${module.type} channel`
-  if (module.type === 'DO' && Object.entries(hw.discreteBindings ?? {}).some(([tag, bound]) =>
-    tag !== module.tag && bound === dst)) return `Output DST ${dst} already has a writer`
+  if (module.type === 'DO' && (Object.entries(hw.discreteBindings ?? {}).some(([tag, bound]) =>
+    tag !== module.tag && bound === dst) || Object.values(hw.discreteOutputBindings ?? {}).some(bound => bound === dst))) return `Output DST ${dst} already has a writer`
   if (module.type === 'DO' && Object.values(hw.deviceBindings ?? {}).some(bindings =>
     bindings.output === dst)) return `Output DST ${dst} already has a device writer`
   if (Object.values(hw.baseplates).some(plate => plate.channels.some(channel => channel.boundTag === module.tag))) {
     return `${module.tag} already has a CHARM binding; use an unbound training module`
+  }
+  return null
+}
+
+export function compositeDoBindingError(hw: HardwareState, module: AnyModule | undefined, dst: string): string | null {
+  if (!module || module.type !== 'DI' || !module.hasDoBlock) return 'Composite discrete output binding requires a DI+DO module'
+  if (!dst) return null
+  const target = findDst(hw, dst)
+  if (!target || target.card.type !== 'DO') return 'Select a named DO channel'
+  if (Object.values(hw.discreteBindings ?? {}).some(bound => bound === dst) ||
+    Object.entries(hw.discreteOutputBindings ?? {}).some(([tag, bound]) => tag !== module.tag && bound === dst) ||
+    Object.values(hw.deviceBindings ?? {}).some(bindings => bindings.output === dst)) {
+    return `Output DST ${dst} already has a writer`
   }
   return null
 }
@@ -296,17 +323,28 @@ export function advanceTraditionalIo(hw: HardwareState, modules: Record<string, 
   for (const [tag, dst] of Object.entries(hw.discreteBindings ?? {})) {
     if (modules[tag]?.type === 'DO') writers.set(dst, tag)
   }
+  for (const [tag, dst] of Object.entries(hw.discreteOutputBindings ?? {})) {
+    const mod = modules[tag]
+    if (mod?.type === 'DI' && mod.hasDoBlock) writers.set(dst, tag)
+  }
   for (const card of Object.values(cards)) {
     if (card.type !== 'DO') continue
     for (const channel of card.channels) {
       const tag = writers.get(channel.dst)
       const module = tag ? modules[tag] : undefined
-      if (module?.type !== 'DO') continue
-      channel.bad ||= module.mode === 'OOS' || module.downloaded === false
-      module.ioBad = channel.bad
-      if (!channel.bad) channel.value = driveDigitalOutput(channel, !!module.commanded && module.modeTarget !== 'CAS', dt)
-      else if (module.downloaded === false) channel.value = 0
-      module.state = channel.value !== 0
+      if (module?.type === 'DO') {
+        channel.bad ||= module.mode === 'OOS' || module.downloaded === false
+        module.ioBad = channel.bad
+        if (!channel.bad) channel.value = driveDigitalOutput(channel, !!module.commanded && module.modeTarget !== 'CAS', dt)
+        else if (module.downloaded === false) channel.value = 0
+        module.state = channel.value !== 0
+      } else if (module?.type === 'DI' && module.hasDoBlock) {
+        channel.bad ||= module.mode === 'OOS' || module.doModeTarget === 'OOS' || module.downloaded === false
+        module.doIoBad = channel.bad
+        if (!channel.bad) channel.value = driveDigitalOutput(channel, !!module.doCommanded && module.doModeTarget !== 'CAS', dt)
+        else if (module.downloaded === false) channel.value = 0
+        module.doState = channel.value !== 0
+      }
     }
   }
   for (const [tag, bindings] of Object.entries(hw.analogBindings ?? {})) {
