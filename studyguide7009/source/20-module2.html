@@ -1,0 +1,215 @@
+<h2 data-toc="Module 2 · The Simulated Process and the Hardware">Module 2 · The Simulated Process and the Hardware</h2>
+<p class="ref">Course pages 59 to 106 · Trainer workshops: <code>7009-ch2-reading</code>, <code>-areas</code>, <code>-commission</code>, <code>-traditional-dsts</code>, <code>-charm-dsts</code>, <code>-download</code></p>
+
+<h3 data-toc="The big picture">The big picture</h3>
+<p>Before any control logic exists, the system needs a skeleton. That means <b>plant areas</b> to hold the modules, a <b>commissioned controller</b> to run them, and <b>named I/O signals (DSTs)</b> for the modules to read and write. Then it needs one <b>download</b> to put that skeleton into the controller. Module 2 builds exactly that. Every module you create in Modules 3 and 4 sits on top of it.</p>
+
+<h3 data-toc="Reading the P&IDs">Reading the P&amp;IDs: the process you will control (pp 62 to 63)</h3>
+<p>The course draws the simulated plant on two P&amp;IDs. Each drawing lists its symbols, taken from ISA-5.1-2009, in a <b>SYMBOLS</b> box. The trainer's home display, <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b>, shows both drawings with a tab for each area. The ⛭ <b class="ui">Process Diagram</b> button in DeltaV Operate opens them too.</p>
+
+<figure class="pid"><!--include:pid01.svg--><figcaption>Drawing 7009-PID01, Rev C: PLANT_AREA_A (course p 62), as drawn in the trainer.</figcaption></figure>
+
+<h4>The symbols</h4>
+<table>
+  <tr><th>Symbol</th><th>Meaning</th><th>On the drawings</th></tr>
+  <tr><td>Plain circle</td><td>Generic primary element (a field device)</td><td>LY-1, XI-2, LSO-1, FY-2, XI-3</td></tr>
+  <tr><td>Circle split by a line</td><td>Transmitter with integral primary element</td><td>LT-1, TT-1, FT-2, FT-X, 201 LEV</td></tr>
+  <tr><td>Square around a split circle</td><td>Function configured in the DCS: a DeltaV control module the operator sees on a display</td><td>LEVEL-101, LI-101, TI-101, MTR-102, XV-101, FIC-102, LIC-20X, FIC-20X, MTR-203</td></tr>
+  <tr><td>Diamond with "I"</td><td>Interlock</td><td>01 and 02 on PID01</td></tr>
+  <tr><td>Bowtie with a small box, marked NC</td><td>Normally closed on/off valve with a solenoid actuator (the box is marked S on the process)</td><td>XV-1</td></tr>
+  <tr><td>Bowtie with a dome, marked FC</td><td>Fail-close diaphragm (control) valve</td><td>The valves of FIC-102 and FIC-20X</td></tr>
+  <tr><td>Dashed line</td><td>Electric signal</td><td>Every instrument connection</td></tr>
+</table>
+<p>The letters beside a DCS function are its alarms or states. <b>H</b>/<b>L</b> means a high or low alarm: LI-101 H and L, TI-101 H, FIC-102 H and L, LIC-20X H and L, FIC-20X L. <b>O/C</b> beside XV-101, and <b>O</b> and <b>C</b> beside LSO-1, mean open and closed.</p>
+
+<h4>PLANT_AREA_A: 7009-PID01, Rev C</h4>
+<p>Tank <b>T-101</b> (with a sight glass) and its equipment:</p>
+<table>
+  <tr><th>Field tag</th><th>Signal type</th><th>What it is</th><th>Module that uses it</th></tr>
+  <tr><td><code>LT-1</code></td><td>Analog input</td><td>Tank level transmitter</td><td>LI-101 (Module 4)</td></tr>
+  <tr><td><code>LY-1</code></td><td>Analog output</td><td>Level simulation output</td><td>LEVEL-101 (Module 4)</td></tr>
+  <tr><td><code>TT-1</code></td><td>Analog input</td><td>Tank temperature transmitter</td><td>TI-101 (Module 4 optional)</td></tr>
+  <tr><td><code>XV-1</code></td><td>Discrete output</td><td>Normally closed solenoid block valve on the discharge line</td><td>XV-101 (Module 3)</td></tr>
+  <tr><td><code>LSO-1</code></td><td>Discrete input</td><td>Open/closed feedback switch for that valve</td><td>XV-101 (Module 3)</td></tr>
+  <tr><td><code>ZX-2</code> / <code>XI-2</code></td><td>DO / DI</td><td>Discharge pump MTR-102 command and run feedback</td><td>later modules</td></tr>
+  <tr><td><code>FT-2</code> / <code>FY-2</code></td><td>AI / AO</td><td>Flow loop FIC-102: fail-close valve and flow transmitter, continuing on 7009-PID02 to T-201</td><td>later modules</td></tr>
+</table>
+<p>The title block lists two interlocks. <b>01, LOW LEVEL S/D MTR-102</b>, is fed from the LT-1/LI-101 signals: low tank level shuts down the pump. <b>02, XV-101 CLOSED S/D MTR-102</b>, is fed from XV-101 and LSO-1: a closed block valve shuts down the pump.</p>
+
+<figure class="pid"><!--include:pid02.svg--><figcaption>Drawing 7009-PID02, Rev B: PLANT_AREA_B (course p 63), as drawn in the trainer.</figcaption></figure>
+
+<h4>PLANT_AREA_B: 7009-PID02, Rev B</h4>
+<table>
+  <tr><th>Item</th><th>What the drawing shows</th></tr>
+  <tr><td>Feed from 7009-PID01</td><td>The FIC-102 loop again (its fail-close valve and <code>FT-2</code>) where the line enters tank <b>T-201</b></td></tr>
+  <tr><td><code>201 LEV</code></td><td>Level transmitter on T-201 (transmitter symbol)</td></tr>
+  <tr><td>LIC-20X (H, L)</td><td>Level controller, the cascade master. Its output is the setpoint of FIC-20X.</td></tr>
+  <tr><td>FIC-20X (L)</td><td>Flow controller on the discharge, with transmitter <code>FT-X</code> and a fail-close valve</td></tr>
+  <tr><td>MTR-203</td><td>Discharge pump: <code>XI-3</code> run feedback, <code>ZX-3</code> command</td></tr>
+</table>
+<p>The interlock cells of the PID02 title block are empty. The drawing writes the cascade loop numbers as <b>20X</b> and <b>FT-X</b>.</p>
+<div class="box why"><span class="label">Why start from the P&amp;ID</span>
+The P&amp;ID is the contract between process design and control design. Each field tag on it becomes a <b>DST</b>, and each loop tag (LI-101, XV-101) becomes a <b>control module</b>. The ISA letters tell you the signal direction. The first letter is the measured variable: L = level, F = flow, T = temperature. A following <b>T</b> means transmitter (an input). A following <b>Y</b> means a converter or relay driving something (an output). <b>V</b> is a valve, <b>I</b> indicate, <b>C</b> control. Counting tags by type on the P&amp;ID gives you the I/O card list and the DST license count.</div>
+
+<h3 data-toc="Plant areas">Plant areas (pp 64 to 65)</h3>
+<p>A plant area does three jobs. It <b>contains control modules</b>, it sets <b>user privilege boundaries</b>, and it sets <b>workstation alarm boundaries</b>. To control an area from a given workstation, two things must both be true:</p>
+<ol>
+  <li>The logged-on user has <b>operate privilege</b> on that area.</li>
+  <li>The area is <b>assigned to that workstation's Alarms and Events subsystem</b>.</li>
+</ol>
+<div class="box why"><span class="label">Why areas matter so much</span>
+Areas are how responsibility is split up in a plant. The operator for Area A should get Area A's alarms and should not be able to operate Area B by mistake. This is also why Step 4 of the workshop exists. If PLANT_AREA_A were not assigned to PROPLUS's Alarms and Events, the alarms you build in Module 4 (LI-101 HIGH and LOW) would <b>never reach your alarm banner</b>. Module 4 comes back to this as <i>alarm consolidation</i>.</div>
+
+<h3 data-toc="Decommissioned controllers and Identify">Decommissioned controllers and Identify (pp 69 to 71)</h3>
+<p>A controller is <b>decommissioned</b> when it is on the network but not an active member. That happens when it is brand new, when it replaces another controller (every new controller starts this way), or when it was taken out deliberately for a long shutdown. You can recognise one by its LEDs: Power on, the red Error LED flashing about once a second, Active/Standby off, and the Pri/Sec LEDs flashing at random. Explorer lists it under <b>Physical Network ▸ Decommissioned Nodes</b> with a default name built from its hardware ID.</p>
+<p><b>Identify</b> (Properties ▸ <b>Flash lights</b>) makes the physical controller flash, so you can find it in the cabinet.</p>
+<div class="box why"><span class="label">Why Identify first</span>
+A cabinet can hold many identical controllers. Commissioning binds a configuration name to <i>one specific box</i>, so you must be sure which box you are binding before you do it.</div>
+
+<h3 data-toc="Commissioning">Commissioning a controller (pp 72 to 76)</h3>
+<p>Commissioning makes the controller an active member of the Control Network under a name you choose. You can drag it onto Control Network or use <b>Commission...</b>. The dialog fields:</p>
+<ul>
+  <li><b>Name</b>: up to 16 characters, at least one letter, and <code>$</code>, <code>-</code> or <code>_</code> allowed. DeltaV uses this name in every path, so it has to be short and unambiguous.</li>
+  <li><b>Description</b>: optional, up to 255 characters. Shown only in Explorer and not used by the controller.</li>
+  <li><b>Associate Alarms and Events with Area</b>: the area that receives the controller's own hardware alarms and those of its subordinate field devices.</li>
+  <li><b>Enable System Hardware Alarms</b>: hardware errors appear as alarms.</li>
+  <li><b>Enable network redundancy for this node</b>: use the secondary network as well (see Module 1).</li>
+  <li><b>Show integrity error when not in time sync</b>: flags the controller if its clock drifts from the time master. Alarm and event timestamps come from the controller (Module 4), so its clock has to be correct.</li>
+  <li><b>Node is redundant</b>: greyed out for a simplex controller.</li>
+</ul>
+<p>The last question, <b>Auto-sense I/O cards</b>, makes the controller scan its carrier and report which card types sit in which slots.</p>
+<div class="box why"><span class="label">Why auto-sense</span>
+The configuration must match the hardware that is really installed. Auto-sense reads it directly, which avoids typos such as configuring a DI card where an AO card is installed. In the trainer it detects 4 cards with 32 channels.</div>
+
+<h3 data-toc="Status indicators and placeholders">Status indicators and controller placeholders (pp 77 to 82)</h3>
+<p>Explorer overlays small icons on nodes and modules to show their state, such as download needed or no configuration. Right-click the object ▸ <b>Help</b> ▸ <b>Status indicators</b> to see the legend.</p>
+<p>When you <b>decommission</b> a commissioned controller, its <b>placeholder</b> stays in Control Network with all its configuration (assigned modules and I/O). The hardware itself goes back to Decommissioned Nodes under its default name. With <i>Production System Warnings</i> enabled, a warning appears first.</p>
+<div class="box why"><span class="label">Why placeholders exist</span>
+This is how you <b>replace a failed controller</b>. You install the new hardware, which shows up decommissioned, and commission it <i>onto the placeholder</i>. It inherits everything without any re-engineering. Workshop Step 6 practises exactly this.</div>
+
+<h3 data-toc="DSTs and licensing">Device Signal Tags and licensing (pp 86 to 89)</h3>
+<p>A <b>DST</b> is a named item that attaches an I/O channel to a control module. It is usually named after the instrument. It also holds I/O properties, for example plain AI versus HART, or a DO's latching, momentary or continuous-pulse behavior. A DST uses <b>one license</b> only when <b>all three</b> of these are true: it is wired into an I/O channel, it is used in a function block of a control module, and that module is assigned to a controller.</p>
+<div class="box why"><span class="label">Why modules use names, not channel addresses</span>
+A module's <code>IO_IN</code> points at <code>LT-1</code>, not at "card 1 channel 1". If LT-1 is later re-landed on another channel or a CHARM, you move the DST and the module does not change. This indirection is why DST names must be <b>unique in the whole system</b>. It is also why, if you configure both traditional I/O and CHARMs, the CHARM tags need different names (the trainer uses a <code>C</code> suffix: <code>LT-1C</code>). The three-part licensing rule means spare and unused channels cost nothing.</div>
+
+<h3 data-toc="Traditional I/O vs CHARMs">Configuring traditional DSTs vs CHARM DSTs (pp 87 to 96)</h3>
+<table>
+  <tr><th></th><th>Traditional I/O</th><th>Electronic Marshalling (CHARMs)</th></tr>
+  <tr><td>Where</td><td>CTLR ▸ I/O ▸ card (C01) ▸ channel (CH01) ▸ Properties</td><td>I/O Network ▸ CIOC ▸ CHARMs ▸ CHM1-01 ▸ Properties</td></tr>
+  <tr><td>Signal type comes from</td><td>The card type (AI, AO, DI, DO card)</td><td>The <b>CHARM functionality</b> you choose per slot</td></tr>
+  <tr><td>Before configuring</td><td>Controller commissioned and cards auto-sensed</td><td>CIOC commissioned onto I/O Network and CHARMs auto-sensed</td></tr>
+  <tr><td>Link to the controller</td><td>Automatic (the cards sit in the controller's carrier)</td><td>Assign the CHARMs: drag the CIOC onto the controller's <b>Assigned I/O</b>, or use <b>Assign Now</b> per CHARM</td></tr>
+</table>
+<div class="box why"><span class="label">Why CHARMs must be assigned</span>
+A CIOC sits on the I/O network and does not belong to any one controller. Until its CHARMs are assigned, no controller reads or writes them, so a module using <code>LT-1C</code> would get no data.</div>
+
+<h3 data-toc="Downloading">Downloading the configuration (pp 97 to 102)</h3>
+<p>A download copies controller configuration, setup data and cold restart memory from the ProfessionalPLUS database into the runtime database of the controllers and/or workstations. A <b>total (full)</b> download sends a node's entire configuration. A <b>partial</b> download sends just one module or one card.</p>
+<table>
+  <tr><th>Explorer indicator</th><th>Meaning</th><th>Action</th></tr>
+  <tr><td>"?" status</td><td>Parameters <i>may</i> differ from the node</td><td><b>Download Status ▸ Update</b> to find out</td></tr>
+  <tr><td>Blue triangle</td><td>The database and the node differ</td><td>Download that item</td></tr>
+  <tr><td>Yellow "!"</td><td>The node has no configuration at all</td><td>A total download is required</td></tr>
+</table>
+<p><b>Download subsets</b> are configuration not tied to one module or card:</p>
+<ul>
+  <li><b>Setup Data</b>: named sets, parameter security, cold restart information, redundancy information, alarm preferences and Event Chronicle definitions. Goes to controllers and workstations.</li>
+  <li><b>Changed Setup Data</b>: only the changed setup items. You use it in Module 4 after adding an alarm type.</li>
+  <li><b>Controller Cold Restart Memory</b>: refreshes the controller's non-volatile memory so a cold restart (power-up) uses the current configuration.</li>
+  <li><b>Re-send Last Known Good Download</b>: resends the last successful total download without reading the database.</li>
+</ul>
+<p>The <b>Confirm Total Download</b> dialog has <b>Verify the configuration</b> ticked by default. Progress then runs through these stages: creating the log file, upload checks, pre-download checks, dependency checks, verifying, generating, downloading, and updating download status.</p>
+<div class="box why"><span class="label">Why verify, and why be careful with total downloads</span>
+Verification catches errors such as missing references or unassigned I/O <i>before</i> they reach a running controller. A total download reinitializes everything on that node. On a live plant that can bump outputs, which is why real plants prefer partial downloads (Module 4 shows how parameters behave during one). In class the controller has nothing running yet, so the total download is safe.</div>
+
+<h3 data-toc="Module 2 key terms">Key terms</h3>
+<p><b>Plant area</b>: a container that sets privilege and alarm boundaries. <b>Commission / decommission</b>: make a controller an active, named node, or remove it. <b>Placeholder</b>: the configuration left behind for a decommissioned controller. <b>Auto-sense</b>: read the installed card or CHARM types from the hardware. <b>DST</b>: a named I/O signal. <b>CIOC</b>: the CHARM I/O card. <b>Total / partial download</b>: a node's whole configuration, or one part of it. <b>Setup data</b>: system-wide configuration (named sets, alarm preferences and similar).</p>
+
+<h3 data-toc="Workshop: Defining Plant Areas">Workshop: Defining Plant Areas (pp 66 to 68)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-2a-1</span>Open <b class="ui">DeltaV Explorer</b>. Right-click <b class="ui">Control Strategies</b> ▸ <b class="ui">New Area</b>. An inline name box opens with <code>AREA1</code> in it. Type <code>PLANT_AREA_A</code> and press <b>Enter</b>.
+    <span class="expect">PLANT_AREA_A under Control Strategies.</span></li>
+  <li><span class="sid">7009-2a-2</span>Repeat for <code>PLANT_AREA_B</code>.</li>
+  <li><span class="sid">7009-2a-3</span>Expand <b class="ui">Physical Network ▸ Control Network ▸ PROPLUS</b>. Right-click <b class="ui">Alarms And Events</b> ▸ <b class="ui">Assign Area...</b>, set <b class="ui">Plant Area</b> = PLANT_AREA_A, and click <b class="ui">OK</b>. Dragging PLANT_AREA_A onto Alarms And Events also works.
+    <span class="expect">The Alarms And Events tooltip lists PLANT_AREA_A.</span></li>
+</ol>
+
+<h3 data-toc="Workshop: Commissioning the Controller">Workshop: Commissioning the Controller (pp 83 to 85)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-2c-1</span>Expand <b class="ui">Physical Network ▸ Decommissioned Nodes</b>. Right-click <b class="ui">CTLR-02F896</b> ▸ <b class="ui">Properties</b> ▸ <b class="ui">Flash lights</b>. An <i>Identify CTLR-02F896</i> popup appears. Click <b>its</b> <b class="ui">Stop Flashing</b>, then <b class="ui">OK</b> in Properties.</li>
+  <li><span class="sid">7009-2c-2</span>Right-click <b class="ui">CTLR-02F896</b> ▸ <b class="ui">Commission...</b>. Set <b class="ui">Controller name</b> = <code>CTLR</code>, enter a <b class="ui">Controller description</b> (any text), and tick <b class="ui">Enable network redundancy for this node</b>. Click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-Sense I/O Cards</i>.
+    <span class="expect">CTLR under Control Network. The journal reports 32 channels detected.</span></li>
+  <li><span class="sid">7009-2c-3</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Help ▸ Status Indicators</b>. Click the <b class="ui">Status indicators</b> link, then <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-2c-4</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Properties</b> ▸ <b class="ui">Flash lights</b>. Click <b class="ui">Stop Flashing</b> in the popup, then <b class="ui">OK</b>. <i>Course question:</i> there are now 2 nodes (PROPLUS and CTLR), in both Explorer and Diagnostics.</li>
+  <li><span class="sid">7009-2c-5</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Decommission</b> ▸ <b class="ui">OK</b>.
+    <span class="expect">A CTLR placeholder stays under Control Network. CTLR-02F896 is back under Decommissioned Nodes. That answers the course question "where does it go?".</span></li>
+  <li><span class="sid">7009-2c-6</span>Right-click the <b>placeholder</b> <b class="ui">CTLR</b> ▸ <b class="ui">Commission Controller...</b> ▸ <b class="ui">OK</b>.
+    <span class="expect">"Re-commissioned onto placeholder CTLR".</span></li>
+</ol>
+<div class="box stuck"><span class="label">If you get stuck</span>
+<ul>
+  <li><b>You cannot click Stop Flashing in Properties</b>: the Identify popup sits on top of it. Use the popup's own <b class="ui">Stop Flashing</b>. If you closed the trainer while the lights were flashing, the popup reappears on restart. Just stop it.</li>
+  <li><b>Step 6 created a second controller</b>: you commissioned onto Control Network instead of onto the placeholder. Always start from the right-click menu of the placeholder CTLR.</li>
+</ul></div>
+
+<h3 data-toc="Workshop: Configuring Traditional DSTs">Workshop: Configuring Traditional DSTs (pp 90 to 91)</h3>
+<p>Expand <b class="ui">Physical Network ▸ Control Network ▸ CTLR ▸ I/O</b> and each card. For every channel below, double-click the <b class="ui">CHxx</b> row (or right-click ▸ <b class="ui">Properties</b>), type the <b class="ui">Device Tag</b>, tick <b class="ui">Enable</b>, and click <b class="ui">OK</b>.</p>
+<table>
+  <tr><th>Step</th><th>Card (type)</th><th>CH01</th><th>CH02</th></tr>
+  <tr><td><code>7009-2t-1</code></td><td>C01 (Analog Input)</td><td><code>LT-1</code></td><td><code>FT-2</code></td></tr>
+  <tr><td><code>7009-2t-2</code></td><td>C02 (Analog Output)</td><td><code>LY-1</code></td><td><code>FY-2</code></td></tr>
+  <tr><td><code>7009-2t-3</code></td><td>C03 (Discrete Input)</td><td><code>LSO-1</code></td><td><code>XI-2</code></td></tr>
+  <tr><td><code>7009-2t-4</code></td><td>C04 (Discrete Output)</td><td><code>XV-1</code></td><td><code>ZX-2</code></td></tr>
+</table>
+<div class="box stuck"><span class="label">If you get stuck</span>A card stays <i>Not yet</i> until <b>both</b> of its channels have the right tag <b>and</b> are enabled. A disabled channel is ignored by the controller, and later modules cannot use it.</div>
+
+<h3 data-toc="Workshop: Configuring CHARM DSTs">Workshop: Configuring CHARM DSTs (pp 95 to 96)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-2m-1</span>Expand <b class="ui">Physical Network</b>, <b class="ui">Decommissioned Nodes</b> and <b class="ui">Control Network</b>. Drag <b class="ui">CIOC-33343A</b> onto <b class="ui">I/O Network</b>, or right-click it ▸ <b class="ui">Commission...</b>. Keep the name <code>CIOC</code>, click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-Sense CHARMs</i>.</li>
+  <li><span class="sid">7009-2m-2</span>Expand the CIOC down to its CHARM slots. For each slot, double-click <b class="ui">CHM1-xx</b> and set <b class="ui">CHARM functionality</b>, <b class="ui">CHARM Device Tag</b> and <b class="ui">CHARM Enabled</b>:
+    <table>
+      <tr><th>Slot</th><th>Functionality</th><th>Device Tag</th><th>Enabled</th></tr>
+      <tr><td>01</td><td>Analog Input 4-20mA</td><td><code>LT-1C</code></td><td>yes</td></tr>
+      <tr><td>02</td><td>Analog Output 4-20mA</td><td><code>LY-1C</code></td><td>yes</td></tr>
+      <tr><td>03</td><td>Analog Input 4-20mA</td><td><code>FT-2C</code></td><td>yes</td></tr>
+      <tr><td>04</td><td>Analog Output 4-20mA</td><td><code>FY-2C</code></td><td>yes</td></tr>
+      <tr><td>05, 06</td><td>Not Used</td><td>(keep default name)</td><td>no</td></tr>
+      <tr><td>07</td><td>Discrete Input</td><td><code>LSO-1C</code></td><td>yes</td></tr>
+      <tr><td>08</td><td>Discrete Output</td><td><code>XV-1C</code></td><td>yes</td></tr>
+      <tr><td>09</td><td>Discrete Input</td><td><code>XI-2C</code></td><td>yes</td></tr>
+      <tr><td>10</td><td>Discrete Output</td><td><code>ZX-2C</code></td><td>yes</td></tr>
+    </table></li>
+  <li><span class="sid">7009-2m-3</span>Expand <b class="ui">CTLR</b> and drag the <b class="ui">CIOC</b> onto its <b class="ui">Assigned I/O</b>. Alternatively, right-click the CIOC ▸ <b class="ui">Assign to Controller...</b> ▸ CTLR ▸ <b class="ui">OK</b>.
+    <span class="expect">The CIOC tooltip shows it is assigned to CTLR.</span></li>
+</ol>
+<div class="box sim"><span class="label">Simulator note</span>In class you would do <i>either</i> the traditional workshop <i>or</i> the CHARM workshop, whichever hardware your station has. The course table uses the plain names (<code>LT-1</code>) because a station has only one kind. The trainer offers both. If you do both, the CHARM names need the <code>C</code> suffix because DST names must be unique (p 90).</div>
+
+<h3 data-toc="Workshop: Downloading Control Network">Workshop: Downloading Control Network (pp 103 to 105)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-2d-1</span>In Explorer note the blue "download needed" triangles. Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network...</b>.</li>
+  <li><span class="sid">7009-2d-2</span>In <b class="ui">Confirm Total Download</b> leave <b class="ui">Verify the configuration</b> ticked and click <b class="ui">Yes</b>. When it reaches 100 % click <b class="ui">Close</b>.
+    <span class="expect">"Download complete — 100% (0 verification warnings)", and no blue triangles left.</span></li>
+  <li><span class="sid">7009-2d-3</span>Click <b class="ui">Diagnostics</b> on the Explorer toolbar and look over the controller, cards and channels.</li>
+</ol>
+
+<h3 data-toc="Module 2 self-check">Self-check</h3>
+<div class="qa"><ol>
+  <li>What two conditions must both be true before a user can operate PLANT_AREA_A from PROPLUS?</li>
+  <li>Why identify a controller before commissioning it?</li>
+  <li>A controller fails. Describe the replacement procedure and why it needs no re-engineering.</li>
+  <li>Why does XV-101's <code>DI1/IO_IN</code> point at <code>LSO-1</code> rather than at "card 3 channel 1"?</li>
+  <li>A spare enabled channel has a DST but no module uses it. Does it use a license?</li>
+  <li>Why must CHARMs be assigned to a controller, when traditional cards do not need it?</li>
+  <li>What do a blue triangle and a yellow "!" each mean, and which needs a total download?</li>
+  <li>Why might a total download be a bad idea on a running plant?</li>
+</ol></div>
+<div class="answers"><b>Answers</b><ol>
+  <li>The user has operate privilege on PLANT_AREA_A, and the area is assigned to PROPLUS's Alarms and Events subsystem.</li>
+  <li>To be sure the configuration name is bound to the right physical box in the cabinet.</li>
+  <li>Decommissioning leaves a placeholder with the configuration. Commission the new (decommissioned) hardware onto that placeholder and it inherits the modules and I/O.</li>
+  <li>DST names decouple modules from wiring. The signal can be re-landed by moving the DST, without editing the module.</li>
+  <li>No. A license is used only when the DST is wired, used in a module's function block, and the module is assigned to a controller.</li>
+  <li>The CIOC sits on the I/O network and is not owned by any controller. Traditional cards sit in the controller's own carrier.</li>
+  <li>Blue: the database differs from the node, so download it. Yellow "!": no configuration in the node, so a total download is required.</li>
+  <li>It reinitializes the node, which can bump outputs on equipment that is running.</li>
+</ol></div>

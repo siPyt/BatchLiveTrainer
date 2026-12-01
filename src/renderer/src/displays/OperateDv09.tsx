@@ -92,6 +92,7 @@ export function OperateDv09(): JSX.Element {
   const active = activeRaw && pictures[activeRaw] ? activeRaw : null
   const requestedPicture = useUi(s => s.builderPicture)
   const requestedRun = useUi(s => s.builderRun)
+  const diagramLabel = useUi(s => s.course) === '7009' ? 'Simulated Process P&IDs (7009-PID01 / 7009-PID02)' : 'Process Diagram (page 5-12, placeholder)'
   const [dialog, setDialog] = useState<Dialog>(null)
   const [selEl, setSelEl] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>(null)
@@ -226,7 +227,7 @@ export function OperateDv09(): JSX.Element {
     { label: 'View', items: [
       { label: 'Color Selections...', onClick: () => setDialog('colors'), disabled: !configure || !selEl },
       { label: 'Property Window', onClick: () => setShowProps(v => !v), disabled: !configure },
-      { label: 'Process Diagram (p 5-12, placeholder)', onClick: () => setDiagram(v => !v) }] },
+      { label: diagramLabel.replace('page 5-12', 'p 5-12'), onClick: () => setDiagram(v => !v) }] },
     { label: 'Format', items: [{ label: 'Font...', onClick: () => setDialog('font'), disabled: !configure || selected?.type !== 'text' }] },
     { label: 'Window', items: [{ label: 'Close All', onClick: closeAll }] },
     { label: 'Help', items: [{ label: 'DeltaV Operate Help', onClick: () => setMessage('Help: see Course DV-09 Chapter 3, pages 3-20 to 3-50.') }] }
@@ -255,7 +256,7 @@ export function OperateDv09(): JSX.Element {
         <button className="dv09-op-btn" aria-label="Process History View" title="Process History View (Event Chronicle)" disabled={configure}
           onClick={() => { useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Operate', 'Process History View (Event Chronicle) opened'); useUi.getState().navigate('journal') }}>🕘</button>
         <span className="dvx-tsep" />
-        <button className="dv09-op-btn" aria-label="Process Diagram" title="Process Diagram (page 5-12, placeholder)" onClick={() => setDiagram(v => !v)}>⛭</button>
+        <button className="dv09-op-btn" aria-label="Process Diagram" title={diagramLabel} onClick={() => setDiagram(v => !v)}>⛭</button>
         <span className="dvx-tsep" />
         <span className="dv09-op-status" role="status">{message}</span>
         <span className="dv09-op-mode" data-mode-badge>{configure ? 'Configure' : 'Run'}</span>
@@ -441,8 +442,18 @@ function ToolBox({ tool, onDatalink, onText, onCaptionEditor, onColor, onFont, o
 }
 
 function PropertyWindow({ pic, element, onClose }: { pic: string | null; element: PicElement | undefined; onClose: () => void }): JSX.Element {
-  const [caption, setCaption] = useState(element?.content ?? '')
-  useEffect(() => { setCaption(element?.content ?? '') }, [element?.id, element?.content])
+  // The draft remembers which text object it was typed for, so a blur fired after the selection
+  // has already moved to another object commits to the original object, never the new one.
+  const fresh = { pic, id: element?.id, value: element?.content ?? '', orig: element?.content ?? '' }
+  const [draft, setDraft] = useState(fresh)
+  useEffect(() => { setDraft(fresh) }, [pic, element?.id, element?.content])
+  const caption = draft.id === element?.id && draft.pic === pic ? draft.value : element?.content ?? ''
+  const commitDraft = (): void => {
+    if (draft.pic && draft.id && draft.value !== draft.orig && draft.value.trim()) {
+      setTextCaption(draft.pic, draft.id, draft.value, 'Property Window')
+      setDraft(d => ({ ...d, orig: d.value }))
+    }
+  }
   const text = element?.type === 'text'
   const style = element?.bold && element?.italic ? 'Bold Italic' : element?.bold ? 'Bold' : element?.italic ? 'Italic' : 'Regular'
   const setStyle = (s: string): void => { if (pic && element) setTextFont(pic, element.id, { bold: s.includes('Bold'), italic: s.includes('Italic') }, 'Property Window') }
@@ -451,9 +462,10 @@ function PropertyWindow({ pic, element, onClose }: { pic: string | null; element
     {!element || !pic ? <p className="dv09-props-note">Select an object on the picture.</p> : <table><tbody>
       <tr><td>(Name)</td><td>{element.type}{element.id.slice(-3)}</td></tr>
       {text ? <>
-        <tr><td>Caption</td><td><input aria-label="Caption" value={caption} onChange={e => setCaption(e.target.value)}
-          onBlur={() => { if (caption !== element.content && caption.trim()) setTextCaption(pic, element.id, caption, 'Property Window') }}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (caption.trim()) setTextCaption(pic, element.id, caption, 'Property Window') } }} /></td></tr>
+        <tr><td>Caption</td><td><input aria-label="Caption" value={caption}
+          onChange={e => { const v = e.target.value; setDraft(d => d.id === element.id && d.pic === pic ? { ...d, value: v } : { pic, id: element.id, value: v, orig: element.content ?? '' }) }}
+          onBlur={commitDraft}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (caption.trim()) { setTextCaption(pic, element.id, caption, 'Property Window'); setDraft({ pic, id: element.id, value: caption, orig: caption }) } } }} /></td></tr>
         <tr><td>FontName</td><td><select aria-label="FontName" value={element.fontFamily ?? 'Segoe UI'} onChange={e => setTextFont(pic, element.id, { fontFamily: e.target.value }, 'Property Window')}>
           {FONT_FAMILIES.map(f => <option key={f}>{f}</option>)}</select></td></tr>
         <tr><td>FontSize</td><td><input aria-label="FontSize" type="number" min={6} max={96} value={element.fontSize ?? 14}

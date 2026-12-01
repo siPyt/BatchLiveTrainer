@@ -39,7 +39,7 @@ export function navigationFor(course: CourseId): { id: DisplayId; label: string;
     .filter(n => isOperateCourse(course) || !DV09_ONLY.includes(n.id))
     .map(n =>
       n.id === 'workshops' ? { ...n, label: `Course ${course} Workshops` } :
-      n.id === 'dv09process' && course === '7009' ? { ...n, label: 'Simulated Process (7009, PLANT_AREA_A)' } : n
+      n.id === 'dv09process' && course === '7009' ? { ...n, label: 'Simulated Process (7009, PLANT_AREA_A & B)' } : n
     )
 }
 

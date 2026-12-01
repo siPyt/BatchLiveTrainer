@@ -1,0 +1,123 @@
+<h2 data-toc="Module 1 · DeltaV Overview">Module 1 · DeltaV Overview</h2>
+<p class="ref">Course pages 8 to 58 · Trainer workshops: <code>7009-ch1-reading</code>, <code>7009-ch1-applications</code></p>
+
+<h3 data-toc="The big picture">The big picture</h3>
+<p>DeltaV is a <b>distributed control system (DCS)</b>. "Distributed" is the key word. The control logic does not run on the PC in front of the operator. It runs in <b>controllers</b> installed near the process, and those controllers read and write the field instruments through <b>I/O</b>. The PCs (<b>workstations</b>) are windows into that running system: they display, alarm, log and send operator commands. They do not do the control.</p>
+<p>All of the engineering (modules, I/O names, pictures, alarms) lives in <b>one configuration database</b> on the <b>ProfessionalPLUS</b> workstation. You edit it there and then <b>download</b> it to the nodes that run it. Module 1 introduces the hardware and the applications. Modules 2 to 4 use them.</p>
+<div class="diagram">  ProfessionalPLUS ──┐                     Operator / Professional workstations
+  (config database)  │                                  │
+                     ├──── Primary control network ─────┤
+                     ├──── Secondary control network ───┤   (two separate networks)
+                     │                                  │
+               Controller(s) ── I/O cards / CHARMs ── field instruments (LT-1, XV-1 ...)</div>
+<div class="box why"><span class="label">Why it matters</span>
+Because control runs in the controllers, a workstation can crash, reboot or be replaced without the plant stopping. That is why every change you make in later modules must be <b>downloaded</b> before it affects anything. Editing the database alone changes nothing in the controller.</div>
+
+<h3 data-toc="System architecture and capacities">System architecture and capacities (pp 11 to 14)</h3>
+<p>Every workstation and controller is a <b>node</b> on the <b>Control Network</b>. Nodes connect through a <b>primary</b> and a <b>secondary</b> network. These are two physically separate sets of switches and cables, and each node has a port on both.</p>
+<div class="box why"><span class="label">Why two networks</span>
+One failed switch, cable or port must not cut the operator off from the process. If the primary network fails, traffic continues on the secondary. Keep the two networks completely separate: if they are joined, one fault such as a loop or broadcast storm can take down both. In Module 2 you tick <b>Enable network redundancy for this node</b> so the controller uses both.</div>
+<table>
+  <tr><th>Limit (per DeltaV system)</th><th>Value</th><th>Why you care</th></tr>
+  <tr><td>Nodes</td><td>120</td><td rowspan="3">These limits decide how large a single DeltaV system can be. A larger plant is split into more than one system.</td></tr>
+  <tr><td>Controllers (simplex or redundant pairs)</td><td>100</td></tr>
+  <tr><td>Workstations (local)</td><td>65</td></tr>
+  <tr><td>Device Signal Tags (DSTs)</td><td>30,000</td><td>DSTs are licensed (Module 2), so the count of field signals drives cost.</td></tr>
+  <tr><td>SCADA tags</td><td>25,000</td><td>Data that comes from other systems instead of DeltaV I/O.</td></tr>
+</table>
+
+<h3 data-toc="Controllers and I/O families">Controllers and I/O families (pp 15 to 24)</h3>
+<ul>
+  <li><b>M-series</b> controllers: <b>MQ</b> (48 MB, 750 DSTs) and <b>MX</b> (96 MB, 1500 DSTs). They mount on a carrier that holds up to 8 I/O cards. A controller handles up to <b>64 local I/O cards</b>.</li>
+  <li><b>S-series</b> controllers: <b>SQ</b> (48 MB), <b>SX</b> (96 MB), and <b>SZ</b> for safety (SIS) applications (1536 DSTs). S-series cards are the silver snap-in style.</li>
+  <li><b>Bussed I/O</b> (FOUNDATION Fieldbus, DeviceNet, Profibus DP, AS-i, Serial) carries many devices on one cable along with their diagnostics.</li>
+  <li><b>Ethernet I/O Card (EIOC)</b> talks to Ethernet devices and systems using Modbus TCP, EtherNet/IP, IEC 61850 MMS, and OPC UA client.</li>
+</ul>
+<div class="box why"><span class="label">Why so many choices</span>
+The choice follows the job. Memory and DST capacity decide how much control one controller can hold. Bussed and Ethernet I/O reduce wiring and bring in device diagnostics. Traditional wired I/O is the simplest and is what you configure in Module 2.</div>
+
+<h3 data-toc="Electronic Marshalling, CHARMs and wireless">Electronic Marshalling, CHARMs and wireless (pp 25 to 32)</h3>
+<p>In a traditional system, every field wire passes through a <b>marshalling cabinet</b>, where it is cross-wired to the channel on the right card type (AI, AO, DI, DO). A <b>CHARM</b> (CHARacterization Module) is a single-channel plug-in that sets the signal type of one terminal. Any signal can therefore land on any terminal, and the controller learns the signal type from the CHARM. The CHARMs connect to a <b>CHARM I/O Card (CIOC)</b>. A controller can use up to <b>16 CIOCs/WIOCs</b>.</p>
+<ul>
+  <li><b>Distributed CHARMs</b>: a CHARM I/O Gateway plus rugged CHARM I/O Blocks, up to <b>8 drops of 12 CHARMs</b>, mounted out in the field.</li>
+  <li><b>Wireless I/O Card (WIOC)</b>: up to <b>100</b> WirelessHART devices per WIOC through Smart Wireless Field Links.</li>
+</ul>
+<div class="box why"><span class="label">Why Electronic Marshalling exists</span>
+Late design changes are normal. Suppose an instrument changes from AI to DI. With traditional I/O that means rewiring a cabinet. With CHARMs you swap one module and change the configuration. That is also why, in Module 2, a CHARM DST is configured by choosing <b>CHARM functionality</b> rather than by finding a card of the right type.</div>
+
+<h3 data-toc="PK controller and network hardware">PK controller and network hardware (pp 33 to 37)</h3>
+<ul>
+  <li>The <b>PK controller</b> runs modules as fast as <b>25 ms</b>. It supports M-series and S-series I/O, CHARMs, wireless, Zone 2 remote I/O and SIS, and has Ethernet protocols built in (Modbus TCP, EtherNet/IP, OPC UA server). PK capacity tiers are <b>100, 300, 750 and 1500</b> DSTs.</li>
+  <li><b>DeltaV Smart Switches</b> (MD20/30, FP20, RM100) are <b>required for Electronic Marshalling</b>. Gigabit is used only between switches; nodes connect at 10/100. Storm protection and loop prevention are on by default. Unmanaged switches, media converters and the Firewall-IPD complete the range.</li>
+</ul>
+<div class="box why"><span class="label">Why "smart" switches</span>
+A control network has to be predictable. A broadcast storm or a loop can freeze communication between operators and controllers. Smart switches are pre-configured to block storms and loops and can lock down unused ports. That is why DeltaV insists on them where CHARM traffic is involved.</div>
+
+<h3 data-toc="Workstation types">Workstation types and deployment (pp 38 to 43)</h3>
+<table>
+  <tr><th>Type</th><th>How many</th><th>Role</th></tr>
+  <tr><td><b>ProfessionalPLUS</b></td><td>exactly 1</td><td>Holds the <b>configuration database</b>. Engineering plus operations. This is <code>PROPLUS</code> in the trainer.</td></tr>
+  <tr><td>Professional</td><td>up to 10</td><td>Engineering plus operations, working on the ProfessionalPLUS database.</td></tr>
+  <tr><td>Operator / Maintenance / Base</td><td>up to 59 combined</td><td>Operation and maintenance only. No configuration.</td></tr>
+  <tr><td>Application</td><td>up to 20</td><td>Integration (OPC and similar) and history.</td></tr>
+</table>
+<p>A system can have up to 65 local and 122 remote workstations (7 Remote Data Servers, 15 sessions per Remote Desktop Session Host). Workstations can be physical, virtualized on hyper-converged infrastructure, or a mix of both.</p>
+<div class="box why"><span class="label">Why only one ProfessionalPLUS</span>
+A single database means there is only one source of truth. Every download comes from it, so two engineers cannot download conflicting versions of the same module.</div>
+
+<h3 data-toc="The common applications">The common applications (pp 44 to 54)</h3>
+<dl class="kv">
+  <dt>FlexLock</dt><dd>A locked-down desktop shell. It lets an operator reach only approved applications (DeltaV Desktop, DeltaV Operate, DeltaV Live, DeltaV Logon), while engineers can switch to the <b>Windows Desktop</b> engineering environment.</dd>
+  <dt>DeltaV Logon</dt><dd>The DeltaV user who is logged on, separate from the Windows user. DeltaV privileges (which plant areas you can operate or configure) follow this logon.</dd>
+  <dt>DeltaV Operate (Run)</dt><dd>The operator interface: alarm banner, working area for pictures, and the button toolbar. The default picture is <code>DeltaV.grf</code>.</dd>
+  <dt>DeltaV Operate (Configure)</dt><dd>The display editor: System Tree, DeltaV_ToolBox and the button bars (Module 3).</dd>
+  <dt>DeltaV Explorer</dt><dd>The tree view of the whole configuration database: library, control strategies (areas and modules), physical network and system configuration.</dd>
+  <dt>Control Studio</dt><dd>The editor for control modules (Module 3).</dd>
+  <dt>DeltaV Diagnostics</dt><dd>Live health of nodes, cards and channels.</dd>
+</dl>
+<div class="box why"><span class="label">Why FlexLock and a separate DeltaV Logon</span>
+An operator console must not let someone browse files, install software or close the HMI by accident. FlexLock enforces that. Keeping the DeltaV user separate from Windows means that at shift change, the next operator logs on to DeltaV with their own privileges, and the workstation does not need a Windows log-off.</div>
+
+<h3 data-toc="Module 1 key terms">Key terms</h3>
+<p><b>Node</b>: a workstation or controller on the control network. <b>DST</b> (Device Signal Tag): the named field signal, licensed one per signal. <b>CHARM / CIOC</b>: a single-channel characterization module and its I/O card. <b>ProfessionalPLUS</b>: the configuration database workstation. <b>Download</b>: sending configuration from the database to the nodes that run it.</p>
+
+<h3 data-toc="Workshop: Identifying the DeltaV Applications">Workshop: Identifying the DeltaV Applications (pp 55 to 57)</h3>
+<p>Goal: log on through FlexLock, then open each of the main applications and compare what they show.</p>
+<ol class="steps">
+  <li><span class="sid">7009-1a-1…3</span>Steps 1 to 3 (power up, Windows logon, the FlexLock and DeltaV Logon windows appearing) happen on real hardware. They are <i>not simulated</i>, so tick the three boxes yourself.</li>
+  <li><span class="sid">7009-1a-4</span>Click the ribbon button <b class="ui">Lock Workstation (FlexLock)</b>, or the <b class="ui">Open FlexLock ↗</b> button next to the step. The FlexLock window and the <b class="ui">DeltaV Logon</b> dialog appear. Type User name <code>admin123</code> and Password <code>admin123</code>, then click <b class="ui">OK</b>.
+    <span class="expect">"Logged on as admin123". The user name at the top right now shows Administrator.</span></li>
+  <li><span class="sid">7009-1a-5</span>Click the lock icon at the <b>upper-left corner</b> of FlexLock (the FlexLock system menu). Read the options: DeltaV Desktop, Windows Desktop, DeltaV Operate, DeltaV Live, DeltaV Logon.
+    <span class="expect">"FlexLock options menu opened".</span></li>
+  <li><span class="sid">7009-1a-6</span>In that menu click <b class="ui">Windows Desktop</b> (engineering environment). FlexLock closes.</li>
+  <li><span class="sid">7009-1a-7</span>Click the ribbon <b class="ui">DeltaV Explorer</b>. Expand <b class="ui">Physical Network</b>.
+    <span class="expect">PROPLUS under Control Network, and CTLR-02F896 under Decommissioned Nodes.</span></li>
+  <li><span class="sid">7009-1a-8</span>Click the ribbon <b class="ui">Control Studio</b>.</li>
+  <li><span class="sid">7009-1a-9</span>Click the ribbon <b class="ui">Process</b>.
+    <span class="expect">DeltaV Operate opens in Run mode showing the default picture DeltaV.grf.</span></li>
+  <li><span class="sid">7009-1a-10</span>Click the ribbon <b class="ui">Simulated hardware diagnostics</b>. Compare it with Explorer: the same PROPLUS node, and the same decommissioned controller.</li>
+</ol>
+<div class="box stuck"><span class="label">If you get stuck</span>
+<ul>
+  <li><b>Windows Desktop does nothing</b>: you have not logged on to DeltaV yet. The course says not to choose Windows Desktop until the DeltaV log-on is complete, and the trainer enforces that. Log on in DeltaV Logon first.</li>
+  <li><b>Explorer covers the Workshops page</b>: minimize it with the <b class="ui">_</b> in its title bar.</li>
+</ul></div>
+<div class="box sim"><span class="label">Simulator note</span>The controller's hardware name is <code>CTLR-02F896</code>. On real hardware the suffix comes from the controller's own hardware address, so yours in class will differ.</div>
+
+<h3 data-toc="Module 1 self-check">Self-check</h3>
+<div class="qa"><ol>
+  <li>If the operator workstation is rebooted, does the tank's control stop? Why or why not?</li>
+  <li>Why does every DeltaV node connect to two networks, and why must those networks never be joined?</li>
+  <li>Which workstation holds the configuration database, and how many of them can a system have?</li>
+  <li>What problem does Electronic Marshalling solve?</li>
+  <li>Why does an operator log on to DeltaV separately from Windows?</li>
+  <li>Right after the workshop, how many commissioned nodes does Explorer show, and where is the controller?</li>
+</ol></div>
+<div class="answers"><b>Answers</b><ol>
+  <li>No. Control runs in the controller. The workstation only displays and sends commands.</li>
+  <li>For redundancy: one failure must not cut communication. If they are joined, one fault (a loop or storm) can disable both, which defeats the purpose.</li>
+  <li>The ProfessionalPLUS. Exactly one per system.</li>
+  <li>Cross-wiring in marshalling cabinets. With CHARMs any signal type can land on any terminal, and changing a signal type is a module swap plus a configuration change.</li>
+  <li>DeltaV privileges follow the DeltaV user, so operators can change shift and get their own privileges without a Windows log-off.</li>
+  <li>One commissioned node (PROPLUS). The controller is under Decommissioned Nodes until Module 2.</li>
+</ol></div>

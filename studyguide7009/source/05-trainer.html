@@ -1,0 +1,42 @@
+<h2 data-toc="Using BatchLiveTrainer for Course 7009">Using BatchLiveTrainer for Course 7009</h2>
+<p>BatchLiveTrainer simulates a small DeltaV system: a ProfessionalPLUS workstation (<code>PROPLUS</code>), one M-series controller, traditional I/O cards, a CHARM I/O card (CIOC), and a simulated tank process. Everything you configure is kept in the simulator's state, and the Workshops page checks that state. It is not a list of boxes you tick yourself.</p>
+
+<h3 data-toc="Starting and choosing the class">Starting and choosing the class</h3>
+<ol>
+  <li>Start the trainer with <code>npm run dev</code> from the project folder, or open the installed app.</li>
+  <li>In the top bar set <b class="ui">Current class</b> to <b class="ui">Class 7009</b>.</li>
+  <li>Set <b class="ui">Current display</b> to <b class="ui">Course 7009 Workshops</b>. The left list shows every workshop with its percentage complete. Click a workshop to show its steps on the right.</li>
+</ol>
+
+<h3 data-toc="Reading the Workshops page">Reading the Workshops page</h3>
+<table>
+  <tr><th>What you see</th><th>Meaning</th></tr>
+  <tr><td>Checkbox at the left of a step</td><td>Your own tick. Reading checklists and "Not simulated" steps (Module 1, Steps 1 to 3) can only be ticked by hand.</td></tr>
+  <tr><td><b>✓ Verified — <i>detail</i></b> (green)</td><td>The simulator found the result of this step in its real state: the configuration database, the controller download, the pictures or the event journal.</td></tr>
+  <tr><td><b>Not yet — <i>hint</i></b></td><td>The result is not there yet. <b>Read the hint text.</b> It names exactly what is missing, for example <i>"Set DI1 IO_IN to LSO-1"</i>.</td></tr>
+  <tr><td><b class="ui">Open ↗</b></td><td>Jumps to the application the step uses: DeltaV Explorer, Control Studio, DeltaV Operate (Run), the alarm list, the event journal or Diagnostics.</td></tr>
+  <tr><td><b class="ui">Reset</b></td><td>Clears your manual ticks for that workshop. It does <b>not</b> undo configuration you built.</td></tr>
+</table>
+<div class="box why"><span class="label">Why it is built this way</span>
+In a real class an instructor walks around and looks at your screen. The verdicts do that job: each step is checked against the object you were supposed to create or change. "I clicked it" is not enough. The module has to be downloaded, the datalink has to point at the right path, and the alarm has to actually trip.</div>
+
+<h3 data-toc="Where the DeltaV applications are">Where the DeltaV applications are</h3>
+<table>
+  <tr><th>Application</th><th>How to open it in the trainer</th></tr>
+  <tr><td>FlexLock + DeltaV Logon</td><td>Ribbon <b class="ui">Lock Workstation (FlexLock)</b></td></tr>
+  <tr><td>DeltaV Explorer</td><td>Ribbon <b class="ui">DeltaV Explorer</b>, or <b class="ui">Current display</b> = DeltaV Explorer</td></tr>
+  <tr><td>Control Studio</td><td>Ribbon <b class="ui">Control Studio</b>, or right-click a module in Explorer ▸ <b class="ui">Open ▸ Open with Control Studio</b></td></tr>
+  <tr><td>DeltaV Operate (Run)</td><td>Ribbon <b class="ui">Process</b>, or the Explorer toolbar button <b class="ui">DeltaV Operate (Run)</b></td></tr>
+  <tr><td>DeltaV Operate (Configure)</td><td>Explorer toolbar <b class="ui">DeltaV Operate (Configure)</b>, or <b>Ctrl+W</b> / <b class="ui">WorkSpace ▸ Switch to Configure</b> from Run</td></tr>
+  <tr><td>DeltaV Diagnostics</td><td>Ribbon <b class="ui">Simulated hardware diagnostics</b>, or the Explorer toolbar <b class="ui">Diagnostics</b></td></tr>
+  <tr><td>Simulated field signals (Module 4 TI-101)</td><td><b class="ui">Current display</b> = Physical Network, then expand the channel</td></tr>
+  <tr><td>The Module 2 P&amp;IDs (PLANT_AREA_A and PLANT_AREA_B)</td><td>The home display <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b> (ribbon <b class="ui">Home display</b>), with a tab per drawing. The <b class="ui">Open ↗</b> button on reading steps 7009-2r-1 and 2r-2, or the ⛭ <b class="ui">Process Diagram</b> button in DeltaV Operate, also opens it.</td></tr>
+</table>
+
+<h3 data-toc="Habits that avoid trouble">Habits that avoid trouble</h3>
+<ul>
+  <li><b>Floating windows sit on top.</b> DeltaV Explorer and Control Studio open as floating windows that cover the Workshops page and other displays. Minimize one with the <b class="ui">_</b> button in its title bar. It then appears as a chip in the <i>Minimized windows</i> bar at the bottom left, and clicking the chip or the ribbon button brings it back.</li>
+  <li><b>Autosave runs about every 5 seconds.</b> Wait a few seconds after your last action before closing the trainer.</li>
+  <li><b>Work the modules in order.</b> Each module builds on the previous one. The DSTs from Module 2 are what the modules in Modules 3 and 4 bind to. The Tank101 picture from Module 3 is extended in Module 4. Nothing downloads until the controller from Module 2 is commissioned and downloaded.</li>
+  <li><b>Use the right name for the I/O you configured.</b> If you built both traditional I/O and CHARMs in Module 2, the CHARM tags end in <code>C</code> (<code>LT-1C</code>). Either set works in later modules.</li>
+</ul>

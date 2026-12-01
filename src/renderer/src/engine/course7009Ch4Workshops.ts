@@ -177,9 +177,9 @@ export const COURSE_7009_CHAPTER4: WModule = {
       id: '7009-ch4-opt-ti101',
       title: 'Optional Workshop – Creating TI-101 (pp 221 to 222)',
       objective: 'Enable C01/CH05 or CHM1-05 as TT-1, create Analog Input module TI-101 (0–100 °F, HI_ALM = 80 °F), add TI-101 to Tank101, and test tripping the high alarm.',
-      note: 'In DeltaV Explorer enable C01/CH05 (or CIOC CHM1-05 as Analog Input 4-20mA + Download Control Network) with Device Tag TT-1. Drag Library > ModuleTemplates > Monitoring > ANALOG to PLANT_AREA_A, rename to TI-101, open in Control Studio, set IO_IN = TT-1, OUT_SCALE = 0–100 °F, enable HI_ALM = 80, Assign To Node (CTLR), Save, and Download. Add TI-101/AI1/PV.F_CV and TI-101/HI_ALM.A_CV (or TI-101/ALARMS[1].A_LAALM) to Tank101 and Save. In Diagnostics (Physical Network > Traditional I/O), set Simulated signal on TT-1 above 80 to trip TI-101 HI_ALM.',
+      note: 'In DeltaV Explorer enable C01/CH05 (or CIOC CHM1-05 as Analog Input 4-20mA) with Device Tag TT-1, then right-click Control Network > Download > Control Network... so the controller gets the new channel (the blue download triangle on CTLR clears). Drag Library > ModuleTemplates > Monitoring > ANALOG to PLANT_AREA_A, rename to TI-101, open in Control Studio, set IO_IN = TT-1, OUT_SCALE = 0–100 °F, enable HI_ALM = 80, Assign To Node (CTLR), Save, and Download. Add TI-101/AI1/PV.F_CV and TI-101/HI_ALM.A_CV (or TI-101/ALARMS[1].A_LAALM) to Tank101 and Save. In Diagnostics (Physical Network > Traditional I/O), set Simulated signal on TT-1 above 80 to trip TI-101 HI_ALM.',
       steps: [
-        { id: '7009-4h-1', text: 'Hint 1. Enable C01/CH05 or CHM1-05 as Device Tag TT-1.', goto: 'explorer' },
+        { id: '7009-4h-1', text: 'Hint 1. Enable C01/CH05 or CHM1-05 as Device Tag TT-1, then Download > Control Network to clear the blue triangle.', goto: 'explorer' },
         { id: '7009-4h-2', text: 'Hints 2–3. Copy the ANALOG template to PLANT_AREA_A, rename TI-101, set IO_IN = TT-1, OUT_SCALE = 0–100 °F, HI_ALM = 80, assign to CTLR, save, and download.', goto: 'studio' },
         { id: '7009-4h-3', text: 'Hint 4. Update Tank101 to include TI-101 PV and alarm information, and save Tank101.', goto: 'builder' },
         { id: '7009-4h-4', text: 'Hint 5. Drive TT-1 above 80 °F and trip TI-101 high alarm.', goto: 'hardware' }

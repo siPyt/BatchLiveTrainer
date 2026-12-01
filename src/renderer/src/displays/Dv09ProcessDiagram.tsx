@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClassicControlValve, ClassicLabel, ClassicPipe, ClassicPump, ClassicSanitaryValve, ClassicTank, ClassicTitle, PALE_BG, PALE_BORDER, PALE_TEXT } from '../components/ClassicGraphics'
 import { useUi } from '../ui/uiStore'
+import { Course7009PidViewer } from './Course7009Pids'
 
 /**
  * Placeholder for the Chapter 5 process diagram (DV-09 manual, page 5-12, "Workshop - Creating a Motor Control Module"):
@@ -10,6 +11,16 @@ import { useUi } from '../ui/uiStore'
  * It is a static drawing only - no live values - until the real picture is built.
  */
 export function Dv09ProcessDiagram({ onClose }: { onClose: () => void }): JSX.Element {
+  const course = useUi(s => s.course)
+  if (course === '7009') {
+    return (
+      <div className="dv09-pdiag c7009" role="dialog" aria-label="Simulated Process P&IDs">
+        <div className="dv09-fds-title">Simulated Process – 7009-PID01 / 7009-PID02
+          <button className="dv09-op-tabx" aria-label="Close process diagram" onClick={onClose}>×</button></div>
+        <Course7009PidViewer compact />
+      </div>
+    )
+  }
   return (
     <div className="dv09-pdiag" role="dialog" aria-label="Process diagram (placeholder)">
       <div className="dv09-fds-title">Process diagram - page 5-12 (placeholder)
@@ -65,7 +76,6 @@ function Text({ x, y, children, anchor = 'start' }: { x: number; y: number; chil
 
 /** The drawing itself, shared by the home display and the Operate panel. Coordinates follow the manual slide (900 x 675). */
 export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: boolean; svgRef?: React.RefObject<SVGSVGElement>; aspect?: number }): JSX.Element {
-  const course = useUi(s => s.course)
   const PIPE = 1.6
   const grey = '#9aa5ae'
   // A window wider than the picture adds canvas equally left and right; the drawing keeps its size.
@@ -75,7 +85,7 @@ export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: 
     <svg ref={svgRef} viewBox={`${left} 95 ${width} ${PICTURE_H}`} className="dv09-pdiag-svg" preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="Tank, pump XI-2 ZX-2, valves and the MTR-102 controller I/O cards">
       <rect x={left} y={95} width={width} height={PICTURE_H} fill={PALE_BG} />
-      {title && <ClassicTitle x={440} y={122} text={course === '7009' ? 'Course 7009 – Simulated Process (PLANT_AREA_A, 7009-PID01)' : 'Workshop – Creating a Motor Control Module'} />}
+      {title && <ClassicTitle x={440} y={122} text="Workshop – Creating a Motor Control Module" />}
 
       {/* controller and its I/O cards: CTLR / MTR-102, DI and DO */}
       <g fill={grey} stroke={PALE_BORDER} strokeWidth={1.3}>
@@ -120,7 +130,7 @@ export function Dv09ProcessDrawing({ title = false, svgRef, aspect }: { title?: 
         <ClassicControlValve x={671} y={497} position={0} tag="" label="" />
       </g>
 
-      {title && <ClassicLabel x={440} y={598} text={course === '7009' ? 'Course 7009 training rig (T-101, MTR-102, XV-101, FIC-102) — open DeltaV Operate for DeltaV.grf' : 'Placeholder - Course DV-09 page 5-12 - static drawing, no live values yet'} />}
+      {title && <ClassicLabel x={440} y={598} text="Placeholder - Course DV-09 page 5-12 - static drawing, no live values yet" />}
     </svg>
   )
 }

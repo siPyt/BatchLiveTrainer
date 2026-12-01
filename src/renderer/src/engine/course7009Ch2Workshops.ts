@@ -13,11 +13,13 @@ export const COURSE_7009_CHAPTER2: WModule = {
       steps: [
         {
           id: '7009-2r-1',
-          text: 'PLANT_AREA_A — Drawing 7009-PID01 (p 62): Tank T-101 with TI-101/TT-1, LEVEL-101/LY-1 and LT-1/LI-101 (interlock 01: low level shuts down MTR-102), discharge pump ZX-2/XI-2 (MTR-102), solenoid block valve XV-1/LSO-1 (XV-101, interlock 02: closed valve shuts down MTR-102) and flow loop FT-2/FY-2 (FIC-102) feeding T-201.'
+          text: 'PLANT_AREA_A — Drawing 7009-PID01 (p 62): Tank T-101 with TI-101/TT-1, LEVEL-101/LY-1 and LT-1/LI-101 (interlock 01: low level shuts down MTR-102), discharge pump ZX-2/XI-2 (MTR-102), solenoid block valve XV-1/LSO-1 (XV-101, interlock 02: closed valve shuts down MTR-102) and flow loop FT-2/FY-2 (FIC-102) feeding T-201.',
+          goto: 'dv09process'
         },
         {
           id: '7009-2r-2',
-          text: 'PLANT_AREA_B — Drawing 7009-PID02 (p 63): Tank T-201 receiving from FIC-102, level simulation 201-LEV, cascade master LIC-20X to secondary flow loop FIC-20X (FT-X), and discharge pump ZX-3/XI-3 (MTR-203).'
+          text: 'PLANT_AREA_B — Drawing 7009-PID02 (p 63): Tank T-201 receiving from FIC-102 (fail-close valve and FT-2), level transmitter 201 LEV, cascade master LIC-20X to secondary flow loop FIC-20X (FT-X and fail-close valve), and discharge pump ZX-3/XI-3 (MTR-203).',
+          goto: 'dv09process'
         },
         {
           id: '7009-2r-3',

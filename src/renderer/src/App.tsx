@@ -37,6 +37,7 @@ import { SfcDisplay } from './displays/SfcDisplay'
 import { DisplayBuilder } from './displays/DisplayBuilder'
 import { WorkshopsDisplay } from './displays/WorkshopsDisplay'
 import { Dv09ProcessHome } from './displays/Dv09ProcessDiagram'
+import { Course7009ProcessHome } from './displays/Course7009Pids'
 import { UserManagerDisplay } from './displays/UserManagerDisplay'
 import { SystemPreferencesDisplay } from './displays/SystemPreferencesDisplay'
 import { ApplicationsDisplay } from './displays/ApplicationsDisplay'
@@ -54,6 +55,7 @@ export function App(): JSX.Element {
   // DeltaV Explorer and Control Studio are windows over the main area; the main area keeps showing the display behind them.
   const display = isWindowId(activeDisplay) ? base : activeDisplay
   const navigationOpen = useUi((s) => s.navigationOpen)
+  const course = useUi((s) => s.course)
   const processViewRevision = useUi((s) => s.processViewRevision)
   const last = useRef<number>(performance.now())
 
@@ -114,7 +116,7 @@ export function App(): JSX.Element {
           {display === 'sfc' && <SfcDisplay />}
           {display === 'builder' && <DisplayBuilder />}
           {display === 'workshops' && <WorkshopsDisplay />}
-          {display === 'dv09process' && <Dv09ProcessHome />}
+          {display === 'dv09process' && (course === '7009' ? <Course7009ProcessHome /> : <Dv09ProcessHome />)}
           {display === 'users' && <UserManagerDisplay />}
           {display === 'system' && <SystemPreferencesDisplay />}
           {display === 'applications' && <ApplicationsDisplay />}

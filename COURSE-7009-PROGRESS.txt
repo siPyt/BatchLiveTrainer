@@ -6,8 +6,8 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed today for Class 7009 (setup, base course wiring, Modules 1, 2, and 3,
-step-by-step UI procedures, automated & live Electron UI verification, and WHERE WE LEFT OFF).
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3 and 4,
+step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
 
 1. REPOSITORY & LOCAL ENVIRONMENT SET-UP
@@ -172,26 +172,92 @@ Implemented features & workshops:
 - All 43 Module 3 live checks verified step-by-step in unit tests and live Electron UI (`100%`).
 
 
-6. TEST & VERIFICATION SUMMARY (ALL PASSING)
---------------------------------------------
-- `npm run typecheck` : PASS (0 TypeScript errors across node + web tsconfigs)
-- `npm run test:7009` : PASS (13 / 13 tests across `course7009-ch1.test.cjs`, `course7009-ch2.test.cjs`,
-                        `course7009-ch3.test.cjs`)
-- `npm run test:dv09` & regression tests (`commissioning`, `operator-ribbons`, `applications`, `dv09-ch3`, `dv09-ch8`):
-                        PASS (zero regressions in Class `7016` or Class `DV-09`)
-- `npm run build`     : PASS (production main, preload, and renderer bundles built in `out/`)
-- Live Electron UI Walkthroughs:
-  * Module 1, Module 2, and Module 3 each executed step-by-step through the real Chromium/Electron UI (`100%` checklist
-    completion; `7 + 19 + 43 = 69 / 69` live-checked steps `✓ Verified`).
+6. MODULE 4 - Configuring DeltaV Alarms (PDF pp. 162 - 224)  [implemented in commit bf19f29 "class7009fifth"]
+---------------------------------------------------------------------------------------------------------
+Files:
+- `src/renderer/src/engine/course7009Ch4Workshops.ts`, `src/renderer/src/engine/course7009Ch4Checks.ts`
+- `src/renderer/src/engine/course7009AlarmHelp.ts`, `src/renderer/src/components/Course7009AlarmHelpUi.tsx`
+- `src/renderer/src/displays/Dv09LoopStudio.tsx` (AO/AI modules, PV_SCALE/OUT_SCALE dialogs, Input Parameter, wiring,
+  Alarm View, New Custom Alarm), `src/renderer/src/displays/OperateDv09.tsx` & `OperateDv09Ext.tsx` (Data Entry, Fill and
+  Visibility Experts), `src/renderer/src/components/Course7009M2Ui.tsx` (Alarms And Events properties / Event Chronicle),
+  `ExplorerDisplay.tsx`, `LibraryExplorer.tsx`, `EventJournalDisplay.tsx`, `faceplates/FaceplateHost.tsx` (Alarm Help)
+- `src/renderer/src/engine/course7009M2.ts`, `course7009Registry.ts`, `courseSave.ts`, `dv09Cm.ts`, `dv09OperateEx.ts`
+- `tests/course7009-ch4.test.cjs`
+
+Workshops (live-checked steps):
+- Reading checklist `7009-ch4-reading` (4r-1..9): partial download behavior, alarms, priorities & ranking, Alarm Summary,
+  alarm types & shelving, alarm fields & ALARMS[1]-[5], consolidation, Event Chronicle, optional Alarm Help.
+- `7009-ch4-level101` (10): New > Control Module LEVEL-101, Analog Output IO_OUT LY-1, PV_SCALE 0-1000 gal, SP limits
+  0/1000, Input Parameter CAS_SP wired to CAS_IN, Assign CTLR, Properties, Save, Download.
+- `7009-ch4-li101` (10): ANALOG template -> LI-101, IO_IN LT-1, OUT_SCALE 0-1000 gal, HI_ALM 950 / LO_ALM 100 enabled,
+  Assign, Primary display TANK101, Save, Download.
+- `7009-ch4-tank101` (15): LI-101 PV and LEVEL-101 CAS_SP datalinks, Data Entry Expert (Numeric 0-1000, no fetch),
+  Tanks1 > Tank1, rectangle Color + Fill Expert (LI-101 PV, Vertical, fetch limits), Save, Run, CAS_SP drives LI-101.
+- `7009-ch4-alarmlinks` (6): HI_ALM.A_CV / LO_ALM.A_CV datalinks, trip and acknowledge HIGH and LOW individually.
+- `7009-ch4-alarms1` (10): replace with ALARMS[1].A_LAALM + Visibility Expert (F_LAALM > 0), Event Chronicle enabled &
+  downloaded (PROPLUS > Alarms And Events > Properties) before tripping, Process History View shows LI-101 records.
+- Optional `7009-ch4-opt-help` (5), `7009-ch4-opt-unsafe` (3, UNSAFE_PRACTICE ADVISORY type + custom condition alarm
+  LI-101 > 900 AND XV-101 = 0 for 20 s), `7009-ch4-opt-ti101` (4, C01/CH05 TT-1 -> TI-101 0-100 degF, HI_ALM 80).
+- 63 live checks in total.
 
 
-7. WHERE WE LEFT OFF (NEXT UP)
+7. 2026-12-01 SESSION - FULL UI RE-VERIFICATION, FIXES, P&IDs AND STUDY GUIDE
+-----------------------------------------------------------------------------
+UI verification (one continuous FRESH profile, Modules 1 -> 4 in course order, every action a real click / drag / key in
+the UI, driven by Playwright against the renderer served with `npx vite --config bl-preview.vite.config.mjs`, port 5199):
+- Module 1  7/7   Module 2  19/19   Module 3  43/43   Module 4  63/63 (incl. all three optional workshops)
+- TOTAL 132 / 132 live-checked steps `✓ Verified` together in one project; reading / not-simulated steps ticked by hand.
+- Finding: optional 4h-1 (enable C01/CH05 as TT-1) changes the controller's I/O configuration, so CTLR shows a blue
+  download triangle and Module 2's `7009-ch2-download` steps 2d-2/2d-3 (live "no download pending" check) drop back to
+  "Not yet". Real DeltaV also needs a controller download here. The 4h-1 step text and the workshop note now say
+  "then Download > Control Network"; after doing that in the UI the audit is 132/132 again.
+
+Fixes and additions:
+- BUG FIX `displays/OperateDv09.tsx` PropertyWindow: the Caption box's blur wrote the old caption onto a text object
+  selected afterwards. The draft is now bound to the object it was typed for (Module 3 Workshop - Creating Text).
+- P&IDs `displays/Course7009Pids.tsx` (NEW): the Module 2 drawings redrawn as SVG from measurements of the course pages -
+  7009-PID01 Rev C (PLANT_AREA_A, p 62) and 7009-PID02 Rev B (PLANT_AREA_B, p 63) with title blocks, interlocks 01/02,
+  SYMBOLS legends (ISA-5.1-2009), every instrument, signal line, valve, pump, tank and off-page connector. Overlaid on
+  300-dpi renders of the pages: ~98% of the ink of each page matches within 0.72 pt.
+  * Class 7009 home display `dv09process` now shows these two drawings with PLANT_AREA_A / PLANT_AREA_B tabs
+    (`App.tsx`; label "Simulated Process (7009, PLANT_AREA_A & B)" in `ui/displayNavigation.ts`). Before, Class 7009
+    showed the DV-09 page 5-12 motor drawing with a 7009 title.
+  * DeltaV Operate's Process Diagram button (and View menu) in Class 7009 opens the same tabbed viewer
+    (`Dv09ProcessDiagram.tsx`, `OperateDv09.tsx`); Class DV-09 is unchanged.
+  * Reading steps 7009-2r-1 / 2r-2 got Open -> to the drawings (2r-2 opens the PLANT_AREA_B tab, `WorkshopsDisplay.tsx`);
+    2r-2 text corrected (201 LEV is a level transmitter, FIC-102 valve + FT-2 into T-201, FIC-20X with FT-X and a
+    fail-close valve).
+- STUDY GUIDE: sources `studyguide7009/source/` (NN-*.html chapters, guide.css, pid01.svg, pid02.svg; tracked) built by
+  `scripts/build-study-guide-7009.cjs` with `npm run guide:7009` into
+  `studyguide7009/Course 7009 Study Guide - Modules 1 to 4.pdf` (38 pages, contents + PDF bookmarks; PDFs are
+  gitignored). Per module: concepts with "why" boxes, key terms, every workshop step with its trainer step id and the
+  exact clicks verified in this session, "if you get stuck" boxes, self-check with answers; plus a trainer chapter and a
+  troubleshooting / quick-reference chapter. To extend it add `NN-module5.html` - the PDF name follows the highest
+  module number. It supersedes the older `Course 7009 Instructor Lecture Manual - Modules 1 to 4.pdf`.
+
+
+8. TEST & VERIFICATION SUMMARY
 ------------------------------
-- Completed through the end of **Module 3 (`7009 · Ch 3 DeltaV Control Modules`, PDF p. 161)**.
+- `npm run typecheck` : PASS
+- `npm run test:7009` : PASS 18 / 18 (`course7009-ch1..ch4.test.cjs`)
+- `npm run test:dv09` : PASS 108 / 108; `operator-ribbons` + `applications` : PASS 9 / 9
+- `npm test`          : 1002 / 1004 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
+  * `tests/dv09-audit.test.cjs` needs `pdf_om.txt` (gitignored extracted DV-09 text, not present in this checkout).
+  * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
+    (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in
+    `engine/securityTargets.ts` (failed before this session too).
+- Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7).
+
+
+9. WHERE WE LEFT OFF (NEXT UP)
+------------------------------
+- Completed through the end of **Module 4 (`7009 · Ch 4 Configuring DeltaV Alarms`, PDF p. 224)**, verified in the UI,
+  with the study guide covering Modules 1 - 4.
 - Next module in `828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * **Module 4 - Configuring DeltaV Alarms (starts on PDF p. 162)**:
-    - `Workshop - Creating LEVEL-101` (AO1 `LY-1`, `PV_SCALE` 0-1000 gal, `CAS_SP` -> `CAS_IN`)
-    - `Workshop - Creating LI-101` (`ANALOG` template, `LT-1`, `OUT_SCALE` 0-1000 gal, `HI_ALM` 950, `LO_ALM` 100)
-    - `Workshop - Adding LI-101 & LEVEL-101 to Tank101` (`Data Entry Expert`, `Tanks1` dynamo, rectangle `Fill Expert`)
-    - `Workshop - Add Alarm Datalinks` & `ALARMS[1] Parameter`
-    - Optional workshops (`Creating and Viewing Alarm Help`, `Unsafe Alarm`, `Creating TI-101`).
+  * **Module 5 - Cold Restart (starts on PDF p. 225)**: objectives Define Cold Restart and the Restore Parameter Value
+    after Restart option; `Workshop - Controller Cold Restart`. CTLR > Properties > Controller tab: Always Disabled /
+    Always Enabled (maximum time) / Enabled Within A Time Limit (Days 0-30, Hours 0-23, Minutes 0-59); a UPS is
+    recommended between AC distribution and the System Power Supply.
+  * When Module 5 is done: add `studyguide7009/source/50-module5.html` and run `npm run guide:7009`.
+
+

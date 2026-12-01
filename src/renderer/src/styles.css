@@ -5325,6 +5325,22 @@ button {
 .dv09-pdiag-note { font-size: 11px; padding: 3px 6px; background: #ece9d8; border-top: 1px solid #808080; }
 .dv09-home { display: flex; }
 .dv09-home .dv09-pdiag-svg { width: 100%; height: 100%; flex: 1; min-height: 0; }
+/* Course 7009 Simulated Process P&IDs (7009-PID01 PLANT_AREA_A, 7009-PID02 PLANT_AREA_B) */
+.c7009-home { display: flex; flex-direction: column; }
+.c7009-pid { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #fff; color: #000; border: 1px solid #b8c2d1; }
+.c7009-pid-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 6px 12px 5px; border-bottom: 2px solid #1f5fa3; }
+.c7009-pid-title { margin: 0; font: 400 22px Arial, Helvetica, sans-serif; color: #0b4f96; }
+.c7009-pid-tabs { display: flex; gap: 4px; }
+.c7009-pid-tab { font-size: 12px; padding: 3px 10px; border: 1px solid #8a96a8; background: #eef1f6; color: #0b2545; cursor: pointer; }
+.c7009-pid-tab.on { background: #0b4f96; border-color: #0b4f96; color: #fff; }
+.c7009-pid-ref { margin-left: auto; font-size: 11px; color: #5a6577; }
+.c7009-pid-sheet { flex: 1; min-height: 0; display: flex; padding: 8px; }
+.c7009-pid-svg { flex: 1; display: block; width: 100%; height: 100%; min-height: 0; }
+.dv09-pdiag.c7009 { width: 900px; }
+.c7009-pid.compact { border: 0; }
+.c7009-pid.compact .c7009-pid-title { font-size: 15px; }
+.c7009-pid.compact .c7009-pid-sheet { flex: none; padding: 4px; }
+.c7009-pid.compact .c7009-pid-svg { height: auto; }
 .dv09-fds-item { display: flex; flex-direction: column; align-items: center; font-size: 10px; opacity: 0.55; }
 .dv09-fds-item.modeled { opacity: 1; cursor: grab; outline: 1px dotted #0078d7; }
 .dv09-swatches { display: grid; grid-template-columns: repeat(9, 24px); gap: 3px; }

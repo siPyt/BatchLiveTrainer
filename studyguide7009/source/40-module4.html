@@ -1,0 +1,282 @@
+<h2 data-toc="Module 4 · Configuring DeltaV Alarms">Module 4 · Configuring DeltaV Alarms</h2>
+<p class="ref">Course pages 162 to 224 · Trainer workshops: <code>7009-ch4-reading</code>, <code>-level101</code>, <code>-li101</code>, <code>-tank101</code>, <code>-alarmlinks</code>, <code>-alarms1</code>, and optional <code>-opt-help</code>, <code>-opt-unsafe</code>, <code>-opt-ti101</code></p>
+
+<h3 data-toc="The big picture">The big picture</h3>
+<p>Module 3 drove a discrete valve. Module 4 adds an analog loop and then concentrates on <b>alarms</b>: how they are defined, prioritized and ranked, which workstations receive them, how they are recorded and how operators get help with them. The analog loop exists to give you a level you can move, so that you have something to alarm on:</p>
+<div class="diagram">Run: operator writes LEVEL-101/CAS_SP (e.g. 500) → AO1 CAS_IN → AO1 OUT → LY-1 (AO card 2 ch1)<br>
+trainer "simulated tieback" LY-1 → LT-1 (AI card 1 ch1) → LI-101/AI1/PV = 500 gal → HI_ALM (950) / LO_ALM (100)</div>
+<div class="box why"><span class="label">Why a "simulation" module</span>
+The course states that LEVEL-101 is used <i>only</i> to simulate level in Tank101 (p 166). A classroom has no tank, so the AO output is wired back to the AI input. LEVEL-101 then acts as a "level knob" and LI-101 is the real indicator. In the trainer this wiring is the <b>simulated tieback</b> on LT-1, which you can see under <b class="ui">Physical Network</b> ▸ CTLR ▸ C01 ▸ CH1.</div>
+
+<h3 data-toc="LEVEL-101: AO, scaling, limits and CAS_SP">LEVEL-101: AO block, scaling, limits and CAS_SP (pp 165 to 168)</h3>
+<ul>
+  <li><b>IO_OUT = LY-1</b>: the AO writes its output to the LY-1 channel.</li>
+  <li><b>PV_SCALE 0 to 1000 gal</b>: the engineering range of the AO's setpoint and PV. 0 gal is 0 % output and 1000 gal is 100 %.</li>
+  <li><b>SP_HI_LIM 1000 / SP_LO_LIM 0</b>: clamp the setpoint to that range, so nobody can ask for 5000 gal.</li>
+  <li><b>CAS_SP</b>: an <b>Input Parameter</b> (Special Items palette, Floating Point) wired to <b>CAS_IN</b>. The AO's MODE stays at its default target, <b>Cascade</b>, so CAS_IN is its setpoint source.</li>
+</ul>
+<div class="box why"><span class="label">Why Cascade is right here but was wrong for XV-101</span>
+Cascade means "my setpoint comes from whatever is wired to CAS_IN". In XV-101 nothing was wired, so you changed DO1 to Auto. In LEVEL-101, CAS_SP <i>is</i> wired to CAS_IN, so Cascade is exactly what you want. The display writes CAS_SP, CAS_SP feeds the AO, and the AO drives LY-1. Writing the module-level parameter, rather than the block's SP, also gives the display one clean "public" value to write.</div>
+<div class="box why"><span class="label">Why the scales must match</span>
+LY-1 sends a 0 to 100 % signal, and LT-1 converts it back using LI-101's <b>OUT_SCALE</b>. If both are 0 to 1000 gal, writing 500 shows 500. If someone set LI-101 to 0 to 500, writing 500 would show 250. A scale mismatch is one of the most common real commissioning errors. Always compare both ends of a loop.</div>
+
+<h3 data-toc="Partial download behavior">Partial download behavior (pp 169 to 170)</h3>
+<p>When you download <i>one</i> module to a running controller, what happens to values the operator changed on-line? <b>Module Properties ▸ General</b> sets this for two kinds of parameter: <b>user-defined</b> parameters (here CAS_SP) and <b>critical block parameters</b> (MODE.TARGET, PV, SP, SP_WRK, OUT; Books Online has the full list under "downloading data").</p>
+<table>
+  <tr><th>Example</th><th>MODE (critical)</th><th>CAS_SP (user-defined)</th></tr>
+  <tr><td>Configuration database</td><td>CAS</td><td>0</td></tr>
+  <tr><td>On-line value before the download</td><td>AUTO</td><td>555</td></tr>
+  <tr><th>After a partial download with…</th><th></th><th></th></tr>
+  <tr><td>Preserve critical block values</td><td>AUTO (kept)</td><td>0 (reset)</td></tr>
+  <tr><td>Preserve user-defined and critical block values</td><td>AUTO (kept)</td><td>555 (kept)</td></tr>
+  <tr><td>Use configured values</td><td>CAS (reset)</td><td>0 (reset)</td></tr>
+</table>
+<div class="box why"><span class="label">Why this setting exists</span>
+On a live plant an engineer might download a small change, such as a new alarm limit, while the operator is running the loop in AUTO at 555. If the download forced MODE back to CAS and the setpoint back to 0, the process would get a <b>bump</b>. In the worst case a valve could slam shut. Preserving values makes partial downloads safe to do while the process runs. "Use configured values" is for when you <i>want</i> a clean reset.</div>
+
+<h3 data-toc="What a DeltaV alarm is">What a DeltaV alarm is (pp 171 to 172)</h3>
+<p>A DeltaV alarm is a <b>Boolean test of a predefined process state</b> (for example <code>LI-101/AI1/PV &gt; 950</code>) and it <b>belongs to a module</b> (<code>LI-101/HI_ALM</code>). Templates often come with alarms already assigned. In Control Studio you can right-click a block to assign another.</p>
+<div class="box why"><span class="label">Why alarms belong to modules</span>
+The module belongs to a plant area, and so the alarm does too. That one chain (alarm → module → area) decides who receives it, who may acknowledge it and which display it opens. It is also why every alarm path starts with the module name.</div>
+
+<h3 data-toc="LI-101: the AI template">LI-101: the ANALOG template (pp 173 to 175)</h3>
+<p>The Monitoring ▸ ANALOG template already contains an AI1 block and HI/LO alarms. You set <b>IO_IN = LT-1</b>, <b>OUT_SCALE 0 to 1000 gal</b>, <b>HI_ALM 950 (enabled)</b> and <b>LO_ALM 100 (enabled)</b>, assign it to CTLR, set the Primary display to TANK101, then save and download.</p>
+<div class="box why"><span class="label">Why 950 and 100</span>
+The limits leave margin. High at 950 of a 1000 gal tank gives the operator time to act before the tank overflows. Low at 100 protects pump MTR-102 from running dry; interlock 01 on the P&amp;ID covers this as well. A good alarm limit comes from <i>how long the operator needs to respond</i>, not from a round number. That is the "time to respond" idea in Alarm Help.</div>
+
+<h3 data-toc="Experts and the Tank dynamo">Experts and the Tank dynamo (pp 176 to 181, 206 to 207)</h3>
+<p><b>Experts</b> are wizards on DeltaV_Toolbox that add animation or behavior to an object without scripting. They only act on the <b>selected object</b>, so select it first.</p>
+<table>
+  <tr><th>Expert</th><th>Used for</th><th>Key settings in this course</th></tr>
+  <tr><td><b>Data Entry</b></td><td>How the operator writes a value</td><td>Numeric/Alpha ▸ Numeric Entry, <i>Fetch Limits</i> <b>off</b>, Low 0 / High 1000 (LEVEL-101/CAS_SP)</td></tr>
+  <tr><td><b>Fill</b></td><td>Fill a shape in proportion to a value</td><td>Source LI-101/AI1/PV, Vertical, <i>Fetch Limits from Data Source</i> <b>on</b></td></tr>
+  <tr><td><b>Visibility</b></td><td>Show or hide an object based on a condition</td><td>Source LI-101/ALARMS[1].F_LAALM, visible when &gt; 0</td></tr>
+</table>
+<div class="box why"><span class="label">Why Fetch Limits is off for CAS_SP but on for the fill</span>
+<b>LI-101/AI1/PV</b> has a real engineering range (its OUT_SCALE, 0 to 1000 gal). Fetching it means the fill is exactly 0 % empty and 100 % full, and it stays correct if the scale is ever changed. <b>CAS_SP</b> is a plain floating-point parameter you created, with no meaningful range to fetch. So you enter 0 to 1000 by hand to match LEVEL-101's PV_SCALE, and the display refuses out-of-range entries <i>before</i> anything is written to the controller.</div>
+<p>The <b>Tank</b> from dynamo set <b>Tanks1</b> is the vessel picture. The rectangle you add and fill becomes the moving level inside it.</p>
+
+<h3 data-toc="Priorities and ranking">Alarm priorities and ranking (pp 182 to 188)</h3>
+<p>A priority tells the operator how important an alarm is, and it orders the <b>Alarm Banner</b> and <b>Alarm List</b>. DeltaV allows up to <b>12 levels, numbered 4 (lowest) to 15 (highest)</b>, plus <b>LOG = 3</b>.</p>
+<table>
+  <tr><th>Default</th><th>Value</th><th>Behavior</th></tr>
+  <tr><td>CRITICAL</td><td>15</td><td rowspan="3">Timestamped in the controller, part of the highest-ranked alarm list, shown on the banner (1 to 5, 6 or 8 slots depending on screen resolution), can sound an audible alarm, and creates <i>alarm</i> records in the Event Chronicle</td></tr>
+  <tr><td>WARNING</td><td>11</td></tr>
+  <tr><td>ADVISORY</td><td>7</td></tr>
+  <tr><td>LOG</td><td>3</td><td>Creates only an <i>event</i> record. Never on the banner.</td></tr>
+</table>
+<p><b>Ranking</b>. Each rule is applied only when the alarms are tied on the rules before it:</p>
+<ol>
+  <li>Unacknowledged before acknowledged.</li>
+  <li>Active before inactive.</li>
+  <li>Higher priority number before lower.</li>
+  <li>Newer timestamp before older.</li>
+</ol>
+<div class="box why"><span class="label">Why that ranking order</span>
+The banner has room for only a handful of alarms, so it must show what needs the operator's attention <i>now</i>. An alarm nobody has seen yet (unacknowledged) matters more than one already being handled, even if the handled one has higher priority. Among equally fresh alarms, active (still true) beats one that has already cleared. Only then does severity decide, and finally newest first.</div>
+<p>You define priorities in <b>System Configuration ▸ Setup ▸ Alarm Preferences ▸ Alarm Priorities ▸ (priority) ▸ Properties</b>. The settings are Description, Value, Auto Acknowledge New Alarms, Auto Acknowledge When Inactive, what the banner shows (Not Hidden / Module / Unit-Equipment Module), a wave (sound) file, and suppressing the sound for acknowledged alarms. The <b>Alarm List</b> is an Alarm Summary object. Its possible columns include Ack, Time In, Unit, Module/Param, Description, Alarm, Help, Message, Priority, Area, Category, Classification, Node, Time Last and Zone.</p>
+
+<h3 data-toc="Alarm types and shelving">Alarm types and shelving (pp 189 to 193)</h3>
+<p><b>Setup ▸ Alarm Preferences ▸ Alarm Types</b> defines, per type, the Description, Alarm Type, <b>Alarm Word</b> (the short text on the banner), Category and Message. The message may contain <b>%P1 and %P2</b>, which are filled in when the type is attached to a block's alarm. You can define up to <b>255</b> alarm types. Setting an <b>Alarm shelving Timeout &gt; 0</b> lets an operator <i>temporarily</i> shelve (suppress) the alarm. A reason must be entered and is recorded.</p>
+<p>The numeric (F_) alarm codes include: Discrete Device 1, Comm Error 2, Open Circuit 3, I/O Failure 4, Float Error 5, Over Range 6, Under Range 7, Statistical 8, New 9, Any 10, Change From Normal 11, Change of State 12, High High 13, Low Low 14, Rate of Change 15, <b>High 16</b>, <b>Low 17</b>, Deviation 18, Adapt 254, Inspect 255.</p>
+<div class="box why"><span class="label">Why shelving needs a timeout and a reason</span>
+A chattering or known-bad alarm buries real ones, so operators need a way to put it aside. A shelved alarm, though, is an alarm nobody is watching. The timeout makes it return automatically, and the recorded reason gives accountability. ISA-18.2 expects both.</div>
+
+<h3 data-toc="Alarm parameter fields">Alarm parameter fields, and ALARMS[1] (pp 194 to 200)</h3>
+<p>Path format: <code>Module/Alarm.Type_Field</code>, for example <code>LI-101/HI_ALM.A_CV</code>.</p>
+<table>
+  <tr><th>Field</th><th>Meaning</th><th>R/W</th><th>A_ (text)</th><th>F_ (number)</th></tr>
+  <tr><td>CUALM</td><td>Current alarm: follows the condition right now</td><td>R</td><td>OK / HIGH</td><td>0 / 16</td></tr>
+  <tr><td>LAALM</td><td>Latched alarm: holds the alarm until it is handled</td><td>R</td><td>OK / HIGH</td><td>0 / 16</td></tr>
+  <tr><td>CV</td><td>Same as LAALM</td><td>R</td><td>OK / HIGH</td><td>0 / 16</td></tr>
+  <tr><td>NALM</td><td>New (unacknowledged) alarm</td><td>R/W</td><td>NO / YES</td><td>0 / 1</td></tr>
+  <tr><td>PRI</td><td>Priority</td><td>R/W</td><td>CRITICAL … LOG</td><td>15 … 3</td></tr>
+  <tr><td>ENAB</td><td>Enabled</td><td>R/W</td><td>NO / YES</td><td>0 / 1</td></tr>
+</table>
+<p><b>ALARMS[1]</b> to <b>ALARMS[5]</b> are a module's alarms in rank order. <b>ALARMS[1] is always the highest-ranked active alarm</b> on the module, whichever alarm that is. <code>ALARMS[n].A_ATTR</code> gives that alarm's name. <b>This parameter cannot be browsed</b>, so you type it.</p>
+<div class="box why"><span class="label">Why replace HI_ALM and LO_ALM datalinks with ALARMS[1]</span>
+One datalink per alarm does not scale. A module might have HI, HI-HI, LO, LO-LO, deviation and I/O-failure alarms, which would fill the display with mostly "OK". ALARMS[1] is a single, always-correct field: "this module's worst alarm right now". With the Visibility Expert (F_LAALM &gt; 0) it appears <i>only</i> when there is something to see. That follows the high-performance HMI rule: <b>show abnormal, hide normal</b>. The visible text uses <b>A</b>_LAALM (HIGH or LOW for a person to read). The test uses <b>F</b>_LAALM (0 or 16/17, a number to compare).</div>
+
+<h3 data-toc="Alarm consolidation by area">Workstation alarm consolidation (pp 201 to 203)</h3>
+<p>Each workstation keeps a prioritized list of <b>250 alarms</b> for the logged-on user, exposed in Operate as the <b>THISUSER</b> workstation parameter. An alarm is included only if its plant area is in <b>both</b> of these:</p>
+<ol><li>the areas assigned to <i>this workstation's</i> Alarms and Events subsystem, and</li><li>the areas where <i>this user</i> has write privilege.</li></ol>
+<p>The course example: workstation areas A B C D, user areas C D E F, so the banner shows <b>C D</b>.</p>
+<p>How alarms travel: every alarm parameter is part of a module, and every module is in an area. Each workstation tells each controller which areas it is listening to. Every alarm state change produces an <b>event occurrence record</b>, which is sent only to the workstations listening to that area. Each workstation builds its own ranked list from those records.</p>
+<div class="box why"><span class="label">Why it is an intersection</span>
+An alarm should go to someone who <b>is at a console responsible for that area</b> <i>and</i> <b>is allowed to act on it</b>. Showing an alarm the user cannot act on is noise. Sending one to a console that does not cover the area spreads responsibility too thin. This is the payoff of Module 2, Step 4 (assigning PLANT_AREA_A to PROPLUS Alarms and Events). Without it, LI-101's alarms would never reach your banner.</div>
+
+<h3 data-toc="Event Chronicle">The Event Chronicle (pp 204 to 205)</h3>
+<p>The Event Chronicle is a <b>journal of system, process and user events</b> for a workstation and its areas. You open it with the <b>Process History View</b> button in Operate. You enable it under <b>Alarms And Events ▸ Properties</b>, where the settings are Enable Event Chronicle, System SOE Collector, Name and Description. Events are <b>timestamped in the controller</b>.</p>
+<div class="box why"><span class="label">Why controller timestamps</span>
+After an upset you need to know the exact order of events: did the pump trip before or after the level alarm? Network and workstation delays could reorder events if the workstation stamped them on arrival. Stamping at the source keeps the real order. It is also why controller time synchronization (the Module 2 commissioning option) matters.</div>
+
+<h3 data-toc="Alarm Help (ISA-18.2)">Optional: Alarm Help and ISA-18.2 (pp 209 to 214)</h3>
+<p>Alarm Help is in-context help for each alarm. It serves as an <b>operator response tool</b> and as a <b>knowledge capture system</b>. ISA-18.2 calls for a <b>master alarm database</b> and a <b>local alarm response policy</b>. To configure it, tick <b>Enable alarm help</b> on the alarm's properties, in Explorer or Control Studio. That adds an <b>Alarm Help</b> tab with <b>three text fields of up to 500 characters each</b>. Their labels and choices come from named sets:</p>
+<ul>
+  <li><code>dv_alm_help_text</code>: 1 Recommended action, 2 Probable cause, 3 Design information</li>
+  <li><code>dv_alm_ttr</code> (time to respond): 10 = less than 10 minutes, 30 = less than 30 minutes, 255 = no limit</li>
+  <li><code>dv_alm_coi</code> (consequence): 0 Undetermined, 1 Minor, 2 Serious, 3 Severe</li>
+</ul>
+<p>Editing Alarm Help from Operate needs the <b>Edit and Download</b> function privileges. The edit is written to the <i>configuration database</i>, so it then needs a download.</p>
+<div class="box why"><span class="label">Why put this inside the alarm</span>
+At 3 a.m. the operator should not have to search a binder. The recommended action, the probable cause and how urgent the alarm is should be one click from the alarm itself. Letting experienced operators add to it from Operate keeps their knowledge in the system after they move on. Requiring privileges and a download keeps it controlled: it becomes part of the configuration of record, not a sticky note.</div>
+
+<h3 data-toc="Module 4 key terms">Key terms</h3>
+<p><b>AO / AI</b>: analog output and input blocks. <b>PV_SCALE / OUT_SCALE</b>: the engineering ranges of the AO and AI. <b>Input Parameter</b>: a user-defined module parameter (CAS_SP). <b>Partial download behavior</b>: what happens to on-line values during a module download. <b>Priority / ranking</b>: how important an alarm is, and its position on the banner. <b>Alarm type / alarm word</b>: an alarm category, and its short banner text. <b>Shelving</b>: temporary operator suppression. <b>CUALM / LAALM / NALM</b>: current, latched and new-unacknowledged alarm fields. <b>ALARMS[1]</b>: the highest-ranked active alarm on a module. <b>THISUSER</b>: the consolidated alarm list. <b>Event Chronicle</b>: the controller-timestamped event journal. <b>Alarm Help</b>: in-context response guidance.</p>
+
+<h3 data-toc="Workshop: Creating LEVEL-101">Workshop: Creating LEVEL-101 (pp 165 to 168)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-4a-1</span>In Explorer right-click <b class="ui">PLANT_AREA_A</b> ▸ <b class="ui">New ▸ Control Module…</b>, set <b class="ui">Object name</b> = <code>LEVEL-101</code>, and click <b class="ui">OK</b>. Right-click it ▸ <b class="ui">Open ▸ Open with Control Studio</b>, then drag <b class="ui">Analog Output</b> from the IO palette onto the diagram. If you like, set <b class="ui">Filtered by</b> as in Module 3.</li>
+  <li><span class="sid">7009-4a-2a</span>Select <b class="ui">AO1</b> and set <b class="ui">IO_OUT</b> = <code>LY-1</code> (or <code>LY-1C</code>).</li>
+  <li><span class="sid">7009-4a-2b</span>Click <b class="ui">PV_SCALE</b>. Set <b class="ui">EU at 100%</b> = <code>1000</code>, <b class="ui">EU at 0%</b> = <code>0</code> and <b class="ui">Units</b> = <code>gal</code>, then click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4a-2c</span>Set <b class="ui">SP_HI_LIM</b> = <code>1000</code> and press <b>Enter</b>.</li>
+  <li><span class="sid">7009-4a-2d</span>Set <b class="ui">SP_LO_LIM</b> = <code>0</code> and press <b>Enter</b>.</li>
+  <li><span class="sid">7009-4a-3</span>Drag <b class="ui">Input Parameter</b> from Special Items onto the diagram. Set <b class="ui">Parameter name</b> = <code>CAS_SP</code> (Floating Point) and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4a-4</span>Click the <b class="ui">CAS_SP output pin</b>, then click the AO1 <b class="ui">CAS_IN</b> pin.
+    <span class="expect">A wire joins them.</span></li>
+  <li><span class="sid">7009-4a-5</span>Click <b class="ui">Assign To Node</b> ▸ <b class="ui">CTLR</b> ▸ <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4a-6</span>Click <b class="ui">Properties</b> and look at the General tab, where the partial download behavior lives. Click <b class="ui">OK</b>, then <b class="ui">Save</b>.</li>
+  <li><span class="sid">7009-4a-7</span>Click <b class="ui">Download</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.</li>
+</ol>
+
+<h3 data-toc="Workshop: Creating LI-101">Workshop: Creating LI-101 (pp 173 to 175)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-4b-1</span>In Explorer drag <b class="ui">Library ▸ ModuleTemplates ▸ Monitoring ▸ ANALOG</b> onto <b class="ui">PLANT_AREA_A</b>.</li>
+  <li><span class="sid">7009-4b-2</span>Rename it <code>LI-101</code> (right-click ▸ Rename, then Enter).</li>
+  <li><span class="sid">7009-4b-3</span>Right-click ▸ <b class="ui">Open ▸ Open with Control Studio</b>.</li>
+  <li><span class="sid">7009-4b-3a</span>Select <b class="ui">AI1</b> and set <b class="ui">IO_IN</b> = <code>LT-1</code> (or <code>LT-1C</code>).</li>
+  <li><span class="sid">7009-4b-3b</span>Click <b class="ui">OUT_SCALE</b> and set 1000 / 0 / gal, then <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4b-3c</span>Open <b class="ui">Alarm View</b>. Set <b class="ui">HI_ALM limit</b> = <code>950</code>, press <b>Enter</b>, and tick <b class="ui">HI_ALM enabled</b>.</li>
+  <li><span class="sid">7009-4b-3d</span>Set <b class="ui">LO_ALM limit</b> = <code>100</code>, press <b>Enter</b>, and tick <b class="ui">LO_ALM enabled</b>.</li>
+  <li><span class="sid">7009-4b-3e</span>Click <b class="ui">Assign To Node</b> ▸ CTLR ▸ OK. Then <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> ▸ <b class="ui">Primary control display</b> = <code>TANK101</code> ▸ OK.</li>
+  <li><span class="sid">7009-4b-3f</span>Click <b class="ui">Save</b>.</li>
+  <li><span class="sid">7009-4b-3g</span>Click <b class="ui">Download</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.
+    <span class="expect">If you see a LOW alarm on LI-101 now, that is expected: LEVEL-101 is still at 0, so the level is below the LO limit of 100.</span></li>
+</ol>
+
+<h3 data-toc="Workshop: Add LI-101 and LEVEL-101 to Tank101">Workshop: Add LI-101 and LEVEL-101 to Tank101 (pp 176 to 181)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-4c-1</span>Click the Explorer toolbar <b class="ui">DeltaV Operate (Configure)</b>, then <b class="ui">Open Picture</b> ▸ Tank101. You can also expand System Tree ▸ Pictures and double-click Tank101.</li>
+  <li><span class="sid">7009-4c-2</span>Use <b class="ui">Datalink Stamper</b> to add <code>DVSYS.LI-101/AI1/PV.F_CV</code> (browse or type it) with Data Entry None. Place it in the upper-left area.</li>
+  <li><span class="sid">7009-4c-3</span>Add <code>DVSYS.LEVEL-101/CAS_SP.F_CV</code> with Data Entry <b>None</b> and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4c-5</span>With the CAS_SP datalink selected, click <b class="ui">Data Entry Expert</b>.</li>
+  <li><span class="sid">7009-4c-6</span>On the <b class="ui">Numeric/Alpha</b> tab select <b class="ui">Numeric Entry</b>, untick <b class="ui">Fetch Limits from the Data Source</b>, set <b class="ui">Low Limit</b> <code>0</code> and <b class="ui">High Limit</b> <code>1000</code>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4c-7</span>Color the datalinks using Toolbox <b class="ui">Color</b> or View ▸ Color Selections (for example PV Foreground and Data Values).</li>
+  <li><span class="sid">7009-4c-8</span>Expand <b class="ui">Dynamo Sets</b>, double-click <b class="ui">Tanks1</b>, then drag <b class="ui">Tank1</b> onto the picture.</li>
+  <li><span class="sid">7009-4c-9</span>Click <b class="ui">Rectangle</b> on the Toolbox, then click on the picture (over the tank).</li>
+  <li><span class="sid">7009-4c-10</span>Right-click the rectangle ▸ <b class="ui">Color...</b>, pick a <b class="ui">Background</b> swatch, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4c-11</span><b>With the rectangle still selected</b>, click <b class="ui">Fill Expert</b>.</li>
+  <li><span class="sid">7009-4c-12</span>Set <b class="ui">Data Source</b> = <code>DVSYS.LI-101/AI1/PV.F_CV</code>.</li>
+  <li><span class="sid">7009-4c-13</span>Tick <b class="ui">Vertical</b> and <b class="ui">Fetch Limits from Data Source</b>, then click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4c-14</span>Click <b class="ui">Save Picture</b>, then <b class="ui">Window ▸ Close All</b>.</li>
+  <li><span class="sid">7009-4c-15</span>Choose <b class="ui">WorkSpace ▸ Switch to Run</b> ▸ <b class="ui">Open Main Display</b> ▸ Tank101 ▸ OK.</li>
+  <li><span class="sid">7009-4c-16</span>Click the CAS_SP value ("Enter LEVEL-101/CAS_SP"), type <b class="ui">Numeric Value</b> <code>500</code>, and click <b class="ui">Apply Value</b>.
+    <span class="expect">LI-101 PV reads 500 gal and the rectangle fills halfway.</span></li>
+</ol>
+<div class="box stuck"><span class="label">If you get stuck</span>
+<ul>
+  <li><b>Fill Expert is greyed out</b>: nothing is selected. Click the rectangle first.</li>
+  <li><b>The value entry rejects 1200</b>: that is correct. The Data Entry Expert limits are 0 to 1000.</li>
+  <li><b>LI-101 does not follow</b>: check LEVEL-101 IO_OUT = LY-1 and LI-101 IO_IN = LT-1, and that both modules are downloaded. Under Physical Network, LT-1 should show a simulated tieback from LY-1.</li>
+  <li><b>An object lands lower than where you clicked</b>: the trainer keeps stamped objects inside the drawing area. Place things in the upper-left half of the picture.</li>
+</ul></div>
+
+<h3 data-toc="Workshop: Add Alarm Datalinks">Workshop: Add Alarm Datalinks (pp 196 to 198)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-4d-1</span>Open Tank101 in Configure.</li>
+  <li><span class="sid">7009-4d-2a</span>Stamp <code>DVSYS.LI-101/HI_ALM.A_CV</code>. It is the <b>A</b> type, because it is text for a person to read.</li>
+  <li><span class="sid">7009-4d-2b</span>Stamp <code>DVSYS.LI-101/LO_ALM.A_CV</code>.</li>
+  <li><span class="sid">7009-4d-3</span>Click <b class="ui">Save Picture</b>, then <b class="ui">Window ▸ Close All</b>.</li>
+  <li><span class="sid">7009-4d-4</span>Choose <b class="ui">WorkSpace ▸ Switch to Run</b> and open Tank101.</li>
+  <li><span class="sid">7009-4d-5</span>Set CAS_SP = <code>960</code>. HI_ALM reads HIGH and LI-101 appears on the banner. Acknowledge it by <b>double-clicking its alarm tile</b> on the banner. Then set CAS_SP = <code>50</code>. LO_ALM reads LOW. Acknowledge it with <b class="ui">Ack Page</b>, or by double-clicking the tile.
+    <span class="expect">"LI-101 HIGH &amp; LOW alarms tripped and acknowledged".</span></li>
+</ol>
+<div class="box stuck"><span class="label">If you get stuck</span><b>Acknowledge All</b> acknowledges everything as one event, so the check cannot see separate HIGH and LOW acknowledgements. Acknowledge each one individually, by tile or with Ack Page, while it is on the banner.</div>
+
+<h3 data-toc="Workshop: ALARMS[1] Parameter">Workshop: ALARMS[1] Parameter (pp 206 to 208)</h3>
+<div class="box warn"><span class="label">Do this first</span>Step 11 checks that the Event Chronicle has <b>recorded</b> LI-101 alarms. It records only alarms that occur <i>after</i> it is enabled and downloaded. So enable it before Step 9: Explorer ▸ PROPLUS ▸ right-click <b class="ui">Alarms And Events</b> ▸ <b class="ui">Properties</b>, tick <b class="ui">Enable Event Chronicle</b> and <b class="ui">Download workstation Event Chronicle now</b>, and click <b class="ui">OK</b>.</div>
+<ol class="steps">
+  <li><span class="sid">7009-4e-1</span>Open Tank101 in Configure.</li>
+  <li><span class="sid">7009-4e-2</span>Click the HI_ALM datalink and press <b>Delete</b>. Do the same for LO_ALM.</li>
+  <li><span class="sid">7009-4e-3</span>Stamp <code>DVSYS.LI-101/ALARMS[1].A_LAALM</code>. In real DeltaV ALARMS[1] cannot be browsed, so you <b>type it</b> into Source. As a convenience, the trainer's browser also lists it under LI-101 ("Highest-ranked alarm").</li>
+  <li><span class="sid">7009-4e-4</span>With that datalink selected, click <b class="ui">Visibility Expert</b>.</li>
+  <li><span class="sid">7009-4e-5</span>Set <b class="ui">Data Source</b> = <code>DVSYS.LI-101/ALARMS[1].F_LAALM</code>.</li>
+  <li><span class="sid">7009-4e-6</span>Set <b class="ui">Operator</b> <code>&gt;</code> and <b class="ui">Value</b> <code>0</code>, then click <b class="ui">OK</b>. "= 0" would show it only when there is <i>no</i> alarm, which is the wrong way round.</li>
+  <li><span class="sid">7009-4e-8</span>Click <b class="ui">Save Picture</b> (then Close All).</li>
+  <li><span class="sid">7009-4e-9</span>Switch to Run and open Tank101.</li>
+  <li><span class="sid">7009-4e-10</span>Set CAS_SP = <code>960</code>.
+    <span class="expect">The alarm datalink appears. Real DeltaV shows the alarm word (HIGH). The trainer shows <b>ALARM</b> while the alarm is active and <b>RTN</b> once it has cleared but is still unacknowledged. Set 500 and acknowledge, and the datalink disappears again.</span></li>
+  <li><span class="sid">7009-4e-11</span>Click <b class="ui">Process History View</b> on the Operate button bar.
+    <span class="expect">LI-101 alarm and acknowledge records with controller timestamps.</span></li>
+</ol>
+
+<h3 data-toc="Optional: Creating and Viewing Alarm Help">Optional workshop: Creating and Viewing Alarm Help (pp 215 to 218)</h3>
+<ol class="steps">
+  <li><span class="sid">7009-4f-1</span>In Explorer select <b class="ui">PLANT_AREA_A ▸ LI-101</b>. In the <b class="ui">Configured Alarms</b> list on the right, right-click <b class="ui">HI_ALM</b> ▸ <b class="ui">Properties</b>.
+    <ul>
+      <li><b>General</b> tab: Functional Classification = <i>Environmental Protection</i>, and tick <b class="ui">Enable alarm help</b>.</li>
+      <li><b>Alarm Help</b> tab: Recommended Action = <code>Set LEVEL-101/SP &lt; HI_ALM limit</code>, Time to respond = <i>Less than 10 minutes</i>, Consequence = <i>Serious</i>.</li>
+      <li>Click <b class="ui">OK</b>.</li>
+    </ul></li>
+  <li><span class="sid">7009-4f-2</span>Right-click <b class="ui">LI-101</b> ▸ <b class="ui">Download ▸ Control Module...</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-4f-3</span>Right-click the workstation <b class="ui">PROPLUS</b> ▸ <b class="ui">Download ▸ Alarm Help...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-4f-4</span>In Run set CAS_SP = <code>960</code>. Click the <b>LI-101 tile</b> on the alarm banner to open its faceplate, then click <b class="ui">Alarm Help</b>.</li>
+  <li><span class="sid">7009-4f-5</span>Click <b class="ui">Modify Alarm Help</b>, fill in <b class="ui">Edit Probable Cause</b> and <b class="ui">Edit Design Information</b>, then click <b class="ui">Save Alarm Help</b> and <b class="ui">Download Alarm Help</b>.
+    <span class="expect">Your text shows on the Alarm Help faceplate.</span></li>
+</ol>
+
+<h3 data-toc="Optional: Unsafe Practice Alarm">Optional workshop: Unsafe Practice Alarm (pp 219 to 220)</h3>
+<p>The goal is an ADVISORY alarm with alarm word "Unsafe Practice" when <b>LI-101 &gt; 900 gal and XV-101 is closed, for more than 20 s</b>. In other words: the tank is nearly full and the outlet is blocked.</p>
+<ol class="steps">
+  <li><span class="sid">7009-4g-1</span>In Explorer select <b class="ui">System Configuration ▸ Setup ▸ Alarm Types</b>. In the right pane click <b class="ui">New Alarm Type...</b> and set:
+    <ul>
+      <li>Name: <code>UNSAFE_PRACTICE</code></li>
+      <li>Priority: change the default WARNING to <b>ADVISORY</b></li>
+      <li>Message Template: for example "Unsafe practice: tank high with outlet closed". Use %P1 only if you also fill in a %P1 parameter path, otherwise it shows "?".</li>
+    </ul>
+    Click <b class="ui">OK</b>, then <b class="ui">Download Changed Setup Data...</b> ▸ <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-4g-2</span>Open LI-101 in Control Studio ▸ <b class="ui">Alarm View</b> ▸ right-click the HI_ALM row ▸ <b class="ui">New Custom Alarm...</b>. The defaults are already filled in: Condition 1 <code>'//LI-101/AI1/PV' &gt; 900</code>, Condition 2 <code>'//XV-101/DI1/PV_D' = 0</code>, Delay <code>20</code> s. Check them and click <b class="ui">OK</b>, then Save and Download LI-101.</li>
+  <li><span class="sid">7009-4g-3</span>In Run, set XV-101 SP_D = <b>NORMAL (0)</b> with Discrete command ▸ Apply Command. Then set CAS_SP = <code>960</code> and wait more than 20 s.
+    <span class="expect">An UNSAFE_ALM ADVISORY alarm appears on the banner and in Process History View.</span></li>
+</ol>
+<div class="box why"><span class="label">Why the 20-second delay</span>
+Both conditions can be true for a moment during normal operation, for example while the valve is opening. An on-delay keeps short transients from producing <b>nuisance alarms</b>, which ISA-18.2 treats as a main cause of operators ignoring alarms. Because it is ADVISORY, the alarm ranks below the HIGH alarm (WARNING or CRITICAL) that would follow.</div>
+
+<h3 data-toc="Optional: Creating TI-101">Optional workshop: Creating TI-101 (pp 221 to 222)</h3>
+<p>Scenario: monitor the tank temperature over 0 to 100 °F and alert above 80 °F.</p>
+<ol class="steps">
+  <li><span class="sid">7009-4h-1</span>Explorer ▸ <b class="ui">CTLR ▸ I/O ▸ C01 ▸ CH05</b> ▸ Properties: enter a description, set Device Tag <code>TT-1</code>, tick <b class="ui">Enable</b>, and click <b class="ui">OK</b>. With CHARMs, use CHM1-05 instead. CTLR now shows a blue download triangle, so right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>, the same as in Module 2.
+    <span class="expect">CH05 shows TT-1 enabled, and no blue triangles remain.</span></li>
+  <li><span class="sid">7009-4h-2</span>Drag the ANALOG template onto PLANT_AREA_A and rename it <code>TI-101</code>. In Control Studio set IO_IN = <code>TT-1</code> and OUT_SCALE = 100 / 0 / <code>degF</code>. In Alarm View set HI_ALM limit <code>80</code> and enabled. Assign to CTLR, Save, Download.</li>
+  <li><span class="sid">7009-4h-3</span>On Tank101 in Configure, stamp <code>DVSYS.TI-101/AI1/PV.F_CV</code> and <code>DVSYS.TI-101/HI_ALM.A_CV</code>, then Save Picture.</li>
+  <li><span class="sid">7009-4h-4</span>Set <b class="ui">Current display</b> = <b>Physical Network</b> and expand CTLR ▸ C01 ▸ CH5. Enter <code>90</code> (engineering units, so 90 °F) in <b class="ui">simulated signal</b> and click <b class="ui">Set Simulated Input</b>.
+    <span class="expect">TI-101 HI_ALM goes HIGH.</span></li>
+</ol>
+<div class="box why"><span class="label">Why download after enabling a channel</span>
+Channel settings (Device Tag, Enable, description) belong to the controller's own configuration, not to any module. Downloading TI-101 sends the module but not the new channel. Until the controller is downloaded, real DeltaV would not read TT-1, and Explorer keeps the blue triangle. In the trainer, Module 2's <i>Downloading Control Network</i> workshop also drops back to "Not yet" while any triangle remains, because its check is "no download pending". The Control Network download fixes both.</div>
+<div class="box why"><span class="label">Why you may also see a TI-101 LOW alarm</span>
+The ANALOG template carries a LO_ALM with a limit of 0. Before you inject a signal the temperature reads 0, so LO goes active and then returns to normal (RTN) once you inject 90. This is the "review what the template gives you" lesson from Module 3. In a real project you would set LO_ALM to a meaningful limit, or disable it.</div>
+
+<h3 data-toc="Module 4 self-check">Self-check</h3>
+<div class="qa"><ol>
+  <li>Why does LEVEL-101's AO stay in Cascade while XV-101's DO had to be Auto?</li>
+  <li>CAS_SP is 555 on-line and 0 in the database, and MODE is AUTO on-line and CAS in the database. What do you get after a partial download with "Preserve critical block values"?</li>
+  <li>Two unacknowledged active alarms: A is ADVISORY and newer, B is CRITICAL and older. Which ranks first? What if B were acknowledged?</li>
+  <li>What is the difference between CUALM and LAALM, and between A_ and F_?</li>
+  <li>Why is ALARMS[1] better than one datalink per alarm, and why does its visibility test use F_LAALM &gt; 0?</li>
+  <li>Workstation areas A B C D, user write areas C D E F. Which areas' alarms reach the banner?</li>
+  <li>Why are Event Chronicle records timestamped in the controller?</li>
+  <li>Why does the Fill Expert fetch limits while the CAS_SP Data Entry Expert does not?</li>
+  <li>What privileges does editing Alarm Help from Operate need, and why does it need a download?</li>
+</ol></div>
+<div class="answers"><b>Answers</b><ol>
+  <li>CAS_SP is wired to CAS_IN, so Cascade has a source. XV-101's DO had nothing wired to it.</li>
+  <li>MODE AUTO (preserved) and CAS_SP 0 (user-defined values are not preserved with this option).</li>
+  <li>B, because both are unacknowledged and active, so priority decides. If B were acknowledged, A ranks first, because unacknowledged beats acknowledged.</li>
+  <li>CUALM follows the condition right now. LAALM holds the alarm until it is handled. A_ is text (HIGH) and F_ is a number (16).</li>
+  <li>One field always shows the module's worst active alarm, so the display shows abnormal and hides normal. The visibility test needs a number to compare, which is why it uses F_ and not A_.</li>
+  <li>C and D (the intersection).</li>
+  <li>So the true order of events survives network and workstation delays.</li>
+  <li>LI-101's PV has a real engineering range to fetch. CAS_SP is a user parameter with no meaningful range, so the limits are typed in.</li>
+  <li>Edit and Download. The text is saved to the configuration database, and the runtime only sees it after a download.</li>
+</ol></div>

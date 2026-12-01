@@ -1,0 +1,62 @@
+<h2 data-toc="Troubleshooting and quick reference">Troubleshooting and quick reference</h2>
+<p class="ref">Problems actually met while walking every Module 1 to 4 workshop through the trainer, plus the tables you look up most often.</p>
+
+<h3 data-toc="When a step stays Not yet">When a step stays "Not yet"</h3>
+<table>
+  <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
+  <tr><td>A Module 2 <i>Downloading Control Network</i> step drops back to "Not yet" later in the course</td><td>Its check is "no download pending now". Any later I/O change (for example enabling TT-1 in optional 4h) brings back a blue triangle.</td><td>Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>. Real DeltaV needs this download too.</td></tr>
+  <tr><td>A module behaves as it did before your change</td><td>Saved but not downloaded</td><td>Click <b class="ui">Download</b> in Control Studio. Save writes the database, and Download updates the controller.</td></tr>
+  <tr><td>Run shows an old version of Tank101</td><td>The picture was not saved before switching to Run</td><td>Ctrl+W back to Configure, then <b class="ui">Save Picture</b>, <b class="ui">Window ▸ Close All</b>, and switch to Run again.</td></tr>
+  <tr><td>4d-5 (HIGH and LOW acknowledged) stays "Not yet"</td><td><b class="ui">Acknowledge All</b> logs a single acknowledge event</td><td>Acknowledge each alarm on its own: double-click its banner tile, or use <b class="ui">Ack Page</b> while it is shown.</td></tr>
+  <tr><td>4e-11 (Event Chronicle logging) stays "Not yet"</td><td>The chronicle only records alarms that happen after it is enabled</td><td>PROPLUS ▸ <b class="ui">Alarms And Events</b> ▸ <b class="ui">Properties</b>: tick <b class="ui">Enable Event Chronicle</b> and <b class="ui">Download workstation Event Chronicle now</b>. Then trip an LI-101 alarm again.</td></tr>
+  <tr><td>2c-6 never verifies</td><td>The controller was commissioned onto Control Network instead of onto the placeholder</td><td>Start from the right-click menu of the <b>placeholder</b> CTLR ▸ <b class="ui">Commission Controller...</b></td></tr>
+  <tr><td>A DST card step stays "Not yet"</td><td>A channel has its tag but is not enabled, or the other way round</td><td>Both channels of the card need the exact tag <i>and</i> <b class="ui">Enable</b> ticked.</td></tr>
+</table>
+
+<h3 data-toc="Trainer behaviors to know">Trainer behaviors to know</h3>
+<ul>
+  <li><b>Floating windows.</b> DeltaV Explorer and Control Studio float over other displays. Minimize them with <b class="ui">_</b>. Choosing the display again, or the ribbon button, brings them back.</li>
+  <li><b>Identify popup.</b> <i>Flash lights</i> opens an Identify popup that covers the Properties dialog's own Stop button. Use the popup's <b class="ui">Stop Flashing</b>. If you close the trainer while the lights are flashing, the popup comes back at the next start.</li>
+  <li><b>IO_IN and IO_OUT are drop-downs</b> listing the DSTs of the right signal type, not browse dialogs. A missing tag means its channel is not tagged and enabled (Module 2).</li>
+  <li><b>Where stamped objects land.</b> Objects are kept inside the drawing area: a rectangle no lower than y 450, a dynamo 560, a datalink 610. Place new objects in the upper and middle part of Tank101.</li>
+  <li><b>Fill Expert is greyed out</b> until the rectangle is selected. Click the rectangle first.</li>
+  <li><b>Discrete entry shows names, not numbers.</b> The Run entry dialog for SP_D offers <b>NORMAL</b> (0, valve closed) and <b>ACTIVE</b> (1, valve open).</li>
+  <li><b>ALARMS[1] text.</b> The trainer shows <b>ALARM</b> while the alarm is active, <b>RTN</b> after it clears but before it is acknowledged, and nothing when normal. Real DeltaV shows the alarm word, such as HIGH.</li>
+  <li><b>Visibility Expert</b> accepts <code>&gt; 0</code> for "visible while an alarm is active". <code>= 0</code> is rejected, because it would mean the opposite.</li>
+  <li><b>Template defaults.</b> TI-101 inherits LO_ALM at 0 from the ANALOG template, so it shows a LOW then RTN before any signal is injected.</li>
+  <li><b>Harmless journal oddities:</b> some "launched" events appear twice, Process History View logs several entries per click, a Toolbox Color change is logged as "View &gt; Color Selections", and New Picture also logs a "File &gt; Open".</li>
+  <li><b>Fixed in this version:</b> editing a Caption in the Property Window and then clicking another text object no longer copies the old caption onto it.</li>
+</ul>
+
+<h3 data-toc="Quick reference: I/O and modules">Quick reference: I/O and modules</h3>
+<table>
+  <tr><th>Card / CHARM</th><th>Type</th><th>CH01 / slot tag</th><th>CH02 / slot tag</th><th>Used by</th></tr>
+  <tr><td>C01</td><td>AI</td><td><code>LT-1</code></td><td><code>FT-2</code></td><td>LI-101 (LT-1); CH05 <code>TT-1</code> for TI-101 (optional)</td></tr>
+  <tr><td>C02</td><td>AO</td><td><code>LY-1</code></td><td><code>FY-2</code></td><td>LEVEL-101 (LY-1)</td></tr>
+  <tr><td>C03</td><td>DI</td><td><code>LSO-1</code></td><td><code>XI-2</code></td><td>XV-101 DI1 (LSO-1)</td></tr>
+  <tr><td>C04</td><td>DO</td><td><code>XV-1</code></td><td><code>ZX-2</code></td><td>XV-101 DO1 (XV-1)</td></tr>
+  <tr><td>CHM1-01..04</td><td>AI, AO, AI, AO</td><td colspan="2"><code>LT-1C</code>, <code>LY-1C</code>, <code>FT-2C</code>, <code>FY-2C</code></td><td>The CHARM alternatives</td></tr>
+  <tr><td>CHM1-05, 06</td><td>Not Used</td><td colspan="2">unchecked (CHM1-05 becomes TT-1 in the CHARM version of 4h)</td><td></td></tr>
+  <tr><td>CHM1-07..10</td><td>DI, DO, DI, DO</td><td colspan="2"><code>LSO-1C</code>, <code>XV-1C</code>, <code>XI-2C</code>, <code>ZX-2C</code></td><td></td></tr>
+</table>
+<table>
+  <tr><th>Module</th><th>Built from</th><th>Key settings</th></tr>
+  <tr><td>XV-101</td><td>Monitoring ▸ DISCRETE + Discrete Output</td><td>DI1 IO_IN LSO-1; DISC_ALM on 0; DO1 IO_OUT XV-1, MODE Auto; primary display Tank101</td></tr>
+  <tr><td>LEVEL-101</td><td>New Control Module + Analog Output</td><td>AO1 IO_OUT LY-1; PV_SCALE 0 to 1000 gal; SP limits 0 / 1000; CAS_SP wired to CAS_IN (MODE stays Cascade)</td></tr>
+  <tr><td>LI-101</td><td>Monitoring ▸ ANALOG</td><td>IO_IN LT-1; OUT_SCALE 0 to 1000 gal; HI_ALM 950, LO_ALM 100; primary display TANK101</td></tr>
+  <tr><td>TI-101 (optional)</td><td>Monitoring ▸ ANALOG</td><td>IO_IN TT-1; OUT_SCALE 0 to 100 degF; HI_ALM 80</td></tr>
+</table>
+
+<h3 data-toc="Quick reference: paths and alarms">Quick reference: parameter paths and alarms</h3>
+<table>
+  <tr><th>Datalink on Tank101</th><th>Data entry / expert</th></tr>
+  <tr><td><code>DVSYS.XV-101/DO1/SP_D.F_CV</code></td><td>In-Place (Run: Discrete command NORMAL / ACTIVE)</td></tr>
+  <tr><td><code>DVSYS.XV-101/DI1/PV_D.F_CV</code></td><td>None</td></tr>
+  <tr><td><code>DVSYS.LI-101/AI1/PV.F_CV</code></td><td>None. Also the Fill Expert source (Vertical, fetch limits)</td></tr>
+  <tr><td><code>DVSYS.LEVEL-101/CAS_SP.F_CV</code></td><td>Data Entry Expert: Numeric Entry, limits 0 to 1000 (not fetched)</td></tr>
+  <tr><td><code>DVSYS.LI-101/HI_ALM.A_CV</code>, <code>LO_ALM.A_CV</code></td><td>None (Workshop 4d), later replaced by ↓</td></tr>
+  <tr><td><code>DVSYS.LI-101/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>LI-101/ALARMS[1].F_LAALM &gt; 0</code> (type it in, it cannot be browsed)</td></tr>
+  <tr><td><code>DVSYS.TI-101/AI1/PV.F_CV</code>, <code>TI-101/HI_ALM.A_CV</code></td><td>None (optional 4h)</td></tr>
+</table>
+<p class="kv"><b>Path:</b> <code>Server.Module/Block/Parameter.Type_Field</code>. Type F = number, A = text. Field CV = current value, ST = status. <b>Alarm fields:</b> CUALM current, LAALM latched (same as CV), NALM new/unacknowledged, PRI priority, ENAB enabled. A_ reads OK/HIGH and F_ reads 0/16 for HIGH (17 for LOW). <b>Priorities:</b> CRITICAL 15, WARNING 11, ADVISORY 7, LOG 3 (event record only). <b>Ranking:</b> unacknowledged before acknowledged, then active before inactive, then higher priority, then newer.</p>
+<p class="kv"><b>Logon:</b> <code>admin123</code> / <code>admin123</code>. <b>Workstation:</b> PROPLUS (Alarms And Events covers PLANT_AREA_A). <b>Controller:</b> CTLR (hardware CTLR-02F896). <b>CHARM card:</b> CIOC (hardware CIOC-33343A).</p>
