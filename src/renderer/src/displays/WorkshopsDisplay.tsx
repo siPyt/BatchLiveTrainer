@@ -8,7 +8,7 @@ import { COURSE_7009 } from '../engine/course7009'
 import { course7009ChapterFor } from '../engine/course7009Registry'
 import { usePictures } from '../engine/pictureStore'
 import { openOperate } from '../ui/dv09Operate'
-import { requestPidArea } from './Course7009Pids'
+import { requestProcessView } from './Course7009AreaGraphics'
 import { useFlexLockUi } from '../components/FlexLockOverlay'
 import { useSecurity } from '../engine/security'
 import { useStore } from '../engine/store'
@@ -223,7 +223,7 @@ function WorkshopPanel({
               <button className="tbtn sm" onClick={() => {
                 if (course === '7009' && st.goto === 'builder') openOperate('run')
                 else {
-                  if (course === '7009' && st.goto === 'dv09process') requestPidArea(st.id === '7009-2r-2' ? 'B' : 'A')
+                  if (course === '7009' && st.goto === 'dv09process') requestProcessView(st.id === '7009-2r-2' ? 'B' : 'A')
                   onNavigate(st.goto!)
                 }
               }}>

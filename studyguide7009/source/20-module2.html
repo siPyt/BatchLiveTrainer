@@ -5,7 +5,7 @@
 <p>Before any control logic exists, the system needs a skeleton. That means <b>plant areas</b> to hold the modules, a <b>commissioned controller</b> to run them, and <b>named I/O signals (DSTs)</b> for the modules to read and write. Then it needs one <b>download</b> to put that skeleton into the controller. Module 2 builds exactly that. Every module you create in Modules 3 and 4 sits on top of it.</p>
 
 <h3 data-toc="Reading the P&IDs">Reading the P&amp;IDs: the process you will control (pp 62 to 63)</h3>
-<p>The course draws the simulated plant on two P&amp;IDs. Each drawing lists its symbols, taken from ISA-5.1-2009, in a <b>SYMBOLS</b> box. The trainer's home display, <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b>, shows both drawings with a tab for each area. The ⛭ <b class="ui">Process Diagram</b> button in DeltaV Operate opens them too.</p>
+<p>The course draws the simulated plant on two P&amp;IDs. Each drawing lists its symbols, taken from ISA-5.1-2009, in a <b>SYMBOLS</b> box. The trainer's home display, <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b>, turns each drawing into a live DeltaV Operate graphic of its plant area (see <i>From P&amp;ID to operator graphic</i> below). Its <b class="ui">7009-PID01</b> / <b class="ui">7009-PID02</b> button shows the drawings themselves.</p>
 
 <figure class="pid"><!--include:pid01.svg--><figcaption>Drawing 7009-PID01, Rev C: PLANT_AREA_A (course p 62), as drawn in the trainer.</figcaption></figure>
 
@@ -50,6 +50,41 @@
 <p>The interlock cells of the PID02 title block are empty. The drawing writes the cascade loop numbers as <b>20X</b> and <b>FT-X</b>.</p>
 <div class="box why"><span class="label">Why start from the P&amp;ID</span>
 The P&amp;ID is the contract between process design and control design. Each field tag on it becomes a <b>DST</b>, and each loop tag (LI-101, XV-101) becomes a <b>control module</b>. The ISA letters tell you the signal direction. The first letter is the measured variable: L = level, F = flow, T = temperature. A following <b>T</b> means transmitter (an input). A following <b>Y</b> means a converter or relay driving something (an output). <b>V</b> is a valve, <b>I</b> indicate, <b>C</b> control. Counting tags by type on the P&amp;ID gives you the I/O card list and the DST license count.</div>
+
+<h3 data-toc="From P&ID to operator graphic">From P&amp;ID to operator graphic: PLANT_AREA_A and PLANT_AREA_B</h3>
+<p>A P&amp;ID tells the engineers how the plant is built and wired. An operator graphic tells the operator what the plant is doing right now and lets them act on it. The trainer's home display is the operator graphic of each area, drawn from the two drawings above with DeltaV Operate's classic objects: a tank dynamo, valve and pump dynamos, and gray data boxes (datalinks). You build pieces of the same picture yourself. In Modules 3 and 4 you put the same XV-101, LI-101 and LEVEL-101 objects on your own Tank101 display, and the home display lets you check them against the plant.</p>
+
+<figure class="pid"><!--include:area-a.svg--><figcaption>PLANT_AREA_A in the trainer after Modules 1 to 4. LEVEL-101 CAS_SP was written to 500, so LI-101 reads 500 gal and the tank is half full. XV-101 is open (green, from its LSO-1 feedback). TI-101 is in HIGH alarm (90 degF against HI_ALM 80). MTR-102, FIC-102 and the interlocks read ???? until their workshops.</figcaption></figure>
+
+<table class="map">
+  <tr><th>On 7009-PID01</th><th>On the graphic</th><th>What drives it</th><th>Where you build it</th></tr>
+  <tr><td>T-101 and its sight glass</td><td>Tank with a level column</td><td>Level fill from <code>LI-101/AI1/PV</code> (0 to 1000 gal)</td><td>Tank1 dynamo and Fill Expert rectangle, Module 4 (pp 176 to 181)</td></tr>
+  <tr><td>LT-1 to LI-101 (H, L)</td><td>LI-101 box, with HIGH or LOW in red</td><td><code>LI-101/AI1/PV</code>; HI_ALM 950, LO_ALM 100</td><td>Datalink and alarm datalinks, Module 4 (pp 176 to 181, 196 to 198, 206 to 208)</td></tr>
+  <tr><td>LEVEL-101 to LY-1</td><td>LEVEL-101 box: CAS_SP, OUT and mode</td><td><code>LEVEL-101/CAS_SP</code>, the simulated level you type in</td><td>Datalink with Data Entry Expert 0 to 1000, Module 4 (pp 176 to 181)</td></tr>
+  <tr><td>TT-1 to TI-101 (H)</td><td>TI-101 box, with HIGH in red</td><td><code>TI-101/AI1/PV</code>; HI_ALM 80</td><td>Optional workshop, Module 4 (pp 221 to 222)</td></tr>
+  <tr><td>XV-1 (NC solenoid valve) and LSO-1, XV-101 (O/C)</td><td>XV-101 valve dynamo: green = open, black = closed</td><td>The open limit switch, <code>XV-101/DI1/PV_D</code>. The command is <code>XV-101/DO1/SP_D</code>.</td><td>Datalinks and the Valve12 dynamo, Module 3 (pp 140 to 143, 156 to 159)</td></tr>
+  <tr><td>Interlocks 01 and 02</td><td>Diamonds with the MTR-102 shutdown state</td><td>MTR-102's condition blocks: CND2 <code>'//LI-101/AI1/PV.CV' &lt; 50</code> for 4 s, CND1 <code>'//XV-101/DI1/PV_D.CV' = 0</code></td><td>Module 6 (p 251)</td></tr>
+  <tr><td>MTR-102 pump, ZX-2 / XI-2</td><td>MTR-102 pump dynamo: green = running</td><td><code>MTR-102/DC1/PV_D</code> (run feedback XI-2)</td><td>PumpAnimC1 dynamo, Module 6 (pp 252 to 254)</td></tr>
+  <tr><td>FIC-102 (H, L), FY-2 fail-close valve, FT-2</td><td>FIC-102 box (PV, SP, OUT, mode) and a control valve with an OUT bar</td><td><code>FIC-102/PID1</code>: 0 to 100 GPM, HI_ALM 90, LO_ALM 10</td><td>Valve14 dynamo colored by <code>FIC-102/PID1/OUT.F_CV &gt;= 1</code>, Module 7 (pp 276 to 278)</td></tr>
+  <tr><td>Off-page 7009-PID02 / T-201</td><td><b class="ui">To T-201</b> flag</td><td>Navigation to PLANT_AREA_B</td><td>Previous/Next pictures between Tank101 and Tank201, Module 9 (pp 371, 402)</td></tr>
+</table>
+
+<figure class="pid"><!--include:area-b.svg--><figcaption>PLANT_AREA_B in the trainer after Modules 1 to 4. Every box reads ????, because FIC-102 is built in Module 7 and LIC-20X, FIC-20X and MTR-203 in Module 9.</figcaption></figure>
+
+<table class="map">
+  <tr><th>On 7009-PID02</th><th>On the graphic</th><th>What drives it</th><th>Where you build it</th></tr>
+  <tr><td>Feed from 7009-PID01: the FIC-102 fail-close valve and FT-2</td><td><b class="ui">From T-101</b> flag, then the FIC-102 valve and box</td><td>The same FIC-102 module as on PLANT_AREA_A</td><td>Module 7</td></tr>
+  <tr><td>T-201 and its sight glass</td><td>Tank with a level column</td><td>Level fill from <code>LIC-20X/PID1/PV</code> (0 to 1000 gal)</td><td>Tank201 display, Module 9</td></tr>
+  <tr><td>201 LEV to LIC-20X (H, L)</td><td>LIC-20X box (PV, SP, OUT, mode)</td><td>LIC-20X reads <code>LEV2-SIM/201_LEV</code> through an external reference. HI_ALM 950, LO_ALM 100.</td><td>Module 9 (pp 377 to 380)</td></tr>
+  <tr><td>FIC-20X (L), FT-X and fail-close valve</td><td>FIC-20X box and control valve. Its mode reads CAS while LIC-20X sets its SP.</td><td><code>FIC-20X/PID1</code>, 0 to 100 GPM. Its PV comes from the embedded FLOWSIM block, so it uses no DSTs.</td><td>Module 9 (pp 348 to 355); HP_MA1_VLV_ dynamo (p 370)</td></tr>
+  <tr><td>MTR-203 pump, ZX-3 / XI-3</td><td>MTR-203 pump dynamo</td><td>MTR-203 run feedback XI-3 (no interlocks)</td><td>Module 9 (pp 336 to 339); HP_MD1_PMP_ dynamo (p 370)</td></tr>
+</table>
+
+<div class="box why"><span class="label">Why the graphic is not a copy of the P&amp;ID</span>
+Every object on an operator graphic is bound to a <b>control module parameter</b>, a path such as <code>DVSYS.LI-101/AI1/PV.F_CV</code>, because the operator works through modules and never through I/O channels. That is why the ISA <b>square around a circle</b> matters: it marks a function configured in the DCS, and each one becomes a data box, a dynamo or a faceplate on the graphic. Field devices such as LT-1, FY-2 and LSO-1 are not separate objects. They appear only as small captions, because their signals reach the operator through the module that reads or writes them. The dashed signal lines are left out too, since the operator needs states, values and alarms, not wiring. The equipment keeps the P&amp;ID's flow order, left to right, so the screen matches the plant.</div>
+
+<div class="box sim"><span class="label">What ???? means</span>
+A box or device reads <b>????</b> when its control module has not been created yet, or has been created but not downloaded. Until a module is downloaded the controller has no runtime data for it, so a DeltaV Operate datalink cannot read it either. Download the module and the box goes live. Click a live box, valve or pump to open its faceplate. Hover over a ???? object to see which workshop creates it.</div>
 
 <h3 data-toc="Plant areas">Plant areas (pp 64 to 65)</h3>
 <p>A plant area does three jobs. It <b>contains control modules</b>, it sets <b>user privilege boundaries</b>, and it sets <b>workstation alarm boundaries</b>. To control an area from a given workstation, two things must both be true:</p>

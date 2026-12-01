@@ -201,7 +201,7 @@ Workshops (live-checked steps):
 - 63 live checks in total.
 
 
-7. 2026-12-01 SESSION - FULL UI RE-VERIFICATION, FIXES, P&IDs AND STUDY GUIDE
+7. 2026-12-01 SESSION - FULL UI RE-VERIFICATION, FIXES, P&IDs, AREA GRAPHICS AND STUDY GUIDE
 -----------------------------------------------------------------------------
 UI verification (one continuous FRESH profile, Modules 1 -> 4 in course order, every action a real click / drag / key in
 the UI, driven by Playwright against the renderer served with `npx vite --config bl-preview.vite.config.mjs`, port 5199):
@@ -218,22 +218,36 @@ Fixes and additions:
 - P&IDs `displays/Course7009Pids.tsx` (NEW): the Module 2 drawings redrawn as SVG from measurements of the course pages -
   7009-PID01 Rev C (PLANT_AREA_A, p 62) and 7009-PID02 Rev B (PLANT_AREA_B, p 63) with title blocks, interlocks 01/02,
   SYMBOLS legends (ISA-5.1-2009), every instrument, signal line, valve, pump, tank and off-page connector. Overlaid on
-  300-dpi renders of the pages: ~98% of the ink of each page matches within 0.72 pt.
-  * Class 7009 home display `dv09process` now shows these two drawings with PLANT_AREA_A / PLANT_AREA_B tabs
-    (`App.tsx`; label "Simulated Process (7009, PLANT_AREA_A & B)" in `ui/displayNavigation.ts`). Before, Class 7009
-    showed the DV-09 page 5-12 motor drawing with a 7009 title.
-  * DeltaV Operate's Process Diagram button (and View menu) in Class 7009 opens the same tabbed viewer
-    (`Dv09ProcessDiagram.tsx`, `OperateDv09.tsx`); Class DV-09 is unchanged.
-  * Reading steps 7009-2r-1 / 2r-2 got Open -> to the drawings (2r-2 opens the PLANT_AREA_B tab, `WorkshopsDisplay.tsx`);
-    2r-2 text corrected (201 LEV is a level transmitter, FIC-102 valve + FT-2 into T-201, FIC-20X with FT-X and a
-    fail-close valve).
-- STUDY GUIDE: sources `studyguide7009/source/` (NN-*.html chapters, guide.css, pid01.svg, pid02.svg; tracked) built by
-  `scripts/build-study-guide-7009.cjs` with `npm run guide:7009` into
-  `studyguide7009/Course 7009 Study Guide - Modules 1 to 4.pdf` (38 pages, contents + PDF bookmarks; PDFs are
+  300-dpi renders of the pages: ~98% of the ink of each page matches within 0.72 pt. Kept as the reference drawing
+  behind the area graphics' 7009-PID01 / 7009-PID02 button.
+- AREA GRAPHICS `displays/Course7009AreaGraphics.tsx` (NEW): the Class 7009 home display `dv09process` (label
+  "Simulated Process (7009, PLANT_AREA_A & B)") is a live DeltaV Operate graphic of each plant area, built from the
+  P&IDs with the same classic primitives as the Course 7016 Process picture (`components/ClassicGraphics.tsx`, used
+  read-only; no 7016 file changed). Before, Class 7009 showed the DV-09 page 5-12 motor drawing with a 7009 title.
+  * PLANT_AREA_A (7009-PID01): T-101 (level column = LI-101 PV), TT-1 -> TI-101, LT-1 -> LI-101, LEVEL-101 (CAS_SP, OUT,
+    IO_OUT LY-1), interlocks 01 (LI-101 < 50) and 02 (XV-101 closed) S/D MTR-102 (MTR-102 CND2/CND1, p 251), MTR-102 pump
+    (XI-2/ZX-2), XV-101 valve dynamo (green = DI1/PV_D open; XV-1/LSO-1), FIC-102 box + fail-close valve (FY-2), FT-2,
+    "To T-201" off-page flag.
+  * PLANT_AREA_B (7009-PID02): "From T-101" flag, FIC-102 valve + FT-2 into T-201 (level = LIC-20X PV), 201 LEV -> LIC-20X,
+    MTR-203 pump (XI-3/ZX-3), FT-X, FIC-20X box + fail-close valve, outlet.
+  * Values and alarm words (HIGH/LOW) are live from the 7009 modules. A module that is missing or not downloaded reads
+    ???? and its tooltip names the workshop that creates it (module + page); live objects open their faceplate on click.
+  * Navigation: PLANT_AREA_B > / < PLANT_AREA_A buttons and the off-page flags; the 7009-PID01/02 button shows the
+    drawing. DeltaV Operate's Process Diagram button / View menu (Class 7009 only) opens the same viewer in a popup;
+    reading steps 7009-2r-1 / 2r-2 Open -> go to the matching area (`WorkshopsDisplay.tsx`). 2r-2 text corrected
+    (201 LEV is a level transmitter, FIC-102 valve + FT-2 into T-201, FIC-20X with FT-X and a fail-close valve).
+  * Verified in the UI: fresh 7009 profile (every object ????) and the completed Modules 1-4 project (TI-101, LEVEL-101,
+    LI-101 and XV-101 live, HIGH alarm words, XV-101 green after DO1/SP_D = 1, LI-101 faceplate on click, area / P&ID /
+    off-page navigation, Operate popup).
+- STUDY GUIDE: sources `studyguide7009/source/` (NN-*.html chapters, guide.css, pid01.svg, pid02.svg, area-a.svg,
+  area-b.svg; tracked) built by `scripts/build-study-guide-7009.cjs` with `npm run guide:7009` into
+  `studyguide7009/Course 7009 Study Guide - Modules 1 to 4.pdf` (41 pages, contents + PDF bookmarks; PDFs are
   gitignored). Per module: concepts with "why" boxes, key terms, every workshop step with its trainer step id and the
   exact clicks verified in this session, "if you get stuck" boxes, self-check with answers; plus a trainer chapter and a
-  troubleshooting / quick-reference chapter. To extend it add `NN-module5.html` - the PDF name follows the highest
-  module number. It supersedes the older `Course 7009 Instructor Lecture Manual - Modules 1 to 4.pdf`.
+  troubleshooting / quick-reference chapter. Module 2 has "From P&ID to operator graphic": live captures of both area
+  graphics (area-a.svg / area-b.svg, captured from the trainer) with P&ID-to-graphic mapping tables. To extend it add
+  `NN-module5.html` - the PDF name follows the highest module number. It supersedes the older
+  `Course 7009 Instructor Lecture Manual - Modules 1 to 4.pdf`.
 
 
 8. TEST & VERIFICATION SUMMARY
@@ -246,7 +260,8 @@ Fixes and additions:
   * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
     (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in
     `engine/securityTargets.ts` (failed before this session too).
-- Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7).
+- Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7); PLANT_AREA_A / PLANT_AREA_B graphics
+  checked in a fresh profile and in the completed Modules 1-4 project (section 7, AREA GRAPHICS).
 
 
 9. WHERE WE LEFT OFF (NEXT UP)

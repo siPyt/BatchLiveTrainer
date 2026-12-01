@@ -92,7 +92,7 @@ export function OperateDv09(): JSX.Element {
   const active = activeRaw && pictures[activeRaw] ? activeRaw : null
   const requestedPicture = useUi(s => s.builderPicture)
   const requestedRun = useUi(s => s.builderRun)
-  const diagramLabel = useUi(s => s.course) === '7009' ? 'Simulated Process P&IDs (7009-PID01 / 7009-PID02)' : 'Process Diagram (page 5-12, placeholder)'
+  const diagramLabel = useUi(s => s.course) === '7009' ? 'Simulated Process (PLANT_AREA_A / PLANT_AREA_B)' : 'Process Diagram (page 5-12, placeholder)'
   const [dialog, setDialog] = useState<Dialog>(null)
   const [selEl, setSelEl] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>(null)

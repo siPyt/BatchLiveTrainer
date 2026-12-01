@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
 /**
  * Course 7009 Module 2 drawings "The Simulated Process" (PDF pages 62 and 63):
@@ -457,43 +457,5 @@ export function Course7009Pid({ area, className = 'c7009-pid-svg' }: { area: Pid
       <rect x={186} y={98} width={580} height={404} fill="#fff" />
       {area === 'A' ? <Pid01 /> : <Dash.Provider value={DASH_B}><Pid02 /></Dash.Provider>}
     </svg>
-  )
-}
-
-let lastArea: PidArea = 'A'
-
-/** Chooses the drawing the viewer opens with next (the Workshops page's Open button on the PLANT_AREA_B reading step). */
-export function requestPidArea(area: PidArea): void {
-  lastArea = area
-}
-
-/** The two drawings with PLANT_AREA_A / PLANT_AREA_B tabs, titled like the course slides. */
-export function Course7009PidViewer({ compact = false }: { compact?: boolean }): JSX.Element {
-  const [area, setAreaState] = useState<PidArea>(lastArea)
-  const setArea = (a: PidArea): void => { lastArea = a; setAreaState(a) }
-  const sheet = PID_SHEETS[area]
-  return (
-    <div className={'c7009-pid' + (compact ? ' compact' : '')}>
-      <div className="c7009-pid-head">
-        <h2 className="c7009-pid-title">The Simulated Process – {sheet.area}</h2>
-        <div className="c7009-pid-tabs" role="tablist" aria-label="Plant area drawing">
-          {(['A', 'B'] as PidArea[]).map(a => (
-            <button key={a} role="tab" aria-selected={a === area} className={'c7009-pid-tab' + (a === area ? ' on' : '')}
-              onClick={() => setArea(a)}>{PID_SHEETS[a].area} · {PID_SHEETS[a].drawing}</button>
-          ))}
-        </div>
-        <span className="c7009-pid-ref">Course 7009 p {sheet.page} · Rev {sheet.rev}</span>
-      </div>
-      <div className="c7009-pid-sheet"><Course7009Pid area={area} /></div>
-    </div>
-  )
-}
-
-/** Class 7009 home display: the Module 2 P&IDs of PLANT_AREA_A and PLANT_AREA_B. */
-export function Course7009ProcessHome(): JSX.Element {
-  return (
-    <div className="plant-diagram c7009-home" data-display="7009 Simulated Process" aria-label="Simulated Process (Course 7009 P&IDs)">
-      <Course7009PidViewer />
-    </div>
   )
 }

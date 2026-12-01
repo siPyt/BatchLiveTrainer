@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClassicControlValve, ClassicLabel, ClassicPipe, ClassicPump, ClassicSanitaryValve, ClassicTank, ClassicTitle, PALE_BG, PALE_BORDER, PALE_TEXT } from '../components/ClassicGraphics'
 import { useUi } from '../ui/uiStore'
-import { Course7009PidViewer } from './Course7009Pids'
+import { Course7009ProcessViewer } from './Course7009AreaGraphics'
 
 /**
  * Placeholder for the Chapter 5 process diagram (DV-09 manual, page 5-12, "Workshop - Creating a Motor Control Module"):
@@ -14,10 +14,10 @@ export function Dv09ProcessDiagram({ onClose }: { onClose: () => void }): JSX.El
   const course = useUi(s => s.course)
   if (course === '7009') {
     return (
-      <div className="dv09-pdiag c7009" role="dialog" aria-label="Simulated Process P&IDs">
-        <div className="dv09-fds-title">Simulated Process – 7009-PID01 / 7009-PID02
+      <div className="dv09-pdiag c7009" role="dialog" aria-label="Simulated Process">
+        <div className="dv09-fds-title">Simulated Process – PLANT_AREA_A / PLANT_AREA_B
           <button className="dv09-op-tabx" aria-label="Close process diagram" onClick={onClose}>×</button></div>
-        <Course7009PidViewer compact />
+        <Course7009ProcessViewer compact />
       </div>
     )
   }
