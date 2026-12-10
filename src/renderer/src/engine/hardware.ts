@@ -125,6 +125,55 @@ export function isValidControllerTag(tag: string): boolean {
 
 export type CharmFunctionality = 'Analog Input 4-20mA' | 'Analog Output 4-20mA' | 'Discrete Input' | 'Discrete Output' | 'Not Used'
 
+/** How DeltaV Explorer spells each functionality in the CHARM Properties dialog (Course 7009 slide 93: "Analog Input 4-20 mA"). */
+export function charmFunctionalityLabel(f: CharmFunctionality): string {
+  return f === 'Analog Input 4-20mA' ? 'Analog Input 4-20 mA' : f === 'Analog Output 4-20mA' ? 'Analog Output 4-20 mA' : f
+}
+
+export type CharmClass = 'Analog Input' | 'Analog Output' | 'Discrete Input' | 'Discrete Output'
+export const CHARM_CLASSES: CharmClass[] = ['Analog Input', 'Analog Output', 'Discrete Input', 'Discrete Output']
+
+export interface CharmHardwareSpec {
+  /** CHARM hardware type as listed in DeltaV Explorer: the Electronic Marshalling product name plus "CHARM". */
+  type: string
+  charmClass: CharmClass
+  functionality: Exclude<CharmFunctionality, 'Not Used'>
+  /** Read-only Features box of the CHARM Properties dialog. */
+  features: string[]
+}
+
+/** CHARM types of the four classes used in Course 7009 (Emerson DeltaV Electronic Marshalling product data sheet). */
+export const CHARM_HARDWARE_TYPES: CharmHardwareSpec[] = [
+  { type: 'AI 4-20 mA HART CHARM', charmClass: 'Analog Input', functionality: 'Analog Input 4-20mA', features: ['Basic Functionality', '+ HART Alerts'] },
+  { type: 'AO 4-20 mA HART CHARM', charmClass: 'Analog Output', functionality: 'Analog Output 4-20mA', features: ['Basic Functionality', '+ HART Alerts'] },
+  { type: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM', charmClass: 'Discrete Input', functionality: 'Discrete Input', features: ['Basic Functionality'] },
+  { type: 'DI NAMUR CHARM', charmClass: 'Discrete Input', functionality: 'Discrete Input', features: ['Basic Functionality'] },
+  { type: 'DI 24V DC Isolated CHARM', charmClass: 'Discrete Input', functionality: 'Discrete Input', features: ['Basic Functionality'] },
+  { type: 'DI 120V AC Isolated CHARM', charmClass: 'Discrete Input', functionality: 'Discrete Input', features: ['Basic Functionality'] },
+  { type: 'DI 230V AC Isolated CHARM', charmClass: 'Discrete Input', functionality: 'Discrete Input', features: ['Basic Functionality'] },
+  { type: 'DO 24V DC High-Side CHARM', charmClass: 'Discrete Output', functionality: 'Discrete Output', features: ['Basic Functionality'] },
+  { type: 'DO 24V DC 100mA Energy Limited CHARM', charmClass: 'Discrete Output', functionality: 'Discrete Output', features: ['Basic Functionality'] },
+  { type: 'DO 24V DC Isolated CHARM', charmClass: 'Discrete Output', functionality: 'Discrete Output', features: ['Basic Functionality'] },
+  { type: 'DO V AC Isolated CHARM', charmClass: 'Discrete Output', functionality: 'Discrete Output', features: ['Basic Functionality'] }
+]
+
+export const charmHardware = (type: string): CharmHardwareSpec | undefined => CHARM_HARDWARE_TYPES.find(h => h.type === type)
+export const charmHardwareOfClass = (c: CharmClass): CharmHardwareSpec[] => CHARM_HARDWARE_TYPES.filter(h => h.charmClass === c)
+
+/** Functionalities the CHARM functionality drop-down offers for a hardware type. */
+export function charmFunctionalities(type: string): CharmFunctionality[] {
+  const spec = charmHardware(type)
+  return spec ? [spec.functionality, 'Not Used'] : ['Not Used']
+}
+
+/** The usual CHARM for a functionality; a Not Used slot holds a spare AI 4-20 mA HART CHARM. */
+export function defaultCharmHardware(f: CharmFunctionality): string {
+  return f === 'Analog Output 4-20mA' ? 'AO 4-20 mA HART CHARM'
+    : f === 'Discrete Input' ? 'DI 24V DC Low-Side Sense (Dry Contact) CHARM'
+      : f === 'Discrete Output' ? 'DO 24V DC High-Side CHARM'
+        : 'AI 4-20 mA HART CHARM'
+}
+
 export interface CharmSlotConfig {
   slot: number
   functionality: CharmFunctionality
@@ -132,17 +181,86 @@ export interface CharmSlotConfig {
   enabled: boolean
   description: string
   cablingId: string
+  /** Typical Wiring Diagram (free text). */
+  wiringDiagram?: string
+  /** Configured CHARM hardware type when it differs from the installed (auto-sensed) CHARM. */
+  hardwareType?: string
+  /** Controller this CHARM was assigned to with Assign Now; absent means the CIOC's assignment applies. */
+  assignedController?: string
+  modified?: number
+  modifiedBy?: string
 }
+
+/** General tab of the CIOC Properties dialog (Course 7009 slide 92). */
+export interface CiocSettings {
+  area: string
+  hardwareAlarms: boolean
+  networkRedundant: boolean
+  primaryCascade: boolean
+  secondaryCascade: boolean
+  timeSyncIntegrity: boolean
+  redundant: boolean
+  simulateCharms: boolean
+  scanRateMs: number
+}
+
+export const DEFAULT_CIOC_SETTINGS: CiocSettings = {
+  area: 'AREA_A', hardwareAlarms: true, networkRedundant: true, primaryCascade: false, secondaryCascade: false,
+  timeSyncIntegrity: false, redundant: true, simulateCharms: false, scanRateMs: 250
+}
+export const CIOC_SCAN_RATES_MS = [50, 100, 250, 500, 1000]
 
 export interface CiocNode {
   tag: string
   description: string
   commissioned: boolean
+  /** Controller all CHARMs were assigned to from the CIOC (drag onto Assigned I/O or Assign to Controller). */
   assignedController: string | null
   charmsSensed: boolean
-  installedCharms: { slot: number; functionality: CharmFunctionality }[]
+  installedCharms: { slot: number; functionality: CharmFunctionality; hardwareType?: string }[]
   charms: CharmSlotConfig[]
   downloadedConfig?: string
+  settings?: CiocSettings
+  modified?: number
+  modifiedBy?: string
+}
+
+/** The physically installed CHARM type in a slot, as auto-sense reads it; null for an empty slot. */
+export function installedCharmHardware(cioc: CiocNode, slot: number): string | null {
+  const inst = cioc.installedCharms.find(i => i.slot === slot)
+  return inst ? inst.hardwareType ?? defaultCharmHardware(inst.functionality) : null
+}
+
+/** The configured CHARM hardware type: an explicit choice, else the installed CHARM when it supports the functionality. */
+export function charmHardwareType(cioc: CiocNode, ch: CharmSlotConfig): string {
+  if (ch.hardwareType) return ch.hardwareType
+  const installed = installedCharmHardware(cioc, ch.slot)
+  return installed && charmFunctionalities(installed).includes(ch.functionality) ? installed : defaultCharmHardware(ch.functionality)
+}
+
+/** The controller a CHARM is assigned to (DeltaV assigns each CHARM; assigning the CIOC assigns all of them). */
+export const charmController = (cioc: CiocNode, ch: CharmSlotConfig): string | null => ch.assignedController ?? cioc.assignedController
+
+export const ciocCharmsOn = (cioc: CiocNode, controller: string): CharmSlotConfig[] =>
+  cioc.charms.filter(ch => charmController(cioc, ch) === controller)
+
+/** True when the CIOC, or any of its CHARMs, is assigned to the controller. */
+export const ciocOnController = (cioc: CiocNode, controller: string): boolean =>
+  cioc.assignedController === controller || cioc.charms.some(ch => charmController(cioc, ch) === controller)
+
+/** Every controller a CIOC's CHARMs are assigned to. */
+export function ciocControllers(cioc: CiocNode): string[] {
+  const out = new Set<string>()
+  if (cioc.assignedController) out.add(cioc.assignedController)
+  for (const ch of cioc.charms) { const c = charmController(cioc, ch); if (c) out.add(c) }
+  return [...out]
+}
+
+/** The controller shown beside the CIOC name in Explorer ("CIOC (CTLR)"), when all of its CHARMs share one. */
+export function ciocDisplayController(cioc: CiocNode): string | null {
+  if (cioc.assignedController) return cioc.assignedController
+  const all = ciocControllers(cioc)
+  return all.length === 1 && cioc.charms.length > 0 && cioc.charms.every(ch => charmController(cioc, ch) === all[0]) ? all[0] : null
 }
 
 export interface HardwareState {

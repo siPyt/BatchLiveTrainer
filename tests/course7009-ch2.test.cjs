@@ -32,8 +32,12 @@ const {
   autoSenseCioc,
   configureCharmSlot,
   assignCiocToController,
+  assignCharmToController,
+  browseDeviceTags,
+  ciocConfigSignature,
   downloadControlNetwork
 } = require('../src/renderer/src/engine/course7009M2.ts')
+const { charmController, charmHardwareType } = require('../src/renderer/src/engine/hardware.ts')
 const { checkCourse7009Ch2, COURSE_7009_TRAD_PLAN, COURSE_7009_CHARM_PLAN } = require('../src/renderer/src/engine/course7009Ch2Checks.ts')
 
 const M = () => useStore.getState()
@@ -201,6 +205,61 @@ test('Module 2 CHARM-only path: exact LT-1..ZX-2 CHARM DSTs verify Workshop 3B a
   const v = verdicts()
   assert.deepEqual([v['7009-2m-1'], v['7009-2m-2'], v['7009-2m-3'], v['7009-2d-1'], v['7009-2d-2'], v['7009-2d-3']],
     ['verified', 'verified', 'verified', 'verified', 'verified', 'verified'])
+}))
+
+test('Module 2 CHARM Properties (slide 93): Assign Now assigns one CHARM; dragging the CIOC onto Assigned I/O assigns them all', () => withCourse7009(() => {
+  M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR', description: 'CHARM controller', area: null, hardwareAlarms: false, networkRedundant: true, timeSyncIntegrity: false, redundant: false
+  })
+  assert.equal(commissionCioc(START_CIOC, 'CIOC', ''), null)
+  assert.equal(autoSenseCioc('CIOC'), null)
+  assert.equal(configureCharmSlot('CIOC', 1, { functionality: 'Analog Input 4-20mA', dst: 'LT-1', enabled: true }), null)
+  const cioc = () => M().hardware.ciocs.CIOC
+  assert.equal(downloadControlNetwork(true).ok, true)
+  assert.equal(computeDownloadPending().controller('CTLR'), false, 'nothing pending after the download')
+
+  assert.equal(assignCharmToController('CIOC', 1, 'CTLR'), null)
+  assert.equal(cioc().assignedController, null, 'the CIOC itself stays unassigned')
+  assert.deepEqual(cioc().charms.slice(0, 2).map(ch => charmController(cioc(), ch)), ['CTLR', null])
+  assert.deepEqual(M().hardware.traditionalCards['CTLR/CHARM_CIOC_AI'].channels.map(ch => ch.dst), ['LT-1'], 'only the assigned CHARM reaches CTLR')
+  assert.equal(computeDownloadPending().controller('CTLR'), true, 'the newly assigned CHARM needs a controller download')
+  assert.equal(verdicts()['7009-2m-3'], 'pending', 'the other enabled CHARMs are still unassigned')
+
+  for (const ch of cioc().charms.filter(c => c.enabled && c.slot !== 1)) assert.equal(assignCharmToController('CIOC', ch.slot, 'CTLR'), null)
+  assert.equal(verdicts()['7009-2m-3'], 'verified', 'Assign Now on every enabled CHARM completes Step 3')
+
+  assert.equal(assignCiocToController('CIOC', 'CTLR'), null)
+  assert.equal(cioc().assignedController, 'CTLR')
+  assert.ok(cioc().charms.every(ch => ch.assignedController === undefined && charmController(cioc(), ch) === 'CTLR'), 'assigning the CIOC assigns all of its CHARMs')
+  assert.equal(verdicts()['7009-2m-3'], 'verified')
+}))
+
+test('Module 2 CHARM Properties (slide 93): installed hardware type, functionality per type, Modified by, Browse lists and unchanged download signature', () => withCourse7009(() => {
+  M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR', description: 'CHARM controller', area: null, hardwareAlarms: false, networkRedundant: true, timeSyncIntegrity: false, redundant: false
+  })
+  assert.equal(commissionCioc(START_CIOC, 'CIOC', ''), null)
+  assert.equal(autoSenseCioc('CIOC'), null)
+  const cioc = () => M().hardware.ciocs.CIOC
+  const charm = n => cioc().charms.find(c => c.slot === n)
+  assert.deepEqual([1, 2, 5, 7, 8].map(n => charmHardwareType(cioc(), charm(n))), [
+    'AI 4-20 mA HART CHARM', 'AO 4-20 mA HART CHARM', 'AI 4-20 mA HART CHARM', 'DI 24V DC Low-Side Sense (Dry Contact) CHARM', 'DO 24V DC High-Side CHARM'
+  ])
+  assert.equal(charm(1).modifiedBy, 'ADMIN')
+
+  assert.match(configureCharmSlot('CIOC', 1, { hardwareType: 'DO 24V DC High-Side CHARM', functionality: 'Analog Input 4-20mA' }), /not a CHARM functionality/)
+  assert.equal(configureCharmSlot('CIOC', 1, { hardwareType: 'AI 4-20 mA HART CHARM', functionality: 'Analog Input 4-20mA', dst: 'LT-1', enabled: true, wiringDiagram: 'TWD-101' }), null)
+  assert.equal(charm(1).hardwareType, undefined, 'the installed CHARM type is not stored as an override')
+  assert.equal(charm(1).wiringDiagram, 'TWD-101')
+
+  const legacy = { ...cioc(), charms: cioc().charms.map(({ slot, functionality, dst, enabled, description, cablingId }) => ({ slot, functionality, dst, enabled, description, cablingId })) }
+  assert.equal(ciocConfigSignature(legacy), JSON.stringify({ assigned: legacy.assignedController, sensed: legacy.charmsSensed,
+    charms: legacy.charms.map(c => [c.slot, c.functionality, c.dst, c.enabled, c.description, c.cablingId]) }), 'saved projects keep their downloaded signature')
+
+  assert.ok(browseDeviceTags(M().hardware, 'all').some(r => r.name === 'LT-1' && r.channel === 'CIOC/CHM1-01'))
+  assert.deepEqual(browseDeviceTags(M().hardware, 'unassigned'), [])
+  useStore.setState(s => ({ hardware: { ...s.hardware, analogBindings: { ...(s.hardware.analogBindings ?? {}), 'LI-201': { input: 'XI-3' } } } }))
+  assert.deepEqual(browseDeviceTags(M().hardware, 'unassigned'), [{ name: 'XI-3', channel: '' }], 'an I/O reference no channel carries is unassigned')
 }))
 
 test('Course 7009 Module 1 + Module 2 step IDs are unique and do not collide with 7016 or DV-09', () => {

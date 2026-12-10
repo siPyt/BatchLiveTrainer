@@ -5,12 +5,23 @@ import { isValidDeltaVTag } from './naming'
 import { defaultCommissionProperties } from './commissioning'
 import { downloadControllerTotal, verifyControllerConfig, type DownloadItem, type VerifyResult } from './controllerConfig'
 import {
+  CIOC_SCAN_RATES_MS,
+  charmController,
+  charmFunctionalities,
+  charmFunctionalityLabel,
+  charmHardware,
+  charmHardwareType,
+  defaultCharmHardware,
+  installedCharmHardware,
   isValidControllerTag,
   type CharmFunctionality,
   type CharmSlotConfig,
-  type CiocNode
+  type CiocNode,
+  type CiocSettings,
+  type HardwareState
 } from './hardware'
 import type { TraditionalCard, TraditionalCardType } from './traditionalIo'
+import { channelConfigurationError } from './traditionalIo'
 
 export const START_CIOC = 'CIOC-33343A'
 export const COURSE_7009_START_CIOC = START_CIOC
@@ -21,25 +32,34 @@ export function ciocConfigSignature(cioc: CiocNode): string {
   return JSON.stringify({
     assigned: cioc.assignedController,
     sensed: cioc.charmsSensed,
-    charms: cioc.charms.map(c => [c.slot, c.functionality, c.dst, c.enabled, c.description, c.cablingId])
+    charms: cioc.charms.map(c => {
+      const row: unknown[] = [c.slot, c.functionality, c.dst, c.enabled, c.description, c.cablingId]
+      // Appended only when set, so projects saved before these properties existed keep their downloaded signature.
+      const extra = {
+        ...(c.assignedController ? { ctl: c.assignedController } : {}),
+        ...(c.hardwareType ? { hw: c.hardwareType } : {}),
+        ...(c.wiringDiagram ? { wd: c.wiringDiagram } : {})
+      }
+      return Object.keys(extra).length ? [...row, extra] : row
+    })
   })
 }
 
 export const ciocNeedsDownload = (cioc: CiocNode): boolean =>
   cioc.commissioned && cioc.downloadedConfig !== ciocConfigSignature(cioc)
 
-/** Course 7009 Module 2 (p 96): physical CHARMs installed on the training CIOC baseplate. */
-export const COURSE_7009_INSTALLED_CHARMS: { slot: number; functionality: CharmFunctionality }[] = [
-  { slot: 1, functionality: 'Analog Input 4-20mA' },
-  { slot: 2, functionality: 'Analog Output 4-20mA' },
-  { slot: 3, functionality: 'Analog Input 4-20mA' },
-  { slot: 4, functionality: 'Analog Output 4-20mA' },
-  { slot: 5, functionality: 'Not Used' },
-  { slot: 6, functionality: 'Not Used' },
-  { slot: 7, functionality: 'Discrete Input' },
-  { slot: 8, functionality: 'Discrete Output' },
-  { slot: 9, functionality: 'Discrete Input' },
-  { slot: 10, functionality: 'Discrete Output' }
+/** Course 7009 Module 2 (p 96): physical CHARMs installed on the training CIOC baseplate; slots 5 and 6 hold spare AI CHARMs. */
+export const COURSE_7009_INSTALLED_CHARMS: { slot: number; functionality: CharmFunctionality; hardwareType: string }[] = [
+  { slot: 1, functionality: 'Analog Input 4-20mA', hardwareType: 'AI 4-20 mA HART CHARM' },
+  { slot: 2, functionality: 'Analog Output 4-20mA', hardwareType: 'AO 4-20 mA HART CHARM' },
+  { slot: 3, functionality: 'Analog Input 4-20mA', hardwareType: 'AI 4-20 mA HART CHARM' },
+  { slot: 4, functionality: 'Analog Output 4-20mA', hardwareType: 'AO 4-20 mA HART CHARM' },
+  { slot: 5, functionality: 'Not Used', hardwareType: 'AI 4-20 mA HART CHARM' },
+  { slot: 6, functionality: 'Not Used', hardwareType: 'AI 4-20 mA HART CHARM' },
+  { slot: 7, functionality: 'Discrete Input', hardwareType: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM' },
+  { slot: 8, functionality: 'Discrete Output', hardwareType: 'DO 24V DC High-Side CHARM' },
+  { slot: 9, functionality: 'Discrete Input', hardwareType: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM' },
+  { slot: 10, functionality: 'Discrete Output', hardwareType: 'DO 24V DC High-Side CHARM' }
 ]
 
 export function initialCourse7009Cioc(): CiocNode {
@@ -78,20 +98,21 @@ function syncCharmTraditionalCards(cards: Record<string, TraditionalCard> | unde
     f === 'Discrete Output' ? 'DO' : null
 
   for (const cioc of Object.values(ciocs)) {
-    if (!cioc.commissioned || !cioc.assignedController) continue
-    const byType: Record<TraditionalCardType, CharmSlotConfig[]> = { AI: [], AO: [], DI: [], DO: [] }
+    if (!cioc.commissioned) continue
+    const byController: Record<string, Record<TraditionalCardType, CharmSlotConfig[]>> = {}
     for (const ch of cioc.charms) {
+      const controller = charmController(cioc, ch)
       const t = funcToType(ch.functionality)
-      if (t && ch.enabled && ch.dst) byType[t].push(ch)
+      if (controller && t && ch.enabled && ch.dst) (byController[controller] ??= { AI: [], AO: [], DI: [], DO: [] })[t].push(ch)
     }
     const types: TraditionalCardType[] = ['AI', 'AO', 'DI', 'DO']
-    types.forEach((t, idx) => {
+    for (const [controller, byType] of Object.entries(byController)) types.forEach((t, idx) => {
       if (!byType[t].length) return
-      const id = `${cioc.assignedController}/CHARM_${cioc.tag}_${t}`
+      const id = `${controller}/CHARM_${cioc.tag}_${t}`
       const prevCard = cards?.[id]
       kept[id] = {
         id,
-        controllerTag: cioc.assignedController!,
+        controllerTag: controller,
         slot: 50 + idx,
         type: t,
         charm: { cioc: cioc.tag },
@@ -110,6 +131,11 @@ function syncCharmTraditionalCards(cards: Record<string, TraditionalCard> | unde
     })
   }
   return kept
+}
+
+/** Modified / Modified by of a CHARM's General tab, stamped with the simulation clock and the logged-on user. */
+function modifiedStamp(): Pick<CharmSlotConfig, 'modified' | 'modifiedBy'> {
+  return { modified: useStore.getState().time, modifiedBy: useSecurity.getState().currentUser.toUpperCase() }
 }
 
 /** Workshop – Defining Plant Areas, Step 4 (p 68): assign a Plant Area to the workstation's Alarms and Events subsystem. */
@@ -191,8 +217,121 @@ export function recommissionToPlaceholder(decommissionedTag: string, placeholder
   )
 }
 
-/** Workshop – Configuring CHARM DSTs, Step 1 (pp 92, 96): commission the CIOC on the I/O Network. */
-export function commissionCioc(tag: string, name: string, description: string): string | null {
+/** The node's MAC address; a decommissioned controller's default name ends with its last six hex digits (CTLR-26C6DC is 00-22-E5-26-C6-DC). */
+export function controllerMacAddress(tag: string): string {
+  const hex = /^CTLR-([0-9A-F]{6})$/i.exec(tag)?.[1] ?? COURSE_7009_START_CONTROLLER.slice(5)
+  return `00-22-E5-${hex.slice(0, 2)}-${hex.slice(2, 4)}-${hex.slice(4, 6)}`.toUpperCase()
+}
+
+/** Channel types as DeltaV Explorer names them (Course 7009 slides 88-91). */
+export const CHANNEL_TYPE_LABEL: Record<TraditionalCardType, string> = {
+  AI: 'Analog Input Channel', AO: 'Analog Output Channel', DI: 'Discrete Input Channel', DO: 'Discrete Output Channel'
+}
+
+/** I/O card types as DeltaV Explorer describes them (slide 89). */
+export const CARD_TYPE_LABEL: Record<TraditionalCardType, string> = {
+  AI: 'AI Card, 8 Ch., 4-20 mA, HART', AO: 'AO Card, 8 Ch., 4-20 mA, HART', DI: 'DI Card, 8 Ch., 24 VDC, Isolated', DO: 'DO Card, 8 Ch., 24 VDC, High Side'
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0')
+
+/**
+ * Auto-sense of a Course 7009 controller (slide 76). Every sensed channel gets DeltaV's default Device Tag, controller name +
+ * card + channel (CTLRC01CH01), and its channel type as description (slide 89); the workshop renames and enables them.
+ */
+export function autoSense7009Controller(tag: string): boolean {
+  const s = useStore.getState()
+  if (!s.autoSenseController(tag)) return false
+  useStore.setState(st => {
+    const cards = { ...(st.hardware.traditionalCards ?? {}) }
+    for (const card of Object.values(cards)) {
+      if (card.controllerTag !== tag || card.charm || card.serial || card.fieldbus) continue
+      cards[card.id] = {
+        ...card,
+        channels: card.channels.map(ch => {
+          // DeltaV keeps the last 16 characters: CTLR-DEMO1 C01 CH02 -> TLR-DEMO1C01CH02 (slide 89).
+          const dst = `${tag}C${pad2(card.slot)}CH${pad2(ch.channel)}`.slice(-16)
+          return {
+            ...ch,
+            dst: ch.dst || (isValidDeltaVTag(dst) ? dst : ''),
+            description: ch.description ?? CHANNEL_TYPE_LABEL[card.type],
+            ...(ch.modified === undefined ? modifiedStamp() : {})
+          }
+        })
+      }
+    }
+    return { hardware: { ...st.hardware, traditionalCards: cards }, rev: st.rev + 1 }
+  })
+  return true
+}
+
+/** Commissioned controller > Properties > General: Description and the area for its alarms and events. */
+export function setControllerGeneral(tag: string, patch: { description: string; area: string | null }): string | null {
+  const err = needConfigure(`Configure controller ${tag}`)
+  if (err) return err
+  const s = useStore.getState()
+  const c = s.hardware.controllers[tag]
+  if (!c) return `Controller ${tag} does not exist`
+  const description = patch.description.trim()
+  if (description.length > 255) return 'Description must have at most 255 characters'
+  if (patch.area !== null && !s.areas.includes(patch.area)) return `Area ${patch.area} does not exist`
+  if (description === c.description && (s.hardware.controllerAreas?.[tag] ?? null) === patch.area) return null
+  useStore.setState(st => {
+    const controllerAreas = { ...(st.hardware.controllerAreas ?? {}) }
+    if (patch.area === null) delete controllerAreas[tag]
+    else controllerAreas[tag] = patch.area
+    return {
+      hardware: { ...st.hardware, controllers: { ...st.hardware.controllers, [tag]: { ...st.hardware.controllers[tag], description } }, controllerAreas },
+      rev: st.rev + 1
+    }
+  })
+  s.logEvent('CONFIGURE', tag, 'Controller properties changed (General)')
+  return null
+}
+
+/** CH01 Properties > OK (slide 88): validates first so the Explorer can show its own message, then saves and stamps Modified. */
+export function configureChannel7009(cardId: string, channel: number, patch: { dst: string; enabled: boolean; description: string }): string | null {
+  const s = useStore.getState()
+  const ch = s.hardware.traditionalCards?.[cardId]?.channels.find(c => c.channel === channel)
+  const full = { ...patch, dst: patch.dst.trim().toUpperCase(), tiebackDst: ch?.tiebackDst }
+  if (full.enabled && !full.dst) return 'An enabled channel requires a Device Tag.'
+  const invalid = channelConfigurationError(s.hardware, cardId, channel, full)
+  if (invalid) return invalid
+  if (!s.configureTraditionalChannel(cardId, channel, full)) return useSecurity.getState().lastDenied ?? 'The channel was not changed.'
+  const stamp = modifiedStamp()
+  useStore.setState(st => {
+    const card = st.hardware.traditionalCards?.[cardId]
+    if (!card) return {}
+    return {
+      hardware: { ...st.hardware, traditionalCards: { ...st.hardware.traditionalCards, [cardId]: {
+        ...card, channels: card.channels.map(c => (c.channel === channel ? { ...c, ...stamp } : c)) } } },
+      rev: st.rev + 1
+    }
+  })
+  return null
+}
+
+/** Lines of the Downloading Selected Objects list box (slide 101) for a Control Network download. */
+export function downloadLogLines(controllers: string[], workstation = 'PROPLUS'): string[] {
+  const perController = ['Alarm Annunciation Table', 'Enumeration Sets', 'Network Configuration Parameters', 'Configurable Node Parameter Script',
+    'System Zone Name', 'Adapt Licensing Table', 'IO1', 'REMIO', 'WIO', 'NVM', 'SIMULATED_IO', 'CONT', 'End Download']
+  return [
+    ...controllers.flatMap(c => perController.map(line => `${c}: ${line}`)),
+    `${workstation}: Start Partial Download`, `${workstation}: Module Table`, `${workstation}: End Download`,
+    'Data download finished', 'Updating download status', 'Update complete'
+  ]
+}
+
+function ciocPropertiesError(hw: HardwareState, areas: string[], tag: string, name: string, settings: CiocSettings | undefined): string | null {
+  if (!isValidControllerTag(name)) return 'CIOC name must have 1-16 characters with at least one letter, using only letters, digits, $, - or _'
+  if (Object.keys(hw.ciocs ?? {}).some(k => k !== tag && k.toLowerCase() === name.toLowerCase())) return `A CIOC named ${name} already exists`
+  if (settings && !areas.includes(settings.area)) return `Area ${settings.area} does not exist`
+  if (settings && !CIOC_SCAN_RATES_MS.includes(settings.scanRateMs)) return `Scan Rate must be one of ${CIOC_SCAN_RATES_MS.join(', ')} ms`
+  return null
+}
+
+/** Workshop – Configuring CHARM DSTs, Step 1 (pp 92, 96): commission the CIOC on the I/O Network (CIOC Properties, slide 92). */
+export function commissionCioc(tag: string, name: string, description: string, settings?: CiocSettings): string | null {
   const err = needConfigure(`Commission CIOC ${tag}`) ?? needDownload(`Commission CIOC ${tag}`)
   if (err) return err
   const s = useStore.getState()
@@ -200,17 +339,40 @@ export function commissionCioc(tag: string, name: string, description: string): 
   if (!cioc) return `CIOC ${tag} does not exist`
   if (cioc.commissioned) return `CIOC ${tag} is already commissioned`
   const trimmed = name.trim()
-  if (!isValidControllerTag(trimmed)) return 'CIOC name must have 1-16 characters with at least one letter, using only letters, digits, $, - or _'
-  if (Object.keys(s.hardware.ciocs ?? {}).some(k => k !== tag && k.toLowerCase() === trimmed.toLowerCase())) {
-    return `A CIOC named ${trimmed} already exists`
-  }
+  const invalid = ciocPropertiesError(s.hardware, s.areas, tag, trimmed, settings)
+  if (invalid) return invalid
   useStore.setState(st => {
     const ciocs = { ...(st.hardware.ciocs ?? {}) }
     delete ciocs[tag]
-    ciocs[trimmed] = { ...cioc, tag: trimmed, description: description.trim(), commissioned: true }
+    ciocs[trimmed] = {
+      ...cioc, tag: trimmed, description: description.trim(), commissioned: true,
+      ...(settings ? { settings: { ...settings } } : {}), ...modifiedStamp()
+    }
     return { hardware: { ...st.hardware, ciocs }, rev: st.rev + 1 }
   })
   s.logEvent('CONFIGURE', trimmed, `CIOC commissioned on I/O Network${trimmed !== tag ? ` (renamed from ${tag})` : ''}`)
+  return null
+}
+
+/** Commissioned CIOC > Properties: General tab settings; a new Name renames the CIOC. */
+export function setCiocProperties(tag: string, props: { name: string; description: string; settings: CiocSettings }): string | null {
+  const err = needConfigure(`Configure CIOC ${tag}`)
+  if (err) return err
+  const s = useStore.getState()
+  const cioc = s.hardware.ciocs?.[tag]
+  if (!cioc) return `CIOC ${tag} does not exist`
+  if (!cioc.commissioned) return `CIOC ${tag} is not commissioned`
+  const name = props.name.trim()
+  const invalid = ciocPropertiesError(s.hardware, s.areas, tag, name, props.settings)
+  if (invalid) return invalid
+  useStore.setState(st => {
+    const ciocs = { ...(st.hardware.ciocs ?? {}) }
+    delete ciocs[tag]
+    ciocs[name] = { ...cioc, tag: name, description: props.description.trim(), settings: { ...props.settings }, ...modifiedStamp() }
+    const traditionalCards = syncCharmTraditionalCards(st.hardware.traditionalCards, ciocs)
+    return { hardware: { ...st.hardware, ciocs, traditionalCards }, rev: st.rev + 1 }
+  })
+  s.logEvent('CONFIGURE', name, name !== tag ? `CIOC renamed from ${tag}` : 'CIOC properties changed')
   return null
 }
 
@@ -224,13 +386,15 @@ export function autoSenseCioc(tag: string): string | null {
   if (!cioc) return `CIOC ${tag} does not exist`
   if (!cioc.commissioned) return `Commission ${tag} before auto-sensing CHARMs`
   const existingBySlot = Object.fromEntries(cioc.charms.map(ch => [ch.slot, ch]))
+  const stamp = modifiedStamp()
   const charms: CharmSlotConfig[] = cioc.installedCharms.map(inst => existingBySlot[inst.slot] ?? {
     slot: inst.slot,
     functionality: inst.functionality,
     dst: charmSlotName(inst.slot),
     enabled: inst.functionality !== 'Not Used',
     description: '',
-    cablingId: ''
+    cablingId: '',
+    ...stamp
   })
   useStore.setState(st => {
     const ciocs = { ...(st.hardware.ciocs ?? {}), [tag]: { ...cioc, charmsSensed: true, charms } }
@@ -241,11 +405,11 @@ export function autoSenseCioc(tag: string): string | null {
   return null
 }
 
-/** Workshop – Configuring CHARM DSTs, Step 2 (pp 93, 96): edit a CHARM's functionality, Device Tag and Enable state. */
+/** Workshop – Configuring CHARM DSTs, Step 2 (pp 93, 96): the CHARM Properties General tab (slide 93). */
 export function configureCharmSlot(
   ciocTag: string,
   slot: number,
-  patch: Partial<Pick<CharmSlotConfig, 'functionality' | 'dst' | 'enabled' | 'description' | 'cablingId'>>
+  patch: Partial<Pick<CharmSlotConfig, 'functionality' | 'dst' | 'enabled' | 'description' | 'cablingId' | 'wiringDiagram' | 'hardwareType'>>
 ): string | null {
   const err = needConfigure(`Configure ${ciocTag} ${charmSlotName(slot)}`)
   if (err) return err
@@ -254,12 +418,29 @@ export function configureCharmSlot(
   const current = cioc?.charms.find(ch => ch.slot === slot)
   if (!cioc || !current) return `CHARM ${ciocTag}/${charmSlotName(slot)} does not exist`
 
+  const functionality = patch.functionality ?? current.functionality
+  const installed = installedCharmHardware(cioc, slot)
+  let hardwareType: string
+  if (patch.hardwareType !== undefined) {
+    if (!charmHardware(patch.hardwareType)) return `${patch.hardwareType} is not a CHARM hardware type`
+    if (!charmFunctionalities(patch.hardwareType).includes(functionality)) {
+      return `${charmFunctionalityLabel(functionality)} is not a CHARM functionality of the ${patch.hardwareType}`
+    }
+    hardwareType = patch.hardwareType
+  } else {
+    const fits = (t: string | null): t is string => !!t && charmFunctionalities(t).includes(functionality)
+    const configured = charmHardwareType(cioc, current)
+    hardwareType = fits(configured) ? configured : fits(installed) ? installed : defaultCharmHardware(functionality)
+  }
   const next: CharmSlotConfig = {
     ...current,
     ...patch,
     dst: (patch.dst ?? current.dst).trim(),
     description: (patch.description ?? current.description).trim(),
-    cablingId: (patch.cablingId ?? current.cablingId).trim()
+    cablingId: (patch.cablingId ?? current.cablingId).trim(),
+    wiringDiagram: (patch.wiringDiagram ?? current.wiringDiagram ?? '').trim() || undefined,
+    hardwareType: hardwareType === installed ? undefined : hardwareType,
+    ...modifiedStamp()
   }
   if (next.functionality === 'Not Used' && patch.enabled === true) {
     return 'A Not Used CHARM slot cannot be enabled; choose a CHARM functionality first'
@@ -301,13 +482,80 @@ export function assignCiocToController(ciocTag: string, controllerTag: string): 
   const ctl = s.hardware.controllers[controllerTag]
   if (!ctl || !ctl.commissioned) return `Controller ${controllerTag} must be commissioned first`
 
+  const stamp = modifiedStamp()
+  const charms = cioc.charms.map(ch => {
+    if (!ch.assignedController && cioc.assignedController === controllerTag) return ch
+    const { assignedController: _individual, ...rest } = ch
+    return { ...rest, ...stamp }
+  })
   useStore.setState(st => {
-    const ciocs = { ...(st.hardware.ciocs ?? {}), [ciocTag]: { ...cioc, assignedController: controllerTag } }
+    const ciocs = { ...(st.hardware.ciocs ?? {}), [ciocTag]: { ...cioc, assignedController: controllerTag, charms } }
     const traditionalCards = syncCharmTraditionalCards(st.hardware.traditionalCards, ciocs)
     return { hardware: { ...st.hardware, ciocs, traditionalCards }, rev: st.rev + 1 }
   })
   s.logEvent('CONFIGURE', ciocTag, `CIOC CHARMs assigned to controller ${controllerTag}`)
   return null
+}
+
+/** CHARM Properties > Assign Now... (slide 93): assign this one CHARM to a controller. */
+export function assignCharmToController(ciocTag: string, slot: number, controllerTag: string): string | null {
+  const err = needConfigure(`Assign ${ciocTag} ${charmSlotName(slot)} to ${controllerTag}`)
+  if (err) return err
+  const s = useStore.getState()
+  const cioc = s.hardware.ciocs?.[ciocTag]
+  const current = cioc?.charms.find(ch => ch.slot === slot)
+  if (!cioc || !current) return `CHARM ${ciocTag}/${charmSlotName(slot)} does not exist`
+  if (!cioc.commissioned) return `Commission CIOC ${ciocTag} before assigning its CHARMs`
+  const ctl = s.hardware.controllers[controllerTag]
+  if (!ctl || !ctl.commissioned) return `Controller ${controllerTag} must be commissioned first`
+
+  const { assignedController: _previous, ...rest } = current
+  const next: CharmSlotConfig = {
+    ...rest,
+    ...(controllerTag === cioc.assignedController ? {} : { assignedController: controllerTag }),
+    ...modifiedStamp()
+  }
+  useStore.setState(st => {
+    const ciocs = { ...(st.hardware.ciocs ?? {}), [ciocTag]: { ...cioc, charms: cioc.charms.map(ch => (ch.slot === slot ? next : ch)) } }
+    const traditionalCards = syncCharmTraditionalCards(st.hardware.traditionalCards, ciocs)
+    return { hardware: { ...st.hardware, ciocs, traditionalCards }, rev: st.rev + 1 }
+  })
+  s.logEvent('CONFIGURE', ciocTag, `CHARM ${charmSlotName(slot)} assigned to controller ${controllerTag}`)
+  return null
+}
+
+const ioReferences = (hw: HardwareState): string[] => [
+  ...Object.values(hw.discreteBindings ?? {}),
+  ...Object.values(hw.discreteOutputBindings ?? {}),
+  ...Object.values(hw.analogBindings ?? {}).flatMap(b => Object.values(b)),
+  ...Object.values(hw.deviceBindings ?? {}).flatMap(b => Object.values(b))
+].filter((d): d is string => typeof d === 'string' && d.length > 0)
+
+/** Device Tags with their hardware path: named Traditional I/O channels and the CHARMs of commissioned CIOCs. */
+function assignedDeviceTags(hw: HardwareState): { name: string; channel: string }[] {
+  const out: { name: string; channel: string }[] = []
+  for (const card of Object.values(hw.traditionalCards ?? {})) {
+    if (card.charm || card.serial || card.fieldbus) continue
+    for (const ch of card.channels) if (ch.dst) out.push({ name: ch.dst, channel: `${card.id}/CH${String(ch.channel).padStart(2, '0')}` })
+  }
+  for (const cioc of Object.values(hw.ciocs ?? {})) {
+    if (!cioc.commissioned) continue
+    for (const ch of cioc.charms) if (ch.dst) out.push({ name: ch.dst, channel: `${cioc.tag}/${charmSlotName(ch.slot)}` })
+  }
+  return out
+}
+
+/** Unassigned I/O References: Device Tags referenced by module I/O parameters that no channel or CHARM carries. */
+export function unassignedIoReferences(hw: HardwareState): string[] {
+  const assigned = new Set(assignedDeviceTags(hw).map(d => d.name.toUpperCase()))
+  return [...new Set(ioReferences(hw))].filter(d => !assigned.has(d.toUpperCase())).sort((a, b) => a.localeCompare(b))
+}
+
+/** The Device Tag Browse list: Look in = Unassigned I/O References or All Device Tags (with each tag's channel). */
+export function browseDeviceTags(hw: HardwareState, lookIn: 'unassigned' | 'all'): { name: string; channel: string }[] {
+  const unassigned = unassignedIoReferences(hw).map(name => ({ name, channel: '' }))
+  if (lookIn === 'unassigned') return unassigned
+  return [...assignedDeviceTags(hw), ...unassigned].sort((a, b) => a.name.localeCompare(b.name) || a.channel.localeCompare(b.channel))
 }
 
 /** Verify every commissioned controller on the Control Network (p 100, p 104). */

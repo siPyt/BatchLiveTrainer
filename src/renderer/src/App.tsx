@@ -95,7 +95,7 @@ export function App(): JSX.Element {
   }, [])
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-course={course}>
       <TopBar />
       <div className="app-body">
         {navigationOpen && <NavSidebar />}

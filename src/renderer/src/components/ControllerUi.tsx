@@ -7,6 +7,8 @@ import { commissionPropertiesErrors, defaultCommissionProperties, type Commissio
 import { COLD_RESTART_MODE_LABEL, coldRestartFromSelectors, coldRestartMode, splitColdRestart, RECOMMENDED_MIN_MINUTES, type ColdRestartMode, type ColdRestartParts } from '../engine/coldRestart'
 import { MAX_CONTROLLER_DESCRIPTION_LENGTH } from '../engine/hardware'
 import { downloadControllerTotal, downloadItems, verifyControllerConfig, type DownloadItem, type VerifyResult } from '../engine/controllerConfig'
+import { useUi } from '../ui/uiStore'
+import { Course7009ChannelProps, Course7009CommissionSheet, Course7009ControllerProps, Course7009SenseDialog } from './Course7009ControllerUi'
 
 // Course DV-09 chapter 1 in DeltaV Explorer: a decommissioned node's Properties (Flash lights, p1-54/55), dragging it onto the
 // Control Network opens the commissioning Properties (pp 1-57 .. 1-60) followed by the Auto-Sense I/O prompt (p1-61), and a
@@ -206,13 +208,19 @@ export function ControllerDialogHost(): JSX.Element | null {
   const dlg = useCtlUi(s => s.dlg)
   const close = useCtlUi(s => s.close)
   const controllers = useStore(s => s.hardware.controllers)
+  // Course 7009 Module 2 uses the DeltaV Explorer screens of its slides 71-88; the other classes keep these dialogs.
+  const c7009 = useUi(s => s.course) === '7009'
   const identified = Object.values(controllers).filter(c => c.identified).map(c => c.tag)
   return <>
-    {dlg?.t === 'props' && <PropertiesDialog key={dlg.tag} tag={dlg.tag} onClose={close} />}
-    {dlg?.t === 'commission' && <CommissionDialog key={dlg.tag} tag={dlg.tag} onClose={close} />}
-    {dlg?.t === 'sense' && <SenseDialog key={dlg.tag} tag={dlg.tag} onClose={close} />}
-    {dlg?.t === 'channel' && <ChannelDialog key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />}
+    {dlg?.t === 'props' && (c7009 ? <Course7009ControllerProps key={dlg.tag} tag={dlg.tag} onClose={close} /> : <PropertiesDialog key={dlg.tag} tag={dlg.tag} onClose={close} />)}
+    {dlg?.t === 'commission' && (c7009
+      ? <Course7009CommissionSheet key={dlg.tag} tag={dlg.tag} onClose={close} onCommissioned={name => useCtlUi.getState().open({ t: 'sense', tag: name })} />
+      : <CommissionDialog key={dlg.tag} tag={dlg.tag} onClose={close} />)}
+    {dlg?.t === 'sense' && (c7009 ? <Course7009SenseDialog key={dlg.tag} tag={dlg.tag} onClose={close} /> : <SenseDialog key={dlg.tag} tag={dlg.tag} onClose={close} />)}
+    {dlg?.t === 'channel' && (c7009
+      ? <Course7009ChannelProps key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />
+      : <ChannelDialog key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />)}
     {dlg?.t === 'download' && <DownloadDialog key={dlg.tag} tag={dlg.tag} onClose={close} />}
-    {identified.map(tag => <IdentifyPopup key={tag} tag={tag} />)}
+    {!c7009 && identified.map(tag => <IdentifyPopup key={tag} tag={tag} />)}
   </>
 }

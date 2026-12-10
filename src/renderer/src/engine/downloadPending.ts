@@ -5,6 +5,7 @@ import { useEm, emDownloadState } from './emStore'
 import { moduleDownloadStatus } from './downloadStatus'
 import { controllerHardwarePending } from './controllerConfig'
 import { ciocNeedsDownload } from './course7009M2'
+import { ciocControllers } from './hardware'
 import { useDv09Cm, cmNeedsDownload } from './dv09Cm'
 
 /**
@@ -77,7 +78,7 @@ export function computeDownloadPending(): DownloadPending {
   for (const cioc of Object.values(main.hardware.ciocs ?? {})) {
     if (ciocNeedsDownload(cioc)) {
       ciocs.add(cioc.tag)
-      if (cioc.assignedController) controllers.add(cioc.assignedController)
+      for (const c of ciocControllers(cioc)) controllers.add(c)
     }
   }
 

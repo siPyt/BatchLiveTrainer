@@ -46,6 +46,9 @@ export interface TraditionalChannel {
   /** DV09-014: DO channels only; absent means Latching. */
   outputOption?: DoOutputOption
   doRuntime?: DoRuntime
+  /** Course 7009 channel Properties: Modified / Modified by. */
+  modified?: number
+  modifiedBy?: string
 }
 
 export interface TraditionalCard {

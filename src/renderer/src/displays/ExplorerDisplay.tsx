@@ -171,6 +171,7 @@ export function ExplorerDisplay(): JSX.Element {
   const hardwareControllers = useStore(s => s.hardware.controllers)
   const course = useUi(s => s.course)
   const dv09 = isOperateCourse(course)
+  const course7009 = course === '7009'
   const dv09Cms = useDv09Cm(s => s.cms)
   const [dv09Download, setDv09Download] = useState<string | null>(null)
   const [dv09Upload, setDv09Upload] = useState<string | null>(null)
@@ -303,7 +304,8 @@ export function ExplorerDisplay(): JSX.Element {
   }
 
   const NODE_LABEL: Record<string, string> = {
-    root: databaseName, sysconfig: 'System Configuration', recipes: 'Recipes', setup: 'Setup', strategies: 'Control Strategies', unassignedio: 'Unassigned I/O References'
+    root: databaseName, sysconfig: 'System Configuration', recipes: 'Recipes', setup: 'Setup', strategies: 'Control Strategies', unassignedio: 'Unassigned I/O References',
+    unallocated: 'Unallocated Devices'
   }
   const SETUP_LABEL: Partial<Record<typeof setupView, string>> = {
     namedSets: selectedNamedSet ?? 'Named Sets', alarmTypes: selectedAlarmType ?? 'Alarm Types', conditionAlarms: selectedConditionAlarm ?? 'Condition Alarms',
@@ -337,6 +339,7 @@ export function ExplorerDisplay(): JSX.Element {
     if (key === 'strategies') return [
       ...(aum ? [row('ext', <BatchIcon kind="external" />, 'External Phases', 'External Phases', () => setLibSel({ kind: 'batch', sel: { t: 'external' } }))] : []),
       row('uio', <DvIcon kind="unassignedio" />, 'Unassigned I/O References', 'Unassigned I/O References', () => pickNode('unassignedio')),
+      ...(course7009 ? [row('unalloc', <DvIcon kind="item" />, 'Unallocated Devices', 'Unallocated Devices', () => pickNode('unallocated'))] : []),
       ...areas.map(a => row(a, <DvIcon kind="area" />, a, 'Plant Area', () => { setOpen(o => ({ ...o, [a]: true })); pickNode(`AREA:${a}`) }, { data: { 'data-contents-area': a } }))]
     if (key.startsWith('AREA:')) {
       const area = key.slice(5)
@@ -585,6 +588,8 @@ export function ExplorerDisplay(): JSX.Element {
                 onClick={() => { setNode(null); select(null); setLibSel({ kind: 'batch', sel: { t: 'external' } }) }} /></div>}
               <TreeRow depth={3} selected={containerSelected('unassignedio')} icon={<DvIcon kind="unassignedio" />} label={<span>Unassigned I/O References</span>}
                 onClick={() => pickNode('unassignedio')} />
+              {course7009 && <TreeRow depth={3} selected={containerSelected('unallocated')} icon={<DvIcon kind="item" />} label={<span>Unallocated Devices</span>}
+                onClick={() => pickNode('unallocated')} />}
               {areas.map(area => areaRow(area, 3))}
             </TreeRow>
             <PhysicalNetworkTree depth={2} selection={libSel} onSelect={s => { setNode(null); setLibSel(s) }}
@@ -601,7 +606,8 @@ export function ExplorerDisplay(): JSX.Element {
         <div className="dvx-detail-body">
         {libSel ? <LibraryDetail selection={libSel} onSelect={setLibSel} /> :
           node ? <div className="dvx-contents"><ContentsList rows={containerRows(node)}
-            empty={node === 'recipes' ? 'No recipes. Recipe Studio is not used in Course 7016 Chapters 1 and 4.' : node === 'unassignedio' ? 'No unassigned I/O references.' : 'Empty.'} /></div> :
+            empty={node === 'recipes' ? 'No recipes. Recipe Studio is not used in Course 7016 Chapters 1 and 4.' : node === 'unassignedio' ? 'No unassigned I/O references.'
+              : node === 'unallocated' ? 'No unallocated devices.' : 'Empty.'} /></div> :
           setupView === 'modules' && selected?.type === 'AI' && libraryInstances[selected.tag] ? <InstanceContents tag={selected.tag} /> :
         setupView === 'alarmPriorities' ? <AlarmPrioritiesPanel /> : setupView === 'hierarchy' ? <HierarchyPanel /> : setupView === 'licensing' ? <LicensingProperties /> : setupView === 'export' ? (
           <ExportImportPanel initialNamedSet={selectedNamedSet} />
@@ -681,6 +687,7 @@ export function ExplorerDisplay(): JSX.Element {
           ) : menu.kind === 'strategies' ? (
             <>
               <div className="ctx-label">Control Strategies</div>
+              {useUi.getState().course === '7009' && <button className="ctx-item" onClick={() => { pickNode('strategies'); setMenu(null) }}>Explore</button>}
               <button className="ctx-item" onClick={newArea}>New Area</button>
               <button className="ctx-item" onClick={() => { if (isOperateCourse(useUi.getState().course)) useSecUi.getState().open({ t: 'export', kind: 'control-strategies', names: [] }); else setSetupView('export'); setMenu(null) }}>{isOperateCourse(useUi.getState().course) ? 'Export' : 'Export...'}</button>
             </>

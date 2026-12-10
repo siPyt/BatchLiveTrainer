@@ -1,7 +1,7 @@
 import { controllerHardwarePending } from './controllerConfig'
 import { DV09_DST_PLAN } from './dv09Ch2Checks'
 import { ciocNeedsDownload, COURSE_7009_START_CONTROLLER, START_CIOC } from './course7009M2'
-import type { CharmFunctionality, HardwareState } from './hardware'
+import { charmController, type CharmFunctionality, type HardwareState } from './hardware'
 import type { EventLogEntry } from './types'
 import type { StepCheck } from './workshopChecks'
 
@@ -91,7 +91,11 @@ export function checkCourse7009Ch2(
     if (!ch || ch.functionality !== spec.functionality || ch.enabled !== spec.enabled) return false
     return spec.enabled ? matchesCharmDst(ch.dst, spec.baseDst) : true
   })
-  const charmStep3 = !!commCioc && !!commCioc.assignedController && !!hw.controllers[commCioc.assignedController]?.commissioned
+  const charmStep3Controllers = commCioc ? [...new Set(commCioc.charms.filter(ch => ch.enabled).map(ch => charmController(commCioc, ch)))] : []
+  const isCommissioned = (tag: string | null | undefined): boolean => !!tag && !!hw.controllers[tag]?.commissioned
+  const charmStep3 = !!commCioc && (commCioc.charms.some(ch => ch.enabled)
+    ? charmStep3Controllers.every(isCommissioned)
+    : isCommissioned(commCioc.assignedController))
 
   // 4. Download Control Network & Launch Diagnostics (pp 103-105)
   const dstsReady = allTrad || (charmStep2 && charmStep3)
@@ -114,7 +118,10 @@ export function checkCourse7009Ch2(
     check('7009-2c-1', decomIdentifyStart >= 0 && decomIdentifyStop > decomIdentifyStart,
       decomIdentifyStop > decomIdentifyStart ? 'Decommissioned controller identified' : 'Flash & stop flashing CTLR-02F896'),
     check('7009-2c-2', step2Ok,
-      step2Ok ? `Commissioned ${firstNamed} with description, redundancy & Auto-sense` : 'Commission controller with name, description, redundancy & Auto-sense'),
+      step2Ok ? `Commissioned ${firstNamed} with description, redundancy & Auto-sense`
+        : activeController?.tag === COURSE_7009_START_CONTROLLER
+          ? `The controller is commissioned under its default name ${COURSE_7009_START_CONTROLLER}; Step 2 needs a name such as CTLR`
+          : 'Commission controller with name, description, redundancy & Auto-sense'),
     check('7009-2c-3', statusHelpOk,
       statusHelpOk ? 'Status indicators Help viewed' : 'Open Help > Status indicators on controller'),
     check('7009-2c-4', commIdentifyStart >= 0 && commIdentifyStop > commIdentifyStart,
@@ -127,9 +134,14 @@ export function checkCourse7009Ch2(
     ...DV09_DST_PLAN.map(p => check(`7009-2t-${p.slot}`, tradConfigured(p),
       tradConfigured(p) ? `C0${p.slot} (${p.dsts[0]}, ${p.dsts[1]}) enabled` : `Configure C0${p.slot}: ${p.dsts[0]} & ${p.dsts[1]}`)),
 
-    check('7009-2m-1', charmStep1, charmStep1 ? `${commCioc?.tag} commissioned & CHARMs sensed` : 'Commission CIOC & Auto-sense CHARMs'),
+    check('7009-2m-1', charmStep1, charmStep1 ? `${commCioc?.tag} commissioned & CHARMs sensed`
+      : hw.ciocs?.[START_CIOC]?.commissioned
+        ? `The CIOC is commissioned under its default name ${START_CIOC}; Step 1 asks you to name it (right-click it > Properties > Name, e.g. CIOC)`
+        : 'Commission CIOC & Auto-sense CHARMs'),
     check('7009-2m-2', charmStep2, charmStep2 ? 'CHM1-01..10 configured' : 'Configure CHM1-01..04, 07..10 & uncheck 05..06'),
-    check('7009-2m-3', charmStep3, charmStep3 ? `Assigned to ${commCioc?.assignedController}` : 'Assign CIOC CHARMs to controller'),
+    check('7009-2m-3', charmStep3, charmStep3
+      ? `Assigned to ${(charmStep3Controllers.length ? charmStep3Controllers : [commCioc?.assignedController]).join(', ')}`
+      : 'Assign the CHARMs to the controller (drag the CIOC onto Assigned I/O)'),
 
     check('7009-2d-1', stepDl1, stepDl1 ? 'Control Network downloaded' : 'Configure DSTs, then Download > Control Network'),
     check('7009-2d-2', stepDl2, stepDl2 ? 'Verified & blue triangles cleared' : 'Keep Verify checked & clear blue triangles'),
