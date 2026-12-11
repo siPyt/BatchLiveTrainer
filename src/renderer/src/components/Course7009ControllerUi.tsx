@@ -8,7 +8,8 @@ import {
   COLD_RESTART_MODE_LABEL, MAX_DAYS, MAX_HOURS, MAX_MINUTES_PART, coldRestartFromSelectors, coldRestartMode, splitColdRestart,
   type ColdRestartMode, type ColdRestartParts
 } from '../engine/coldRestart'
-import { CHANNEL_TYPE_LABEL, autoSense7009Controller, configureChannel7009, controllerMacAddress, setControllerGeneral } from '../engine/course7009M2'
+import { CHANNEL_TYPE_LABEL, autoSense7009Controller, configureChannel7009, controllerMacAddress, downloadControlNetwork, downloadLogLines, setControllerGeneral, verifyControlNetwork } from '../engine/course7009M2'
+import { downloadControllerTotal, verifyControllerConfig } from '../engine/controllerConfig'
 
 // Course 7009 Module 2 controller screens as DeltaV Explorer draws them: Identify (slide 71), commissioning Properties (slide 73),
 // Auto-sense I/O cards (slide 76) and the channel Properties of the Traditional DST workshop (slide 88).
@@ -97,6 +98,9 @@ export function Course7009CommissionSheet({ tag, placeholder, onClose, onCommiss
   const submit = (): void => {
     const errors = commissionPropertiesErrors(props, { otherControllers: Object.keys(hardware.controllers).filter(t => t !== tag), areas, simplexOnly: !!c.simplexOnly })
     if (errors.length && !placeholder) { setError(errors[0]); return }
+    // A placeholder is already a node of that name in the database: commissioning onto it is done by dropping the controller on it.
+    const taken = placeholder ? undefined : Object.keys(hardware.placeholders ?? {}).find(n => n.toLowerCase() === props.name.trim().toLowerCase())
+    if (taken) { setError(`The name ${taken} is already used by the controller placeholder ${taken}. To commission this controller as ${taken}, drag ${tag} onto the ${taken} placeholder in Control Network.`); return }
     const result = commission(tag, placeholder ? { ...props, name: placeholder } : props, placeholder ?? null)
     if (result) { setError(result); return }
     if (onCommissioned) onCommissioned(placeholder ?? props.name.trim())
@@ -303,6 +307,98 @@ export function Course7009ChannelProps({ cardId, channel, onClose }: { cardId: s
       {child === 'browse' && <BrowseDeviceTagDialog onPick={t => setDst(t)} onClose={() => setChild(null)} />}
       {child === 'help' && <W10HelpDialog title="Channel Properties" intro="Configures one channel of an I/O card: CTLR ▸ I/O ▸ card ▸ channel ▸ Properties." items={CHANNEL_HELP} onClose={() => setChild(null)} />}
       {problem && <W10MessageBox icon="warning" onClose={() => setProblem(null)} buttons={[{ label: 'OK', onClick: () => setProblem(null), isDefault: true }]}>{problem}</W10MessageBox>}
+    </SimulatorDialog>
+  )
+}
+
+const DOWNLOAD_STEPS = ['Creating Log File', 'Performing Upload Checks', 'Performing Pre-download Checks', 'Performing Dependency Checks',
+  'Verifying Configuration', 'Generating', 'Downloading', 'Updating Download Status'] as const
+const STEP_MS = 280
+
+/** Download > Control Network (slide 104) or a controller's Download > Controller: Confirm Total Download (slide 100), then
+ *  Downloading Selected Objects (slide 101). Without a controller the whole Control Network is downloaded. */
+export function Course7009DownloadDialog({ controller, onClose }: { controller?: string; onClose: () => void }): JSX.Element {
+  const [verify, setVerify] = useState(true)
+  const [run, setRun] = useState<{ verified: boolean; log: string[] } | null>(null)
+  const [step, setStep] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!run || step >= DOWNLOAD_STEPS.length) return
+    const t = window.setTimeout(() => setStep(s => s + 1), STEP_MS)
+    return () => window.clearTimeout(t)
+  }, [run, step])
+
+  const yes = (): void => {
+    if (controller) {
+      const problems = verify ? verifyControllerConfig(controller).problems : []
+      const r = downloadControllerTotal(controller)
+      if (!r.ok) { setError(r.error); return }
+      setRun({ verified: verify, log: [...problems.map(p => `Verify: ${controller}: ${p}`), ...downloadLogLines([controller])] })
+    } else {
+      const check = verify ? verifyControlNetwork() : { problems: [] as string[] }
+      const r = downloadControlNetwork(verify)
+      if (!r.ok) { setError(r.error); return }
+      setRun({ verified: verify, log: [...check.problems.map(p => `Verify: ${p}`), ...downloadLogLines(r.controllers)] })
+    }
+    setStep(0)
+  }
+
+  if (!run) {
+    return (
+      <SimulatorDialog className="module-download-dialog w10-sheet w10-confirm-dl" label="Confirm Total Download" onClose={onClose}>
+        <div className="cdl-warn">
+          <svg width="32" height="30" viewBox="0 0 32 30" aria-hidden="true"><path d="M16 1.5 L31 28.5 H1 Z" fill="#f7b500" stroke="#c98a00" strokeLinejoin="round" />
+            <rect x="14.5" y="10" width="3" height="10" rx="1" fill="#000" /><circle cx="16" cy="24" r="1.8" fill="#000" /></svg>
+          <p role="alert">WARNING: Performing a Total download may affect the control of your process.</p>
+        </div>
+        <p>You should ensure that all safety precautions have been followed before downloading and that the desired options are checked below.
+          Note that downloading will distribute some set-up data to all workstations.</p>
+        <div className="cdl-target">This will download <b>&apos;{controller ?? 'Control Network'}&apos;</b> and any subordinate objects.</div>
+        <fieldset className="w10-group cdl-options"><legend>Download Options</legend>
+          <label className="w10-check w10-check-tight"><input type="checkbox" aria-label="Verify the configuration" checked={verify} onChange={e => setVerify(e.target.checked)} />
+            <span>Verify the configuration</span></label>
+        </fieldset>
+        {error && <W10ErrorBox error={error} onClose={() => setError(null)} />}
+        <p className="cdl-question">Are you sure you want to download?</p>
+        <div className="cdl-buttons">
+          <button type="button" className="w10-btn" onClick={yes}>Yes</button>
+          <button type="button" className="w10-btn w10-default" autoFocus onClick={onClose}>No</button>
+        </div>
+      </SimulatorDialog>
+    )
+  }
+
+  const done = step >= DOWNLOAD_STEPS.length
+  const stippled = (name: (typeof DOWNLOAD_STEPS)[number]): boolean =>
+    name === 'Performing Dependency Checks' || (name === 'Verifying Configuration' && !run.verified)
+  const shownLog = done ? run.log : run.log.slice(0, Math.ceil(run.log.length * step / DOWNLOAD_STEPS.length))
+  return (
+    <SimulatorDialog className="module-download-dialog w10-sheet w10-downloading" label={done ? 'Download complete' : 'Downloading Selected Objects'} onClose={done ? onClose : () => undefined}>
+      <div className="dls-top">
+        <p className="dls-info">The items you selected are being downloaded. The download process is fully automatic. You can stop the download process by clicking the Cancel Button.
+          When the download completes, the items you selected will be updated to indicate their status.</p>
+        <DvRobot bubble={done ? 'Complete' : undefined} />
+      </div>
+      <div className="dls-mid">
+        <ul className="dls-steps" aria-label="Downloading Selected Objects">
+          {DOWNLOAD_STEPS.map((name, i) => {
+            const skip = stippled(name)
+            const state = skip ? 'skip' : i < step ? 'done' : i === step ? 'now' : 'todo'
+            return <li key={name} className={`dls-${state}`} data-download-step={name}><span className="dls-check">{state === 'done' ? '✓' : ''}</span>{name}</li>
+          })}
+        </ul>
+        <div className="dls-log" role="log" aria-label="Download log">{shownLog.map((l, i) => <div key={i}>{l}</div>)}</div>
+      </div>
+      <div className="dls-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * step / DOWNLOAD_STEPS.length)}>
+        <div className="dls-fill" style={{ width: `${Math.round(100 * step / DOWNLOAD_STEPS.length)}%` }} />
+        <span>{Math.round(100 * step / DOWNLOAD_STEPS.length)}%</span>
+      </div>
+      {done && <p className="dls-status" role="status" data-control-network-download-done>Download complete</p>}
+      <div className="w10-buttons">
+        <button type="button" className="w10-btn" disabled>Cancel</button>
+        <button type="button" className="w10-btn w10-default" disabled={!done} onClick={onClose}>Close</button>
+      </div>
     </SimulatorDialog>
   )
 }

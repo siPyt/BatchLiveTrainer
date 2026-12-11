@@ -28,7 +28,7 @@ import { SecurityPropertiesPanel } from '../components/SecurityPropertiesPanel'
 import { SignatureSetupPanel } from '../components/SignatureSetupPanel'
 import { ExportImportPanel } from '../components/ExportImportPanel'
 import { useSecUi } from '../components/SecurityExplorerUi'
-import { useWindows } from '../ui/windowStore'
+import { openDiagnostics, useWindows } from '../ui/windowStore'
 import { useDatabaseClient } from '../components/useDatabaseClient'
 import { useSystem } from '../engine/systemPreferences'
 import { DownloadStatusIndicator } from '../components/DownloadStatusIndicator'
@@ -481,7 +481,7 @@ export function ExplorerDisplay(): JSX.Element {
           { label: 'Recipe Studio', onClick: () => openExecutiveApp('recipestudio') },
           { label: 'Batch Application Manager', onClick: () => openExecutiveApp('batchmgr') },
           { label: 'Batch Operator Interface', onClick: () => openExecutiveApp('boi') },
-          { label: 'Diagnostics', onClick: () => useUi.getState().navigate('hardware') },
+          { label: 'Diagnostics', onClick: () => (course7009 ? openDiagnostics() : useUi.getState().navigate('hardware')) },
           { label: 'Process History View', onClick: () => useUi.getState().navigate('trend') }] },
         { label: 'Tools', items: [{ label: 'User Manager', onClick: () => useUi.getState().navigate('users') },
           { label: 'System Preferences', onClick: () => useUi.getState().navigate('system') }] },

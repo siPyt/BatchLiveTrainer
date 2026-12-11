@@ -75,6 +75,11 @@ Files:
 - `src/renderer/src/engine/course7009Ch2Workshops.ts`
 - `src/renderer/src/engine/course7009Ch2Checks.ts`
 - `src/renderer/src/components/Course7009M2Ui.tsx`
+- `src/renderer/src/components/Course7009ControllerUi.tsx` (controller, channel and download screens) and
+  `src/renderer/src/components/W10Dialogs.tsx` (Windows 10 message box, pickers, Help window, Browse Device Tag)
+- `src/renderer/src/displays/Course7009DiagnosticsDisplay.tsx` (display id `diagnostics`, Class 7009 only)
+- `src/renderer/src/components/ControllerUi.tsx` (routes the 7009 dialogs), `src/renderer/src/ui/windowStore.ts`
+  (`openDiagnostics`), `src/renderer/src/engine/applications.ts` (`courseDisplay`), `src/renderer/src/ui/displayNavigation.ts`
 - `src/renderer/src/components/LibraryExplorer.tsx`, `src/renderer/src/displays/ExplorerDisplay.tsx`,
   `src/renderer/src/components/Dv09ModuleUi.tsx`, `src/renderer/src/App.tsx`
 - `src/renderer/src/engine/hardware.ts`, `traditionalIo.ts`, `controllerConfig.ts`, `downloadPending.ts`
@@ -90,34 +95,44 @@ Implemented features & workshops:
   * Assign `PLANT_AREA_A` to `Physical Network > Control Network > PROPLUS > Alarms And Events` (via drag-and-drop or
     `Assign Area...` dialog).
 - `Workshop - Commissioning the Controller` (`7009-ch2-commission`, pp. 83-85):
-  * Step 1: Identify decommissioned `CTLR-02F896` (`Properties > Flash lights` -> `Stop Flashing`).
-  * Step 2: Commission onto `Control Network` (drag-and-drop or `Commission...`) with Name, Description, network
-    redundancy, and `Yes` on `Auto-Sense I/O Cards`.
-  * Step 3: Right-click controller -> `Help > Status Indicators` -> click `Status indicators` link to view `▲?`, `▲`,
-    `!`, and `✕` status indicator definitions.
-  * Step 4: Identify the commissioned controller (`Flash lights` -> `Stop Flashing`).
-  * Step 5: Right-click controller -> `Decommission` — leaves a controller placeholder in `Control Network` and returns
-    `CTLR-02F896` to `Decommissioned Nodes`.
-  * Step 6: Re-commission `CTLR-02F896` onto the placeholder (via drag-and-drop or `Commission Controller...`),
-    preserving card configurations.
+  * Step 1: Identify decommissioned `CTLR-02F896` (`Properties` -> "Controller Node: CTLR-02F896" -> Identify group:
+    `Flash lights` -> `Stop flashing`, slide 71).
+  * Step 2: Commission onto `Control Network` (drag-and-drop or `Commission...`): the slide-73 `CTLR-02F896 Properties`
+    sheet (General/Controller/Advanced/Alarms and Displays) - rename it (e.g. `CTLR`), Description, network redundancy;
+    `Yes` on "Auto-sense DeltaV I/O cards for CTLR?" -> Auto-Sense Cards progress window (slide 76).
+  * Step 3: Right-click controller -> `Help` -> click the `Status indicators` link (DeltaV Explorer Help window, slides
+    77-79).
+  * Step 4: Identify the commissioned controller (`Properties > Controller` tab, `Flash lights` -> `Stop flashing`).
+  * Step 5: Right-click controller -> `Decommission` (production-system warning, slide 81) — leaves a controller
+    placeholder in `Control Network` and returns `CTLR-02F896` to `Decommissioned Nodes`.
+  * Step 6: Re-commission `CTLR-02F896` onto the placeholder (drag it onto the placeholder, or right-click the placeholder
+    > `Commission Controller...`), preserving card configurations. Commissioning it under the placeholder's name any
+    other way is refused with a message that says to drop it on the placeholder.
 - `Workshop - Configuring Traditional DSTs` (`7009-ch2-traditional-dsts`, pp. 90-91):
   * Added right-hand `Contents of` detail panes in DeltaV Explorer for `I/O`, `C01..C04`, `CHARMs`, and `Assigned I/O`
     so channels can be double-clicked in either the left tree or the right-hand Details pane.
   * Configure & enable `CH01` and `CH02` on `C01` (`LT-1`, `FT-2`), `C02` (`LY-1`, `FY-2`), `C03` (`LSO-1`, `XI-2`),
-    and `C04` (`XV-1`, `ZX-2`).
+    and `C04` (`XV-1`, `ZX-2`) in the slide-88 `CH01 Properties` dialog. Auto-sense gives unused channels the default
+    DST (`CTLRC01CH03`; DeltaV keeps the last 16 characters, slide 89) and the channel type as Description.
 - `Workshop - Configuring CHARM DSTs` (`7009-ch2-charm-dsts`, pp. 95-96):
-  * Commission `CIOC-33343A` onto `I/O Network` (drag-and-drop or `Commission...`) and `Auto-Sense CHARMs`
-    (`CHM1-01..CHM1-10`).
+  * Commission `CIOC-33343A` onto `I/O Network` (drag-and-drop or `Commission...`): slide-92 `CIOC-33343A Properties`
+    sheet (rename it, e.g. `CIOC`), then "Auto-sense CHARMs for CIOC?" `Yes` (`CHM1-01..CHM1-10`).
   * Configure `CHM1-01..04` (`LT-1`, `LY-1`, `FT-2`, `FY-2`) and `CHM1-07..10` (`LSO-1`, `XV-1`, `XI-2`, `ZX-2`)
-    enabled, with `CHM1-05..06` set to `Not Used` (unchecked). Enforces cross-subsystem DST uniqueness (rejecting
-    duplicate names against Traditional I/O and accepting suffixed tags such as `LT-1C..ZX-2C` when both workshops are
-    completed in the same project).
-  * Assign CIOC CHARMs to the controller (drag onto `Assigned I/O` or `Assign to Controller...`).
+    enabled, with `CHM1-05..06` set to `Not Used` (unchecked), in the slide-93 `CHM1-01 Properties` sheet (CHARM class /
+    hardware type / functionality, Device Tag + Browse..., Assign Now..., Features). Enforces cross-subsystem DST
+    uniqueness (rejecting duplicate names against Traditional I/O and accepting suffixed tags such as `LT-1C..ZX-2C`
+    when both workshops are completed in the same project).
+  * Assign CIOC CHARMs to the controller (drag onto `Assigned I/O` or `Assign to Controller...`); the CIOC and each CHARM
+    then read `(CTLR)` as on slide 94.
 - `Workshop - Downloading Control Network` (`7009-ch2-download`, pp. 103-105):
-  * Right-click `Control Network > Download > Control Network...`, keep `Verify the configuration` checked, click `Yes`
-    -> `Close`; clears all blue `▲` download triangles across controller and CIOC nodes.
-  * Launch `DeltaV Diagnostics` from the Explorer toolbar button after download.
-- All 19 live checks verified step-by-step (`pending -> verified`) in unit tests and live Electron UI (`100%`).
+  * Right-click `Control Network > Download ▸ Control Network` (cascading menu, slide 104), keep `Verify the
+    configuration` checked on Confirm Total Download (slide 100), click `Yes` -> Downloading Selected Objects /
+    Download complete (slide 101) -> `Close`; clears all blue `▲` download triangles and the yellow "No configuration"
+    triangles on the controller and CIOC icons.
+  * Launch Diagnostics (Explorer toolbar button, `Applications > Diagnostics`, right-click `Diagnose`, or DeltaV
+    Applications): the slide-105 "Diagnostics - DeltaV" window (`displays/Course7009DiagnosticsDisplay.tsx`).
+- All 19 live checks verified step-by-step (`pending -> verified`) in unit tests and live UI (`100%`). See section 8
+  for the authentic DeltaV screens added on 2026-12-10.
 
 
 5. MODULE 3 - DeltaV Control Modules (PDF pp. 107 - 161)
@@ -250,24 +265,74 @@ Fixes and additions:
   `Course 7009 Instructor Lecture Manual - Modules 1 to 4.pdf`.
 
 
-8. TEST & VERIFICATION SUMMARY
+8. 2026-12-10 SESSION - MODULE 2 AS AUTHENTIC DELTAV SCREENS (course slides 67 - 105)
+-------------------------------------------------------------------------------------
+Goal (student): every Module 2 screen looks and behaves like DeltaV Explorer / Diagnostics on the course slides and can
+be done exactly as the workshop says. All new screens are Class 7009 only (`useUi.course === '7009'`); Class 7016 and
+DV-09 keep their own dialogs (`ControllerDialogHost` and `Course7009M2DialogHost` route by course).
+- Controller (slides 71 - 82): "Controller Node: CTLR-02F896" (decommissioned) and "CTLR Properties" (General,
+  Controller, Advanced, Alarms and Displays). Identify group = option buttons Flash lights / Stop flashing (take effect at
+  once) with the MAC address; commission sheet (slide 73, name defaults to CTLR-02F896 - rename it); "Auto-sense DeltaV
+  I/O cards for CTLR?" + Auto-Sense Cards window (76); DeltaV Explorer Help > Status indicators (77 - 79);
+  production-system warning on Decommission (81); dropping CTLR-02F896 on the placeholder opens the sheet with the name
+  fixed. Commissioning under a placeholder's name any other way is refused with a message (the placeholder is a node).
+- Traditional DSTs (88 - 89): CHxx Properties dialog. Auto-sense gives every unconfigured channel the default DST = the
+  last 16 characters of <controller>Cxx CHyy (CTLR -> CTLRC01CH03; CTLR-DEMO1 -> TLR-DEMO1C01CH02 as on slide 89) and the
+  channel type as Description.
+- CHARM DSTs (92 - 96): CIOC Properties sheet (92, defaults to CIOC-33343A - rename it), "Auto-sense CHARMs for CIOC?",
+  CHMx Properties (93: General / CHARM tabs, CHARM class, hardware type, functionality, Device Tag + Browse... with
+  Look in Unassigned I/O References / All Device Tags, Assign Now... for one CHARM, Features), labels "CIOC (CTLR)" and
+  "CHM1-01 (CTLR)" after the CIOC is dropped on Assigned I/O (94).
+- Download (97 - 104): right-click menus of Control Network (104) and of the controller (80) with cascading
+  Download Status ▸ and Download ▸ (Control Network | Controller, Setup Data, Changed Setup Data, Controller Cold Restart
+  Memory, Re-send Last Known Good Download); commands the workshops do not use are greyed with a tooltip saying why.
+  Confirm Total Download (100) and Downloading Selected Objects / Download complete (101, Dependency Checks greyed) for
+  Download ▸ Control Network and for Download ▸ Controller (`Course7009DownloadDialog`).
+- Explorer look (72, 82, 89, 94, 98, 102): DeltaV icons for controller, placeholder, workstation, Assigned Modules,
+  Hardware Alarms, I/O, cards, channels, I/O Network, CIOC, CHARMs and CHARM (`DvIcon`, generic look kept for other
+  classes); Hardware Alarms nodes under the controller and the CIOC; ▲ on Assigned I/O; the yellow "No configuration"
+  triangle over a commissioned controller / CIOC icon until its first download; MAC Address column in Decommissioned
+  Nodes; Unallocated Devices; Windows message boxes instead of inline error text.
+- Diagnostics (105): new display `diagnostics` (`displays/Course7009DiagnosticsDisplay.tsx`), "Diagnostics - DeltaV":
+  tree DeltaV System > Decommissioned Nodes, Control Network (PROPLUS, CTLR > Communications, I/O with the cards, Assigned
+  I/O, Assigned Wireless I/O, Assigned Modules, Restart), I/O Network (CIOC), Wireless I/O / SIS / CHARMs SIS Network;
+  contents grid Node Name, Model, DnId, OInteg, SInteg, PRI/SEC-OLInteg, PRI/SEC-OCInteg; Integrity History. OInteg is
+  BAD while a node is not communicating or has no configuration. Opened by the Explorer toolbar button, Applications >
+  Diagnostics, right-click Diagnose and DeltaV Applications (`applications.ts` `courseDisplay`); Explorer is minimized
+  first (`openDiagnostics` in `ui/windowStore.ts`). It logs "DeltaV Diagnostics launched" like Physical Network, so
+  7009-1a-10 and 7009-2d-3 work from either display.
+- Texts: workshop notes / steps in `course7009Ch2Workshops.ts` (Help + Status indicators link, Identify option buttons,
+  Download ▸ Control Network, Diagnostics GOOD integrity) and the study guide (`20-module2.html`, `90-troubleshooting.html`,
+  `00-cover.html`, `40-module4.html`; rebuilt with `npm run guide:7009`, 42 pages).
+- A project whose controller was commissioned as CTLR-02F896 with auto-sensed cards cannot rename it (2c-2 stays Not yet
+  with a hint): start again with File > New Course 7009 Project.
+- Verified in the UI (preview on port 5199, fresh 7009 profile, real clicks/drags): areas, commissioning steps 1 - 6,
+  all 8 traditional channels, CIOC + 10 CHARMs (C-suffixed tags), CIOC on Assigned I/O, Download ▸ Control Network,
+  Diagnostics - all 19 Module 2 steps "✓ Verified"; each screen compared with its slide.
+- Not built (yet): Channel type offers only the base type (no HART / pulse variants), the I/O Configuration
+  application (slide 89 "can also"), most non-General tabs are informational, Download Status ▸ Update / Show Details and
+  the download subsets are greyed.
+
+
+9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck` : PASS
-- `npm run test:7009` : PASS 18 / 18 (`course7009-ch1..ch4.test.cjs`)
+- `npm run test:7009` : PASS 21 / 21 (`course7009-ch1..ch4.test.cjs`)
 - `npm run test:dv09` : PASS 108 / 108; `operator-ribbons` + `applications` : PASS 9 / 9
-- `npm test`          : 1002 / 1004 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
+- `npm test`          : 1005 / 1007 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
   * `tests/dv09-audit.test.cjs` needs `pdf_om.txt` (gitignored extracted DV-09 text, not present in this checkout).
   * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
     (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in
     `engine/securityTargets.ts` (failed before this session too).
 - Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7); PLANT_AREA_A / PLANT_AREA_B graphics
-  checked in a fresh profile and in the completed Modules 1-4 project (section 7, AREA GRAPHICS).
+  checked in a fresh profile and in the completed Modules 1-4 project (section 7, AREA GRAPHICS); Module 2 re-verified
+  19 / 19 through the authentic DeltaV screens (section 8).
 
 
-9. WHERE WE LEFT OFF (NEXT UP)
-------------------------------
+10. WHERE WE LEFT OFF (NEXT UP)
+-------------------------------
 - Completed through the end of **Module 4 (`7009 · Ch 4 Configuring DeltaV Alarms`, PDF p. 224)**, verified in the UI,
-  with the study guide covering Modules 1 - 4.
+  with the study guide covering Modules 1 - 4. Module 2 now uses the authentic DeltaV screens of its slides (section 8).
 - Next module in `828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
   * **Module 5 - Cold Restart (starts on PDF p. 225)**: objectives Define Cold Restart and the Restore Parameter Value
     after Restart option; `Workshop - Controller Cold Restart`. CTLR > Properties > Controller tab: Always Disabled /

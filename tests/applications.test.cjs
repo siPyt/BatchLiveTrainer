@@ -29,7 +29,7 @@ test('DV09-003 every application launches a real display and names what it does 
 })
 
 test('DV09-003 no tool display is left uncatalogued and the catalogue has no decorative entries', () => {
-  const launched = new Set(DELTAV_APPLICATIONS.map(a => a.display))
+  const launched = new Set(DELTAV_APPLICATIONS.flatMap(a => [a.display, ...(a.courseDisplay ? [a.courseDisplay.display] : [])]))
   const tools = navIds.filter(n => !n.operator && n.id !== 'applications')
   assert.deepEqual(tools.filter(n => !launched.has(n.id)).map(n => n.id), [], 'every engineering/diagnostic display is an application')
   assert.ok(navIds.some(n => n.id === 'applications'))

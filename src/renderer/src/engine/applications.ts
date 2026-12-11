@@ -1,4 +1,5 @@
 import type { DisplayId } from '../ui/uiStore'
+import type { CourseId } from '../ui/courses'
 import type { LockType } from './security'
 
 /** DV09-003: the DeltaV applications from the course (pp37-50) and the BatchLive display that stands in for each one. */
@@ -11,6 +12,8 @@ export interface DeltaVApplication {
   role: ApplicationRole
   /** The simulator display that executes the real actions. */
   display: DisplayId
+  /** A class whose workshops open another display for this application. */
+  courseDisplay?: { course: CourseId; display: DisplayId }
   /** What the display really does, in the native application's terms. */
   does: string[]
   /** Native behaviour that is not reproduced; never hidden behind a decorative menu. */
@@ -52,6 +55,8 @@ export const DELTAV_APPLICATIONS: DeltaVApplication[] = [
   },
   {
     id: 'diagnostics', native: 'DeltaV Diagnostics', role: 'Diagnostics', display: 'hardware',
+    // Course 7009 Module 2 (slide 105) uses the Diagnostics window itself: node integrity, I/O and the integrity history.
+    courseDisplay: { course: '7009', display: 'diagnostics' },
     does: ['Identify, commission, auto-sense, power loss and restore controllers; pull and reinsert CHARMs; traditional, serial and fieldbus cards'],
     notSupported: ['Real hardware discovery and firmware views', 'Windows event diagnostics'],
     keys: ['DIAGNOSTIC', 'CAN_CONFIGURE']
@@ -138,6 +143,11 @@ export const DELTAV_APPLICATIONS: DeltaVApplication[] = [
 
 export function applicationFor(display: DisplayId): DeltaVApplication | undefined {
   return DELTAV_APPLICATIONS.find((a) => a.display === display)
+}
+
+/** The display an application opens for the class being taken. */
+export function applicationDisplay(app: DeltaVApplication, course: CourseId): DisplayId {
+  return app.courseDisplay?.course === course ? app.courseDisplay.display : app.display
 }
 
 export function applicationsByRole(): Record<ApplicationRole, DeltaVApplication[]> {

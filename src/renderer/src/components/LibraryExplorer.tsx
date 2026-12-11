@@ -12,7 +12,7 @@ import {
 } from '../engine/classLibrary'
 import { DeviceClassRows, EmClassTree, EmDetail } from './EmExplorer'
 import { CM_DEVICE_CLASSES, useEm } from '../engine/emStore'
-import { charmController, charmFunctionalityLabel, ciocCharmsOn, ciocDisplayController, ciocOnController, controllerIsDown, type Controller } from '../engine/hardware'
+import { charmController, charmFunctionalityLabel, ciocCharmsOn, ciocDisplayController, ciocOnController, controllerIsDown, type CiocNode, type Controller } from '../engine/hardware'
 import { fmt } from '../utils/format'
 import { useBatch, unitDownloadState } from '../engine/batchStore'
 import { useDownloadPending } from './useDownloadPending'
@@ -21,7 +21,7 @@ import { BatchClassTree, BatchDetail, BatchIcon, DRAG_CM_DEVICE, DRAG_PCELL, DRA
 import { askConfirm } from './AppNotices'
 import { ExecutiveRows } from './ExecutiveUi'
 import { useExecUi } from '../ui/executiveUi'
-import { useWindows } from '../ui/windowStore'
+import { openDiagnostics, useWindows } from '../ui/windowStore'
 import { useHistUi } from './HistorianUi'
 import { useCampUi } from './CampaignUi'
 import { useCtlUi, channelName } from './ControllerUi'
@@ -68,7 +68,7 @@ export type LibrarySelection =
   | { kind: 'batch'; sel: BatchSel }
 
 type Menu = { x: number; y: number; items: MenuItem[]; label: string }
-type MenuItem = { label: string; onClick?: () => void; disabled?: string; separator?: boolean; danger?: boolean }
+type MenuItem = { label: string; onClick?: () => void; disabled?: string; separator?: boolean; danger?: boolean; submenu?: MenuItem[] }
 
 const WHATS_THIS: Record<string, string> = {
   library: 'Library — reusable templates and Advanced Definitions (classes) for the database.',
@@ -100,17 +100,47 @@ function useMenu(): [Menu | null, (m: Menu | null) => void] {
 export function ContextMenu({ menu, onClose }: { menu: Menu; onClose: () => void }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: menu.x, top: menu.y })
+  const [flyout, setFlyout] = useState<{ index: number; left: number; top: number; parentLeft: number } | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const { width, height } = el.getBoundingClientRect()
     setPos({ left: Math.max(4, Math.min(menu.x, window.innerWidth - width - 4)), top: Math.max(4, Math.min(menu.y, window.innerHeight - height - 4)) })
   }, [menu.x, menu.y])
+  const openFlyout = (index: number, target: HTMLElement): void => {
+    const r = target.getBoundingClientRect()
+    setFlyout(f => (f?.index === index ? f : { index, left: r.right - 2, top: r.top - 4, parentLeft: r.left }))
+  }
+  const item = (it: MenuItem, key: number, onEnter?: () => void): JSX.Element =>
+    <button key={key} role="menuitem" className={'ctx-item' + (it.danger ? ' danger' : '')} disabled={!!it.disabled} title={it.disabled}
+      onMouseEnter={onEnter} onClick={() => { onClose(); it.onClick?.() }}>{it.label}</button>
   return <div ref={ref} className="ctx-menu lib-ctx-menu" role="menu" aria-label={`${menu.label} menu`} style={pos} onMouseDown={e => e.stopPropagation()}>
     <div className="ctx-label">{menu.label}</div>
-    {menu.items.map((item, i) => item.separator ? <div key={i} className="ctx-sep" /> :
-      <button key={i} role="menuitem" className={'ctx-item' + (item.danger ? ' danger' : '')} disabled={!!item.disabled} title={item.disabled}
-        onClick={() => { onClose(); item.onClick?.() }}>{item.label}</button>)}
+    {menu.items.map((it, i) => it.separator ? <div key={i} className="ctx-sep" /> :
+      it.submenu ? <button key={i} role="menuitem" aria-haspopup="menu" aria-expanded={flyout?.index === i}
+        className={'ctx-item ctx-has-sub' + (flyout?.index === i ? ' open' : '')} disabled={!!it.disabled} title={it.disabled}
+        onMouseEnter={e => openFlyout(i, e.currentTarget)} onClick={e => openFlyout(i, e.currentTarget)}>
+        {it.label}<span className="ctx-arrow" aria-hidden>▸</span></button> :
+      item(it, i, () => setFlyout(null)))}
+    {flyout && menu.items[flyout.index]?.submenu && <Flyout key={flyout.index} {...flyout} label={menu.items[flyout.index].label}
+      items={menu.items[flyout.index].submenu ?? []} render={item} />}
+  </div>
+}
+
+/** A cascading submenu (Download ▸ ...); fixed so the scrolling parent menu does not clip it, flipped left at the screen edge. */
+function Flyout({ left, top, parentLeft, label, items, render }: {
+  left: number; top: number; parentLeft: number; label: string; items: MenuItem[]; render: (it: MenuItem, key: number) => JSX.Element
+}): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left, top })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { width, height } = el.getBoundingClientRect()
+    setPos({ left: left + width > window.innerWidth - 4 ? Math.max(4, parentLeft - width + 2) : left, top: Math.max(4, Math.min(top, window.innerHeight - height - 4)) })
+  }, [left, top, parentLeft])
+  return <div ref={ref} className="ctx-menu lib-ctx-menu ctx-flyout" role="menu" aria-label={`${label} menu`} style={pos}>
+    {items.map((it, j) => it.separator ? <div key={j} className="ctx-sep" /> : render(it, j))}
   </div>
 }
 
@@ -134,17 +164,21 @@ const EXPLORER_7009_ICON: Partial<Record<DvIconKind, JSX.Element>> = {
   iocard: <><rect x={4} y={1.5} width={8} height={13} rx={3} fill="#33373d" stroke="#0e0f11" strokeWidth={0.6} /><rect x={6} y={4} width={4} height={1.2} fill="#b9bec6" /><rect x={6} y={6.5} width={4} height={1.2} fill="#b9bec6" /></>,
   iochannel: <><rect x={5} y={2} width={6} height={12} rx={1.5} fill="#d9dce1" stroke="#5a5f68" strokeWidth={0.7} /><circle cx={8} cy={5.5} r={1.5} fill="#5a5f68" /><circle cx={8} cy={10.5} r={1.5} fill="#5a5f68" /></>,
   ionet: <><rect x={3} y={1} width={4} height={8.5} rx={1} fill="#2a2d31" /><rect x={4.2} y={9.5} width={1.6} height={3} fill="#2a2d31" /><rect x={7} y={11} width={8} height={3.5} fill="#c9a227" stroke="#6c560f" strokeWidth={0.5} /></>,
-  cioc: <><rect x={2} y={1.5} width={12} height={13} fill="#1f2226" stroke="#000" strokeWidth={0.6} /><path d="M13.6,2 V14 H4 Z" fill="#f2d13a" /></>,
+  cioc: <><rect x={2} y={1.5} width={12} height={13} fill="#1f2226" stroke="#000" strokeWidth={0.6} /><rect x={7} y={4} width={6} height={8} rx={1} fill="#e8f5ec" stroke="#7fb48f" strokeWidth={0.5} /><path d="M9,5.6 L11.6,8 L9,10.4 Z" fill="#2e9b4f" /></>,
   charms: <><rect x={2} y={2} width={12} height={12} rx={1} fill="#b9bec6" stroke="#3f444b" strokeWidth={0.6} /><path d="M5,2 V14 M8,2 V14 M11,2 V14" stroke="#3f444b" strokeWidth={1.2} /></>,
   charm: <><path d="M1,9 L6,4 H15 L10,9 Z" fill="#a7b6ae" stroke="#3d4a44" strokeWidth={0.6} /><path d="M1,9 H10 V12 H1 Z" fill="#5f6f68" stroke="#3d4a44" strokeWidth={0.6} /><path d="M10,9 L15,4 V7 L10,12 Z" fill="#46534d" stroke="#3d4a44" strokeWidth={0.6} /></>
 }
 
-/** 16px DeltaV Explorer container icons (database, Library, System Configuration, areas, network, nodes). */
-export function DvIcon({ kind: requested }: { kind: DvIconKind }): JSX.Element {
+/** 16px DeltaV Explorer container icons (database, Library, System Configuration, areas, network, nodes). In Course 7009 a node that
+ *  was never downloaded carries the yellow "No configuration" indicator over its icon (slides 78 and 98). */
+export function DvIcon({ kind: requested, noConfig = false }: { kind: DvIconKind; noConfig?: boolean }): JSX.Element {
   const c7009 = useUi(s => s.course) === '7009'
   const kind = c7009 ? requested : GENERIC_KIND[requested] ?? requested
   const explorer7009 = c7009 ? EXPLORER_7009_ICON[kind] : undefined
-  if (explorer7009) return <svg width={16} height={16} viewBox="0 0 16 16" className="lib-ico" aria-hidden data-dv-icon={kind}>{explorer7009}</svg>
+  const overlay = c7009 && noConfig
+    ? <path d="M7.5,15.4 L11.75,7.4 L16,15.4 Z" fill="#ffff00" stroke="#00007f" strokeWidth={0.9} strokeLinejoin="round" data-no-config="" />
+    : null
+  if (explorer7009) return <svg width={16} height={16} viewBox="0 0 16 16" className="lib-ico" aria-hidden data-dv-icon={kind}>{explorer7009}{overlay}</svg>
   return <svg width={16} height={16} viewBox="0 0 16 16" className="lib-ico" aria-hidden data-dv-icon={kind}>
     {kind === 'database' && <><path d="M1,6 L8,2 L15,6 V14 H1 Z" fill="#c9cdd4" stroke="#5a5f68" /><rect x={3} y={8} width={3} height={6} fill="#b5413a" /><rect x={7} y={8} width={2} height={6} fill="#4f7cc4" /><rect x={10} y={8} width={3} height={6} fill="#6a9e48" /></>}
     {kind === 'library' && <><rect x={2} y={2} width={12} height={12} fill="#3d4148" /><rect x={4} y={4} width={2} height={8} fill="#c9cdd4" /><rect x={7} y={4} width={2} height={8} fill="#9aa1ab" /><rect x={10} y={4} width={2} height={8} fill="#c9cdd4" /></>}
@@ -166,6 +200,27 @@ export function DvIcon({ kind: requested }: { kind: DvIconKind }): JSX.Element {
 
 const NOT_MODELED = 'Not part of the Chapter 1 workshop; not modeled in BatchLive'
 const sep: MenuItem = { label: '', separator: true }
+
+/** A commissioned node that was never (totally) downloaded has no configuration (Course 7009 slide 98). */
+const controllerNoConfig = (c: Controller): boolean => c.commissioned && !!c.trackDownload && c.downloadedConfig === undefined
+const ciocNoConfig = (ci: CiocNode): boolean => ci.commissioned && ci.downloadedConfig === undefined
+
+const NOT_7009_M2 = 'Not part of the Course 7009 Module 2 workshops'
+const STATUS_AUTOMATIC = 'BatchLive keeps the download status (blue triangles) up to date automatically'
+const NO_UPLOAD = 'There is no need to perform an upload in this workshop'
+
+/** Course 7009: Download Status ▸, Download ▸ (with the download subsets of slide 99) and Verify without download, as on slides 80 and 104. */
+function download7009Items(download: MenuItem): MenuItem[] {
+  return [
+    { label: 'Download Status', submenu: [{ label: 'Update', disabled: STATUS_AUTOMATIC }, { label: 'Show Details', disabled: STATUS_AUTOMATIC }] },
+    { label: 'Download', submenu: [download,
+      { label: 'Setup Data', disabled: 'BatchLive sends the setup data with the total download' },
+      { label: 'Changed Setup Data', disabled: 'Use Setup > Alarm Types or Named Sets > Download Changed Setup Data...' },
+      { label: 'Controller Cold Restart Memory', disabled: NOT_7009_M2 },
+      { label: 'Re-send Last Known Good Download', disabled: NOT_7009_M2 }] },
+    { label: 'Verify without download', disabled: NOT_7009_M2 }
+  ]
+}
 
 function LibIcon({ kind }: { kind: 'library' | 'folder' | 'category' | 'class' | 'template' | 'fb' | 'advanced' | 'classes' | 'network' | 'controller' | 'sim' | 'param' }): JSX.Element {
   const fill: Record<string, string> = { library: '#4b4f57', folder: '#e4c45b', category: '#e6a24a', advanced: '#7aa2c8', network: '#6b8fb3', controller: '#5f6f7f', param: '#2f5ca8' }
@@ -425,14 +480,29 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
   const node = (c: Controller, d: number): JSX.Element => {
     const count = Object.values(lib.assignments).filter(x => x === c.tag).length
     return <Row key={c.tag} depth={d} open={!!open[c.tag]} onToggle={() => toggle(c.tag)}
-      selected={selection?.kind === 'controller' && selection.tag === c.tag && !selection.assigned} icon={<DvIcon kind="controller" />}
+      selected={selection?.kind === 'controller' && selection.tag === c.tag && !selection.assigned} icon={<DvIcon kind="controller" noConfig={controllerNoConfig(c)} />}
       pending={pendingFor(c.tag) ? <span className="tv-pending" title="Download required">▲</span> : undefined}
       label={<span>{c.tag}</span>} sub={`${c.description} · ${controllerIsDown(c) ? 'not communicating' : 'commissioned'} · ${count} assigned module(s)`}
       dataAttr={{ 'data-controller': c.tag }}
       onClick={() => onSelect({ kind: 'controller', tag: c.tag })}
       drop={{ accepts: [DRAG_AREA, DRAG_PCELL, DRAG_UNIT], onDrop: (type, v) => (type === DRAG_AREA ? assignArea(c.tag)(type, v) : assignBatch(c.tag)(type, v)) }}
       drag={c.commissioned ? undefined : { type: DRAG_CONTROLLER, value: c.tag }}
-      onContextMenu={e => { onSelect({ kind: 'controller', tag: c.tag }); setMenu({ x: e.clientX, y: e.clientY, label: c.tag, items: [
+      onContextMenu={e => { onSelect({ kind: 'controller', tag: c.tag }); setMenu({ x: e.clientX, y: e.clientY, label: c.tag, items: course === '7009' && c.commissioned ? [
+        // Course 7009 slide 80 (the commissioned controller's menu), followed by Help and Properties.
+        { label: 'Explore', onClick: () => onSelect({ kind: 'controller', tag: c.tag }) },
+        sep,
+        ...download7009Items({ label: 'Controller', onClick: () => useCtlUi.getState().open({ t: 'download', tag: c.tag }) }),
+        { label: 'Diagnose', onClick: openDiagnostics },
+        { label: 'Upload', disabled: NO_UPLOAD },
+        { label: 'History Collection...', disabled: NOT_7009_M2 },
+        { label: 'Licensing', disabled: NOT_7009_M2, submenu: [] },
+        { label: 'System Alarm Management', disabled: NOT_7009_M2 },
+        { label: 'Commission', disabled: `${c.tag} is already commissioned` },
+        { label: 'Decommission', onClick: () => useM2Ui.getState().open({ t: 'decommission', tag: c.tag }) },
+        sep,
+        { label: 'Help', onClick: () => useM2Ui.getState().open({ t: 'statusHelp', tag: c.tag }) },
+        { label: 'Properties', onClick: () => { onSelect({ kind: 'controller', tag: c.tag }); useCtlUi.getState().open({ t: 'props', tag: c.tag }) } }
+      ] : [
         { label: 'Explore', onClick: () => onSelect({ kind: 'controller', tag: c.tag }) },
         c.commissioned ? { label: 'Download ▸ Controller...', onClick: () => (c.trackDownload ? useCtlUi.getState().open({ t: 'download', tag: c.tag }) : setDownloading(c.tag)) }
           : { label: 'Commission...', onClick: () => useCtlUi.getState().open({ t: 'commission', tag: c.tag }) },
@@ -530,7 +600,7 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         dataAttr={{ 'data-assigned-io': c.tag }}
         drop={{ accepts: [DRAG_CIOC], onDrop: (_t, ciocTag) => { const err = assignCiocToController(ciocTag, c.tag); if (err) window.alert(err) } }}>
         {Object.values(ciocs ?? {}).filter(ci => ciocOnController(ci, c.tag)).map(ci => (
-          <Row key={ci.tag} depth={d + 2} icon={<DvIcon kind="cioc" />} label={<span>{ci.tag} ({c.tag})</span>}
+          <Row key={ci.tag} depth={d + 2} icon={<DvIcon kind="cioc" noConfig={ciocNoConfig(ci)} />} label={<span>{ci.tag} ({c.tag})</span>}
             sub={`${ciocCharmsOn(ci, c.tag).filter(x => x.enabled).length} enabled CHARM(s)`}
             dataAttr={{ 'data-assigned-cioc': ci.tag }}
             onClick={() => onSelect({ kind: 'cioc', tag: ci.tag })} />
@@ -569,7 +639,18 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         icon={<DvIcon kind="ctlnet" />} pending={dp.anyController ? tri : undefined} label={<span>Control Network</span>}
         dataAttr={{ 'data-ctlnet': 'true' }}
         onClick={() => onSelect({ kind: 'ctlnet' })}
-        onContextMenu={e => { onSelect({ kind: 'ctlnet' }); setMenu({ x: e.clientX, y: e.clientY, label: 'Control Network', items: [
+        onContextMenu={e => { onSelect({ kind: 'ctlnet' }); const decom = Object.values(controllers).find(x => !x.commissioned); setMenu({ x: e.clientX, y: e.clientY, label: 'Control Network', items: course === '7009' ? [
+          // Course 7009 slide 104.
+          { label: 'Explore', onClick: () => onSelect({ kind: 'ctlnet' }) },
+          { label: 'New', submenu: [{ label: 'Controller', disabled: 'In BatchLive add a controller placeholder from the Physical Network display' }, { label: 'Workstation', disabled: NOT_7009_M2 }] },
+          sep,
+          ...download7009Items({ label: 'Control Network', onClick: () => useM2Ui.getState().open({ t: 'downloadNetwork' }) }),
+          { label: 'Diagnose', onClick: openDiagnostics },
+          { label: 'Configure I/O', disabled: NOT_7009_M2 },
+          { label: 'Commission Controller', disabled: decom ? undefined : 'There is no decommissioned controller',
+            onClick: decom ? () => useCtlUi.getState().open({ t: 'commission', tag: decom.tag }) : undefined },
+          { label: 'Upload', disabled: NO_UPLOAD }
+        ] : [
           { label: 'Explore', onClick: () => onSelect({ kind: 'ctlnet' }) },
           { label: 'Download ▸ Control Network...', onClick: () => useM2Ui.getState().open({ t: 'downloadNetwork' }) }
         ] }) }}
@@ -642,7 +723,7 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
             <Row key={ci.tag} depth={depth + 3} open={open[`cioc:${ci.tag}`] !== false}
               onToggle={() => setOpen(o => ({ ...o, [`cioc:${ci.tag}`]: o[`cioc:${ci.tag}`] === false }))}
               selected={selection?.kind === 'cioc' && selection.tag === ci.tag}
-              icon={<DvIcon kind="cioc" />} pending={dp.cioc(ci.tag) ? tri : undefined}
+              icon={<DvIcon kind="cioc" noConfig={ciocNoConfig(ci)} />} pending={dp.cioc(ci.tag) ? tri : undefined}
               label={<span>{ciocDisplayController(ci) ? `${ci.tag} (${ciocDisplayController(ci)})` : ci.tag}</span>}
               sub={`CHARMs I/O Card${ciocDisplayController(ci) ? ` · assigned to ${ciocDisplayController(ci)}` : ' · unassigned'}`}
               dataAttr={{ 'data-cioc': ci.tag }}
@@ -839,7 +920,7 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
     case 'ctlnet':
       return pane(<ContentsList rows={[
         ...Object.values(main.hardware.controllers).filter(c => c.commissioned)
-          .map(c => ({ key: c.tag, icon: <DvIcon kind="controller" />, name: c.tag, type: 'Controller', onOpen: () => onSelect({ kind: 'controller', tag: c.tag }) })),
+          .map(c => ({ key: c.tag, icon: <DvIcon kind="controller" noConfig={controllerNoConfig(c)} />, name: c.tag, type: 'Controller', onOpen: () => onSelect({ kind: 'controller', tag: c.tag }) })),
         ...Object.values(main.hardware.placeholders ?? {})
           .map(ph => ({ key: `ph:${ph.name}`, icon: <DvIcon kind="placeholder" />, name: ph.name, type: 'Controller Placeholder', onOpen: () => useM2Ui.getState().open({ t: 'recommission', rawTag: Object.values(main.hardware.controllers).find(c => !c.commissioned)?.tag ?? '', placeholder: ph.name }) })),
         { key: 'proplus', icon: <DvIcon kind="workstation" />, name: 'PROPLUS', type: 'ProfessionalPLUS Workstation', onOpen: () => onSelect({ kind: 'alarmsEvents' }) },
@@ -854,7 +935,7 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
         <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'chronicleProps' })}>Properties...</button></>)
     case 'ionet':
       return pane(<ContentsList rows={Object.values(main.hardware.ciocs ?? {}).filter(ci => ci.commissioned)
-        .map(ci => ({ key: ci.tag, icon: <DvIcon kind="cioc" />, name: ci.tag, type: `CHARMs I/O Card${ciocDisplayController(ci) ? ` (${ciocDisplayController(ci)})` : ''}`, onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag }) }))}
+        .map(ci => ({ key: ci.tag, icon: <DvIcon kind="cioc" noConfig={ciocNoConfig(ci)} />, name: ci.tag, type: `CHARMs I/O Card${ciocDisplayController(ci) ? ` (${ciocDisplayController(ci)})` : ''}`, onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag }) }))}
         empty="No commissioned CIOCs. Drag CIOC-33343A from Decommissioned Nodes onto I/O Network." />)
     case 'cioc': {
       const ci = main.hardware.ciocs?.[selection.tag]
@@ -912,7 +993,7 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
       const unassigned = Object.values(main.hardware.ciocs ?? {}).find(ci => ci.commissioned && ci.assignedController !== selection.controller)
       return pane(<ContentsList rows={assigned.map(ci => ({
         key: ci.tag,
-        icon: <DvIcon kind="cioc" />,
+        icon: <DvIcon kind="cioc" noConfig={ciocNoConfig(ci)} />,
         name: `${ci.tag} (${selection.controller})`,
         type: `Assigned CIOC · ${ciocCharmsOn(ci, selection.controller).filter(x => x.enabled).length} enabled CHARM(s)`,
         onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag })

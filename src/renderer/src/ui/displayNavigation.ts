@@ -24,11 +24,15 @@ export const DISPLAY_NAVIGATION: { id: DisplayId; label: string; operator: boole
   { id: 'system', label: 'System Preferences', operator: false },
   { id: 'applications', label: 'DeltaV Applications', operator: false },
   { id: 'hardware', label: 'Physical Network', operator: false },
+  { id: 'diagnostics', label: 'Diagnostics', operator: false },
   { id: 'dv09process', label: 'Process Diagram (DV-09, p 5-12)', operator: true }
 ]
 
 /** Displays that only exist in class DV-09. */
 const DV09_ONLY: DisplayId[] = ['dv09process']
+
+/** Course 7009 Module 2 opens the DeltaV Diagnostics application of its slide 105; the other classes use Physical Network. */
+const C7009_ONLY: DisplayId[] = ['diagnostics']
 
 /** Displays that only make sense with the 7016 Batch plant; class DV-09 hides them. */
 const BATCH_ONLY: DisplayId[] = ['process', 'batchhelp', 'batchlist', 'unackprompts', 'histadmin', 'histview', 'campaigns', 'boi', 'recipestudio', 'batchmgr']
@@ -37,6 +41,7 @@ export function navigationFor(course: CourseId): { id: DisplayId; label: string;
   return DISPLAY_NAVIGATION
     .filter(n => !isOperateCourse(course) || !BATCH_ONLY.includes(n.id))
     .filter(n => isOperateCourse(course) || !DV09_ONLY.includes(n.id))
+    .filter(n => course === '7009' || !C7009_ONLY.includes(n.id))
     .map(n =>
       n.id === 'workshops' ? { ...n, label: `Course ${course} Workshops` } :
       n.id === 'dv09process' && course === '7009' ? { ...n, label: 'Simulated Process (7009, PLANT_AREA_A & B)' } : n

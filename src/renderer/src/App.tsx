@@ -42,6 +42,7 @@ import { UserManagerDisplay } from './displays/UserManagerDisplay'
 import { SystemPreferencesDisplay } from './displays/SystemPreferencesDisplay'
 import { ApplicationsDisplay } from './displays/ApplicationsDisplay'
 import { PhysicalNetworkDisplay } from './displays/PhysicalNetworkDisplay'
+import { Course7009DiagnosticsDisplay } from './displays/Course7009DiagnosticsDisplay'
 import { AppWindows } from './components/AppWindows'
 import { RecipeStudioDisplay } from './displays/RecipeStudioDisplay'
 import { BoiDisplay, BatchListViewDisplay, UnacknowledgedPrDisplay } from './displays/BoiDisplay'
@@ -121,6 +122,7 @@ export function App(): JSX.Element {
           {display === 'system' && <SystemPreferencesDisplay />}
           {display === 'applications' && <ApplicationsDisplay />}
           {display === 'hardware' && <PhysicalNetworkDisplay />}
+          {display === 'diagnostics' && <Course7009DiagnosticsDisplay />}
           <AppWindows />
         </div>
       </div>

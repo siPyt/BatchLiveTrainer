@@ -43,7 +43,7 @@ test('three ribbon bands expose every display and preserve the excluded branding
     'Back', 'Forward', 'Up to Process', 'Home display', 'Search displays and modules']) {
     assert.ok(html.includes(`aria-label="${label}"`), label)
   }
-  assert.equal(new Set(DISPLAY_NAVIGATION.map(display => display.id)).size, 23)
+  assert.equal(new Set(DISPLAY_NAVIGATION.map(display => display.id)).size, 24)
   for (const display of navigationFor('7016')) assert.ok(html.includes(`value="${display.id}"`), display.id)
   assert.ok(!html.includes('value="dv09process"'), 'the DV-09 home display is not listed in class 7016')
   assert.match(html, /class="brand-name">BatchLiveTrainer<\/span>/)

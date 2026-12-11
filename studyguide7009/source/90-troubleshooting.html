@@ -4,19 +4,21 @@
 <h3 data-toc="When a step stays Not yet">When a step stays "Not yet"</h3>
 <table>
   <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
-  <tr><td>A Module 2 <i>Downloading Control Network</i> step drops back to "Not yet" later in the course</td><td>Its check is "no download pending now". Any later I/O change (for example enabling TT-1 in optional 4h) brings back a blue triangle.</td><td>Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>. Real DeltaV needs this download too.</td></tr>
+  <tr><td>A Module 2 <i>Downloading Control Network</i> step drops back to "Not yet" later in the course</td><td>Its check is "no download pending now". Any later I/O change (for example enabling TT-1 in optional 4h) brings back a blue triangle.</td><td>Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>. Real DeltaV needs this download too.</td></tr>
   <tr><td>A module behaves as it did before your change</td><td>Saved but not downloaded</td><td>Click <b class="ui">Download</b> in Control Studio. Save writes the database, and Download updates the controller.</td></tr>
   <tr><td>Run shows an old version of Tank101</td><td>The picture was not saved before switching to Run</td><td>Ctrl+W back to Configure, then <b class="ui">Save Picture</b>, <b class="ui">Window ▸ Close All</b>, and switch to Run again.</td></tr>
   <tr><td>4d-5 (HIGH and LOW acknowledged) stays "Not yet"</td><td><b class="ui">Acknowledge All</b> logs a single acknowledge event</td><td>Acknowledge each alarm on its own: double-click its banner tile, or use <b class="ui">Ack Page</b> while it is shown.</td></tr>
   <tr><td>4e-11 (Event Chronicle logging) stays "Not yet"</td><td>The chronicle only records alarms that happen after it is enabled</td><td>PROPLUS ▸ <b class="ui">Alarms And Events</b> ▸ <b class="ui">Properties</b>: tick <b class="ui">Enable Event Chronicle</b> and <b class="ui">Download workstation Event Chronicle now</b>. Then trip an LI-101 alarm again.</td></tr>
-  <tr><td>2c-6 never verifies</td><td>The controller was commissioned onto Control Network instead of onto the placeholder</td><td>Start from the right-click menu of the <b>placeholder</b> CTLR ▸ <b class="ui">Commission Controller...</b></td></tr>
-  <tr><td>A DST card step stays "Not yet"</td><td>A channel has its tag but is not enabled, or the other way round</td><td>Both channels of the card need the exact tag <i>and</i> <b class="ui">Enable</b> ticked.</td></tr>
+  <tr><td>2c-6 never verifies</td><td>The controller was not commissioned onto the placeholder</td><td>Drag CTLR-02F896 onto the <b>placeholder</b> CTLR, or right-click the placeholder ▸ <b class="ui">Commission Controller...</b></td></tr>
+  <tr><td>2c-2 or 2m-1 stays "Not yet" with a hint about the default name</td><td>CTLR-02F896 or CIOC-33343A kept its default name</td><td>Rename the CIOC in its <b class="ui">Properties</b>. A controller cannot be renamed once its cards are auto-sensed: start again with <b class="ui">File ▸ New Course 7009 Project</b>.</td></tr>
+  <tr><td>A DST card step stays "Not yet"</td><td>A channel has its tag but is not enabled, or the other way round</td><td>Both channels of the card need the exact tag <i>and</i> <b class="ui">Enabled</b> ticked.</td></tr>
 </table>
 
 <h3 data-toc="Trainer behaviors to know">Trainer behaviors to know</h3>
 <ul>
   <li><b>Floating windows.</b> DeltaV Explorer and Control Studio float over other displays. Minimize them with <b class="ui">_</b>. Choosing the display again, or the ribbon button, brings them back.</li>
-  <li><b>Identify popup.</b> <i>Flash lights</i> opens an Identify popup that covers the Properties dialog's own Stop button. Use the popup's <b class="ui">Stop Flashing</b>. If you close the trainer while the lights are flashing, the popup comes back at the next start.</li>
+  <li><b>Identify.</b> <i>Flash lights</i> and <i>Stop flashing</i> are option buttons in the <b class="ui">Identify</b> group of the controller's Properties (the <b class="ui">Controller</b> tab once it is commissioned). Each choice takes effect at once, as in DeltaV.</li>
+  <li><b>Menus with ▸.</b> Right-click menus such as Control Network ▸ <b class="ui">Download</b> open a submenu when you point at them, as in DeltaV Explorer. Greyed entries are real DeltaV commands the trainer does not need for these workshops; point at one for the reason.</li>
   <li><b>IO_IN and IO_OUT are drop-downs</b> listing the DSTs of the right signal type, not browse dialogs. A missing tag means its channel is not tagged and enabled (Module 2).</li>
   <li><b>Where stamped objects land.</b> Objects are kept inside the drawing area: a rectangle no lower than y 450, a dynamo 560, a datalink 610. Place new objects in the upper and middle part of Tank101.</li>
   <li><b>Fill Expert is greyed out</b> until the rectangle is selected. Click the rectangle first.</li>

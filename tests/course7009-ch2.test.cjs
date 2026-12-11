@@ -35,7 +35,8 @@ const {
   assignCharmToController,
   browseDeviceTags,
   ciocConfigSignature,
-  downloadControlNetwork
+  downloadControlNetwork,
+  autoSense7009Controller
 } = require('../src/renderer/src/engine/course7009M2.ts')
 const { charmController, charmHardwareType } = require('../src/renderer/src/engine/hardware.ts')
 const { checkCourse7009Ch2, COURSE_7009_TRAD_PLAN, COURSE_7009_CHARM_PLAN } = require('../src/renderer/src/engine/course7009Ch2Checks.ts')
@@ -260,6 +261,16 @@ test('Module 2 CHARM Properties (slide 93): installed hardware type, functionali
   assert.deepEqual(browseDeviceTags(M().hardware, 'unassigned'), [])
   useStore.setState(s => ({ hardware: { ...s.hardware, analogBindings: { ...(s.hardware.analogBindings ?? {}), 'LI-201': { input: 'XI-3' } } } }))
   assert.deepEqual(browseDeviceTags(M().hardware, 'unassigned'), [{ name: 'XI-3', channel: '' }], 'an I/O reference no channel carries is unassigned')
+}))
+
+test('Module 2 auto-sense (slide 89): unconfigured channels get the last 16 characters of <controller>Cxx CHyy as Device Tag and the channel type as Description', () => withCourse7009(() => {
+  assert.equal(M().commissionControllerWithProperties(COURSE_7009_START_CONTROLLER, {
+    name: 'CTLR-DEMO1', description: '', area: null, hardwareAlarms: false, networkRedundant: true, timeSyncIntegrity: false, redundant: false
+  }), null)
+  assert.equal(autoSense7009Controller('CTLR-DEMO1'), true)
+  const c01 = Object.values(M().hardware.traditionalCards).find(c => c.controllerTag === 'CTLR-DEMO1' && c.slot === 1)
+  assert.equal(c01.channels[1].dst, 'TLR-DEMO1C01CH02', 'as DeltaV names CTLR-DEMO1 C01 CH02')
+  assert.equal(c01.channels[1].description, 'Analog Input Channel')
 }))
 
 test('Course 7009 Module 1 + Module 2 step IDs are unique and do not collide with 7016 or DV-09', () => {

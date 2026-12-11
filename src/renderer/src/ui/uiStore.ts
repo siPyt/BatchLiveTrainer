@@ -17,6 +17,7 @@ export type DisplayId =
   | 'system'
   | 'applications'
   | 'hardware'
+  | 'diagnostics'
   | 'process'
   | 'batchhelp'
   | 'recipestudio'

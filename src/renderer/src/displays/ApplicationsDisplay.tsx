@@ -2,7 +2,7 @@ import { useUi } from '../ui/uiStore'
 import { isOperateCourse } from '../ui/courses'
 import { openOperate } from '../ui/dv09Operate'
 import { useSecurity, LOCK_LABEL } from '../engine/security'
-import { applicationsByRole, type ApplicationRole } from '../engine/applications'
+import { applicationDisplay, applicationsByRole, type ApplicationRole, type DeltaVApplication } from '../engine/applications'
 import { DISPLAY_NAVIGATION } from '../ui/displayNavigation'
 
 const ORDER: ApplicationRole[] = ['Operate', 'Engineering', 'Diagnostics', 'Administration', 'Training']
@@ -13,10 +13,10 @@ export function ApplicationsDisplay(): JSX.Element {
   const course = useUi((s) => s.course)
   const groups = applicationsByRole()
   const hasLock = useSecurity((s) => s.hasLock)
-  const launch = (id: string, display: (typeof DISPLAY_NAVIGATION)[number]['id']): void => {
-    if (isOperateCourse(course) && id === 'operate-run') { openOperate('run'); return }
-    if (isOperateCourse(course) && id === 'operate-configure') { openOperate('configure'); return }
-    navigate(display)
+  const launch = (app: DeltaVApplication): void => {
+    if (isOperateCourse(course) && app.id === 'operate-run') { openOperate('run'); return }
+    if (isOperateCourse(course) && app.id === 'operate-configure') { openOperate('configure'); return }
+    navigate(applicationDisplay(app, course))
   }
   return (
     <div className="display applications" style={{ padding: 14, overflow: 'auto' }}>
@@ -30,11 +30,11 @@ export function ApplicationsDisplay(): JSX.Element {
             <div key={app.id} data-application={app.id} style={{ borderBottom: '1px solid var(--dv-border)', padding: '8px 0' }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <b>{app.id === 'workshops' ? `Course ${course} workshops` : app.native}</b>
-                <button className="tbtn sm" onClick={() => launch(app.id, app.display)}>
+                <button className="tbtn sm" onClick={() => launch(app)}>
                   Open {isOperateCourse(course) && app.id === 'operate-run' ? 'DeltaV Operate (Run)' :
                     isOperateCourse(course) && app.id === 'operate-configure' ? 'DeltaV Operate (Configure)' :
                     app.id === 'workshops' ? `Course ${course} Workshops` :
-                    DISPLAY_NAVIGATION.find((n) => n.id === app.display)?.label}
+                    DISPLAY_NAVIGATION.find((n) => n.id === applicationDisplay(app, course))?.label}
                 </button>
                 <span style={{ color: 'var(--dv-text-mute)' }}>
                   {app.keys.length ? `Keys: ${app.keys.map((k) => `${LOCK_LABEL[k]}${hasLock(k) ? ' ✓' : ' ✗'}`).join(', ')}` : 'No key required'}

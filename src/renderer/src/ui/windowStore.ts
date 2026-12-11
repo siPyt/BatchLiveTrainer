@@ -71,3 +71,11 @@ useUi.subscribe((s, p) => {
 
 // The in-studio Close / Exit closes the Control Studio window.
 windowHooks.onStudioClosed = () => useWindows.getState().close('studio')
+
+/** DeltaV Diagnostics comes up in front of DeltaV Explorer: Course 7009 opens the Diagnostics window of its slide 105, the other classes
+ *  the Physical Network display that stands in for it. */
+export function openDiagnostics(): void {
+  const explorer = useWindows.getState().wins.explorer
+  if (explorer.open && !explorer.minimized) useWindows.getState().minimize('explorer')
+  useUi.getState().navigate(useUi.getState().course === '7009' ? 'diagnostics' : 'hardware')
+}

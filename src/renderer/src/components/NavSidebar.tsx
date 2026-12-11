@@ -77,7 +77,7 @@ export function NavSidebar(): JSX.Element {
       ))}
 
       <div className="nav-section">Engineering</div>
-      {ENGINEERING.map((n) => (
+      {(course === '7009' ? [...ENGINEERING.slice(0, 2), { id: 'diagnostics' as const, label: 'Diagnostics', ico: '📊' }, ...ENGINEERING.slice(2)] : ENGINEERING).map((n) => (
         <div
           key={n.id}
           className={'nav-item' + (display === n.id ? ' active' : '')}

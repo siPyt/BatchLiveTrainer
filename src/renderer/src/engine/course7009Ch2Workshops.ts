@@ -38,7 +38,7 @@ export const COURSE_7009_CHAPTER2: WModule = {
         },
         {
           id: '7009-2r-6',
-          text: 'Downloading DeltaV configuration (pp 97–102): Total/Full Download vs Partial Download; status triangles (? unknown -> Download Status > Update; blue triangle = database differs from node; yellow ! = no configuration, total download required); Download Subsets (Setup Data, Changed Setup Data, Controller Cold Restart Memory, Re-send Last Known Good Download).',
+          text: 'Downloading DeltaV configuration (pp 97–102): Total/Full Download vs Partial Download; status triangles (? unknown -> Download Status > Update; blue triangle = database differs from node; yellow triangle over the node icon = no configuration, total download required); Download Subsets (Setup Data, Changed Setup Data, Controller Cold Restart Memory, Re-send Last Known Good Download).',
           goto: 'explorer'
         }
       ]
@@ -58,12 +58,12 @@ export const COURSE_7009_CHAPTER2: WModule = {
       id: '7009-ch2-commission',
       title: 'Workshop – Commissioning the Controller (pp 83 to 85)',
       objective: 'Use Identify before and after commissioning, commission the controller with a name, description, network redundancy and Auto-sense I/O, view Status indicator Help, decommission to a placeholder, and re-commission onto the placeholder.',
-      note: 'Under Physical Network > Decommissioned Nodes, right-click CTLR-02F896 > Properties > Flash lights, then Stop Flashing (Step 1). Drag CTLR-02F896 onto Control Network (or right-click > Commission...), replace the default name with your own Name (the course uses CTLR), enter a Description, check Enable network redundancy for this node, click OK and click Yes on Auto-Sense I/O Cards (Step 2). Right-click the commissioned controller > Help ▸ Status Indicators and click Status indicators (Step 3). Open Properties > Flash lights and Stop Flashing on the commissioned controller (Step 4). Right-click the controller > Decommission and confirm (Step 5: a placeholder stays in Control Network and CTLR-02F896 returns to Decommissioned Nodes). Finally, right-click the placeholder > Commission Controller... (or drag CTLR-02F896 onto the placeholder) to re-commission it (Step 6).',
+      note: 'Under Physical Network > Decommissioned Nodes, right-click CTLR-02F896 > Properties and, under Identify, select Flash lights, then Stop flashing (Step 1). Drag CTLR-02F896 onto Control Network (or right-click > Commission...), replace the default name with your own Name (the course uses CTLR), enter a Description, check Enable network redundancy for this node, click OK and click Yes on Auto-sense DeltaV I/O cards (Step 2). Right-click the commissioned controller > Help and click the Status indicators link (Step 3). Open Properties > Controller tab and select Flash lights, then Stop flashing on the commissioned controller (Step 4). Right-click the controller > Decommission and confirm (Step 5: a placeholder stays in Control Network and CTLR-02F896 returns to Decommissioned Nodes). Finally, drag CTLR-02F896 onto the placeholder (or right-click the placeholder > Commission Controller...) to re-commission it (Step 6).',
       steps: [
-        { id: '7009-2c-1', text: 'Step 1. Identify the decommissioned controller (CTLR-02F896 > Properties > Flash lights, then Stop Flashing).', goto: 'explorer' },
+        { id: '7009-2c-1', text: 'Step 1. Identify the decommissioned controller (CTLR-02F896 > Properties > Identify: Flash lights, then Stop flashing).', goto: 'explorer' },
         { id: '7009-2c-2', text: 'Step 2. Commission the controller onto Control Network: name it (replace CTLR-02F896 with a name such as CTLR), enter a Description, enable network redundancy, and answer Yes to Auto-sense I/O.', goto: 'explorer' },
-        { id: '7009-2c-3', text: 'Step 3. Access Status indicators Help on the controller (right-click controller > Help ▸ Status Indicators > click Status indicators).', goto: 'explorer' },
-        { id: '7009-2c-4', text: 'Step 4. Identify the controller again after being commissioned (Properties > Flash lights, then Stop Flashing).', goto: 'explorer' },
+        { id: '7009-2c-3', text: 'Step 3. Access Status indicators Help on the controller (right-click controller > Help, then click the Status indicators link).', goto: 'explorer' },
+        { id: '7009-2c-4', text: 'Step 4. Identify the controller again after being commissioned (Properties > Controller tab > Flash lights, then Stop flashing).', goto: 'explorer' },
         { id: '7009-2c-5', text: 'Step 5. Decommission the controller (right-click controller > Decommission): verify the placeholder in Control Network and CTLR-02F896 in Decommissioned Nodes.', goto: 'explorer' },
         { id: '7009-2c-6', text: 'Step 6. Commission the controller again onto the placeholder created in Step 2.', goto: 'explorer' }
       ]
@@ -95,11 +95,11 @@ export const COURSE_7009_CHAPTER2: WModule = {
       id: '7009-ch2-download',
       title: 'Workshop – Downloading Control Network (pp 103 to 105)',
       objective: 'Download the Control Network with Verify the configuration enabled, confirm the blue download triangles clear, and launch DeltaV Diagnostics.',
-      note: 'In DeltaV Explorer, right-click Control Network > Download ▸ Control Network... (Step 1). On Confirm Total Download, leave Verify the configuration checked and click Yes, then Close when 100% complete — all blue triangles disappear (Step 2). Click the DeltaV Diagnostics button on the Explorer toolbar (or Applications > Diagnostics) to inspect your commissioned controller and I/O (Steps 3–4).',
+      note: 'In DeltaV Explorer, right-click Control Network > Download ▸ Control Network (Step 1). On Confirm Total Download, leave Verify the configuration checked and click Yes, then Close when 100% complete — all blue triangles disappear, and so does the yellow No configuration triangle on the controller and CIOC icons (Step 2). Click the Diagnostics button on the Explorer toolbar (or right-click Control Network > Diagnose, or DeltaV Applications > Diagnostics) and check that your controller, workstation and CIOC show GOOD integrity (Steps 3–4).',
       steps: [
-        { id: '7009-2d-1', text: 'Step 1. Right-click Control Network > Download ▸ Control Network... after configuring DSTs.', goto: 'explorer' },
+        { id: '7009-2d-1', text: 'Step 1. Right-click Control Network > Download ▸ Control Network after configuring DSTs.', goto: 'explorer' },
         { id: '7009-2d-2', text: 'Step 2. Keep Verify the configuration checked, click Yes to complete the download, and confirm blue triangles are removed.', goto: 'explorer' },
-        { id: '7009-2d-3', text: 'Steps 3–4. Launch DeltaV Diagnostics after the download and check out your system.', goto: 'hardware' }
+        { id: '7009-2d-3', text: 'Steps 3–4. Launch DeltaV Diagnostics after the download and check out your system.', goto: 'diagnostics' }
       ]
     }
   ]

@@ -117,7 +117,7 @@ A cabinet can hold many identical controllers. Commissioning binds a configurati
 The configuration must match the hardware that is really installed. Auto-sense reads it directly, which avoids typos such as configuring a DI card where an AO card is installed. In the trainer it detects 4 cards with 32 channels.</div>
 
 <h3 data-toc="Status indicators and placeholders">Status indicators and controller placeholders (pp 77 to 82)</h3>
-<p>Explorer overlays small icons on nodes and modules to show their state, such as download needed or no configuration. Right-click the object ▸ <b>Help</b> ▸ <b>Status indicators</b> to see the legend.</p>
+<p>Explorer overlays small icons on nodes and modules to show their state, such as download needed or no configuration. Right-click a controller ▸ <b>Help</b> and click the <b>Status indicators</b> link to see the legend.</p>
 <p>When you <b>decommission</b> a commissioned controller, its <b>placeholder</b> stays in Control Network with all its configuration (assigned modules and I/O). The hardware itself goes back to Decommissioned Nodes under its default name. With <i>Production System Warnings</i> enabled, a warning appears first.</p>
 <div class="box why"><span class="label">Why placeholders exist</span>
 This is how you <b>replace a failed controller</b>. You install the new hardware, which shows up decommissioned, and commission it <i>onto the placeholder</i>. It inherits everything without any re-engineering. Workshop Step 6 practises exactly this.</div>
@@ -144,7 +144,7 @@ A CIOC sits on the I/O network and does not belong to any one controller. Until 
   <tr><th>Explorer indicator</th><th>Meaning</th><th>Action</th></tr>
   <tr><td>"?" status</td><td>Parameters <i>may</i> differ from the node</td><td><b>Download Status ▸ Update</b> to find out</td></tr>
   <tr><td>Blue triangle</td><td>The database and the node differ</td><td>Download that item</td></tr>
-  <tr><td>Yellow "!"</td><td>The node has no configuration at all</td><td>A total download is required</td></tr>
+  <tr><td>Yellow triangle over the node's icon</td><td>"No configuration": the node has never been downloaded</td><td>A total download is required</td></tr>
 </table>
 <p><b>Download subsets</b> are configuration not tied to one module or card:</p>
 <ul>
@@ -171,24 +171,24 @@ Verification catches errors such as missing references or unassigned I/O <i>befo
 
 <h3 data-toc="Workshop: Commissioning the Controller">Workshop: Commissioning the Controller (pp 83 to 85)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-2c-1</span>Expand <b class="ui">Physical Network ▸ Decommissioned Nodes</b>. Right-click <b class="ui">CTLR-02F896</b> ▸ <b class="ui">Properties</b> ▸ <b class="ui">Flash lights</b>. An <i>Identify CTLR-02F896</i> popup appears. Click <b>its</b> <b class="ui">Stop Flashing</b>, then <b class="ui">OK</b> in Properties.</li>
-  <li><span class="sid">7009-2c-2</span>Right-click <b class="ui">CTLR-02F896</b> ▸ <b class="ui">Commission...</b>. Set <b class="ui">Controller name</b> = <code>CTLR</code>, enter a <b class="ui">Controller description</b> (any text), and tick <b class="ui">Enable network redundancy for this node</b>. Click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-Sense I/O Cards</i>.
-    <span class="expect">CTLR under Control Network. The journal reports 32 channels detected.</span></li>
-  <li><span class="sid">7009-2c-3</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Help ▸ Status Indicators</b>. Click the <b class="ui">Status indicators</b> link, then <b class="ui">Close</b>.</li>
-  <li><span class="sid">7009-2c-4</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Properties</b> ▸ <b class="ui">Flash lights</b>. Click <b class="ui">Stop Flashing</b> in the popup, then <b class="ui">OK</b>. <i>Course question:</i> there are now 2 nodes (PROPLUS and CTLR), in both Explorer and Diagnostics.</li>
-  <li><span class="sid">7009-2c-5</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Decommission</b> ▸ <b class="ui">OK</b>.
+  <li><span class="sid">7009-2c-1</span>Expand <b class="ui">Physical Network</b> and click <b class="ui">Decommissioned Nodes</b>: <b class="ui">CTLR-02F896</b> is listed with its MAC address. Right-click it ▸ <b class="ui">Properties</b>. In the <i>Controller Node: CTLR-02F896</i> window, under <b class="ui">Identify</b>, select <b class="ui">Flash lights</b>, then <b class="ui">Stop flashing</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-2c-2</span>Drag <b class="ui">CTLR-02F896</b> onto <b class="ui">Control Network</b> (or right-click it ▸ <b class="ui">Commission...</b>). In the <i>CTLR-02F896 Properties</i> sheet replace the <b class="ui">Name</b> with <code>CTLR</code> and type a <b class="ui">Description</b> (any text). <b class="ui">Enable network redundancy for this node</b> is already ticked (greyed, as on the slide). Click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-sense DeltaV I/O cards for CTLR?</i>
+    <span class="expect">The Auto-Sense Cards window runs, then CTLR appears under Control Network with a blue triangle and a yellow "No configuration" triangle on its icon. CTLR ▸ I/O holds C01 to C04.</span></li>
+  <li><span class="sid">7009-2c-3</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Help</b>. In <i>DeltaV Explorer Help</i> click the <b class="ui">Status indicators</b> link, read the node and download indicators, then close the window.</li>
+  <li><span class="sid">7009-2c-4</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Properties</b> ▸ <b class="ui">Controller</b> tab. Under <b class="ui">Identify</b> select <b class="ui">Flash lights</b>, then <b class="ui">Stop flashing</b>, and click <b class="ui">OK</b>. <i>Course question:</i> there are now 2 nodes (PROPLUS and CTLR), in both Explorer and Diagnostics.</li>
+  <li><span class="sid">7009-2c-5</span>Right-click <b class="ui">CTLR</b> ▸ <b class="ui">Decommission</b> and answer <b class="ui">Yes</b> to the production system warning.
     <span class="expect">A CTLR placeholder stays under Control Network. CTLR-02F896 is back under Decommissioned Nodes. That answers the course question "where does it go?".</span></li>
-  <li><span class="sid">7009-2c-6</span>Right-click the <b>placeholder</b> <b class="ui">CTLR</b> ▸ <b class="ui">Commission Controller...</b> ▸ <b class="ui">OK</b>.
+  <li><span class="sid">7009-2c-6</span>Drag <b class="ui">CTLR-02F896</b> onto the <b>placeholder</b> <b class="ui">CTLR</b> (or right-click the placeholder ▸ <b class="ui">Commission Controller...</b>). The Properties sheet opens with the name CTLR fixed. Click <b class="ui">OK</b>.
     <span class="expect">"Re-commissioned onto placeholder CTLR".</span></li>
 </ol>
 <div class="box stuck"><span class="label">If you get stuck</span>
 <ul>
-  <li><b>You cannot click Stop Flashing in Properties</b>: the Identify popup sits on top of it. Use the popup's own <b class="ui">Stop Flashing</b>. If you closed the trainer while the lights were flashing, the popup reappears on restart. Just stop it.</li>
-  <li><b>Step 6 created a second controller</b>: you commissioned onto Control Network instead of onto the placeholder. Always start from the right-click menu of the placeholder CTLR.</li>
+  <li><b>Step 2 stays "Not yet" with a hint about CTLR-02F896</b>: you kept the default name. Once its cards are auto-sensed the controller cannot be renamed, so start again with <b class="ui">File ▸ New Course 7009 Project</b>.</li>
+  <li><b>"The name CTLR is already used by the controller placeholder CTLR"</b>: you tried to commission onto Control Network instead of onto the placeholder. Drag CTLR-02F896 onto the CTLR placeholder itself.</li>
 </ul></div>
 
 <h3 data-toc="Workshop: Configuring Traditional DSTs">Workshop: Configuring Traditional DSTs (pp 90 to 91)</h3>
-<p>Expand <b class="ui">Physical Network ▸ Control Network ▸ CTLR ▸ I/O</b> and each card. For every channel below, double-click the <b class="ui">CHxx</b> row (or right-click ▸ <b class="ui">Properties</b>), type the <b class="ui">Device Tag</b>, tick <b class="ui">Enable</b>, and click <b class="ui">OK</b>.</p>
+<p>Expand <b class="ui">Physical Network ▸ Control Network ▸ CTLR ▸ I/O</b> and each card. For every channel below, double-click the <b class="ui">CHxx</b> row (or right-click ▸ <b class="ui">Properties</b>). In the <i>CHxx Properties</i> dialog tick <b class="ui">Enabled</b>, replace the default <b class="ui">Device Tag</b> (for example <code>CTLRC01CH01</code>) with the tag below, and click <b class="ui">OK</b>.</p>
 <table>
   <tr><th>Step</th><th>Card (type)</th><th>CH01</th><th>CH02</th></tr>
   <tr><td><code>7009-2t-1</code></td><td>C01 (Analog Input)</td><td><code>LT-1</code></td><td><code>FT-2</code></td></tr>
@@ -200,8 +200,8 @@ Verification catches errors such as missing references or unassigned I/O <i>befo
 
 <h3 data-toc="Workshop: Configuring CHARM DSTs">Workshop: Configuring CHARM DSTs (pp 95 to 96)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-2m-1</span>Expand <b class="ui">Physical Network</b>, <b class="ui">Decommissioned Nodes</b> and <b class="ui">Control Network</b>. Drag <b class="ui">CIOC-33343A</b> onto <b class="ui">I/O Network</b>, or right-click it ▸ <b class="ui">Commission...</b>. Keep the name <code>CIOC</code>, click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-Sense CHARMs</i>.</li>
-  <li><span class="sid">7009-2m-2</span>Expand the CIOC down to its CHARM slots. For each slot, double-click <b class="ui">CHM1-xx</b> and set <b class="ui">CHARM functionality</b>, <b class="ui">CHARM Device Tag</b> and <b class="ui">CHARM Enabled</b>:
+  <li><span class="sid">7009-2m-1</span>Expand <b class="ui">Physical Network</b>, <b class="ui">Decommissioned Nodes</b> and <b class="ui">Control Network</b>. Drag <b class="ui">CIOC-33343A</b> onto <b class="ui">I/O Network</b>, or right-click it ▸ <b class="ui">Commission...</b>. In the <i>CIOC-33343A Properties</i> sheet change the <b class="ui">Name</b> to <code>CIOC</code>, click <b class="ui">OK</b>, then <b class="ui">Yes</b> to <i>Auto-sense CHARMs for CIOC?</i></li>
+  <li><span class="sid">7009-2m-2</span>Expand the CIOC down to its CHARM slots. For each slot, double-click <b class="ui">CHM1-xx</b>. In the <i>CHM1-xx Properties</i> sheet the <b class="ui">CHARM class</b> and <b class="ui">CHARM hardware type</b> already show the installed CHARM. Set <b class="ui">Enabled</b>, the <b class="ui">CHARM functionality</b> and the <b class="ui">Device Tag</b>, and click <b class="ui">OK</b>:
     <table>
       <tr><th>Slot</th><th>Functionality</th><th>Device Tag</th><th>Enabled</th></tr>
       <tr><td>01</td><td>Analog Input 4-20mA</td><td><code>LT-1C</code></td><td>yes</td></tr>
@@ -215,16 +215,16 @@ Verification catches errors such as missing references or unassigned I/O <i>befo
       <tr><td>10</td><td>Discrete Output</td><td><code>ZX-2C</code></td><td>yes</td></tr>
     </table></li>
   <li><span class="sid">7009-2m-3</span>Expand <b class="ui">CTLR</b> and drag the <b class="ui">CIOC</b> onto its <b class="ui">Assigned I/O</b>. Alternatively, right-click the CIOC ▸ <b class="ui">Assign to Controller...</b> ▸ CTLR ▸ <b class="ui">OK</b>.
-    <span class="expect">The CIOC tooltip shows it is assigned to CTLR.</span></li>
+    <span class="expect">The tree shows CIOC (CTLR) and CHM1-01 (CTLR) to CHM1-10 (CTLR), as on the course slide.</span></li>
 </ol>
 <div class="box sim"><span class="label">Simulator note</span>In class you would do <i>either</i> the traditional workshop <i>or</i> the CHARM workshop, whichever hardware your station has. The course table uses the plain names (<code>LT-1</code>) because a station has only one kind. The trainer offers both. If you do both, the CHARM names need the <code>C</code> suffix because DST names must be unique (p 90).</div>
 
 <h3 data-toc="Workshop: Downloading Control Network">Workshop: Downloading Control Network (pp 103 to 105)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-2d-1</span>In Explorer note the blue "download needed" triangles. Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network...</b>.</li>
-  <li><span class="sid">7009-2d-2</span>In <b class="ui">Confirm Total Download</b> leave <b class="ui">Verify the configuration</b> ticked and click <b class="ui">Yes</b>. When it reaches 100 % click <b class="ui">Close</b>.
-    <span class="expect">"Download complete — 100% (0 verification warnings)", and no blue triangles left.</span></li>
-  <li><span class="sid">7009-2d-3</span>Click <b class="ui">Diagnostics</b> on the Explorer toolbar and look over the controller, cards and channels.</li>
+  <li><span class="sid">7009-2d-1</span>In Explorer note the blue "download needed" triangles and the yellow "No configuration" triangles on the CTLR and CIOC icons. Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network</b>.</li>
+  <li><span class="sid">7009-2d-2</span>In <b class="ui">Confirm Total Download</b> leave <b class="ui">Verify the configuration</b> ticked and click <b class="ui">Yes</b>. <i>Downloading Selected Objects</i> ticks off each stage (Performing Dependency Checks stays grey: it is not needed for this download). When it reaches 100 % click <b class="ui">Close</b>.
+    <span class="expect">"Download complete", and no blue or yellow triangles left.</span></li>
+  <li><span class="sid">7009-2d-3</span>Click <b class="ui">Diagnostics</b> on the Explorer toolbar (or right-click Control Network ▸ <b class="ui">Diagnose</b>). In <i>Diagnostics - DeltaV</i>, Control Network lists PROPLUS and CTLR with <b>GOOD</b> integrity and the download time in DnId. Expand <b class="ui">CTLR ▸ I/O</b> for the cards and click <b class="ui">I/O Network ▸ CIOC</b> for the CHARMs.</li>
 </ol>
 
 <h3 data-toc="Module 2 self-check">Self-check</h3>
@@ -235,7 +235,7 @@ Verification catches errors such as missing references or unassigned I/O <i>befo
   <li>Why does XV-101's <code>DI1/IO_IN</code> point at <code>LSO-1</code> rather than at "card 3 channel 1"?</li>
   <li>A spare enabled channel has a DST but no module uses it. Does it use a license?</li>
   <li>Why must CHARMs be assigned to a controller, when traditional cards do not need it?</li>
-  <li>What do a blue triangle and a yellow "!" each mean, and which needs a total download?</li>
+  <li>What do a blue triangle and a yellow triangle over a node's icon each mean, and which needs a total download?</li>
   <li>Why might a total download be a bad idea on a running plant?</li>
 </ol></div>
 <div class="answers"><b>Answers</b><ol>
@@ -245,6 +245,6 @@ Verification catches errors such as missing references or unassigned I/O <i>befo
   <li>DST names decouple modules from wiring. The signal can be re-landed by moving the DST, without editing the module.</li>
   <li>No. A license is used only when the DST is wired, used in a module's function block, and the module is assigned to a controller.</li>
   <li>The CIOC sits on the I/O network and is not owned by any controller. Traditional cards sit in the controller's own carrier.</li>
-  <li>Blue: the database differs from the node, so download it. Yellow "!": no configuration in the node, so a total download is required.</li>
+  <li>Blue: the database differs from the node, so download it. Yellow triangle over the icon: no configuration in the node (never downloaded), so a total download is required.</li>
   <li>It reinitializes the node, which can bump outputs on equipment that is running.</li>
 </ol></div>

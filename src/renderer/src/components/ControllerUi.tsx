@@ -8,7 +8,7 @@ import { COLD_RESTART_MODE_LABEL, coldRestartFromSelectors, coldRestartMode, spl
 import { MAX_CONTROLLER_DESCRIPTION_LENGTH } from '../engine/hardware'
 import { downloadControllerTotal, downloadItems, verifyControllerConfig, type DownloadItem, type VerifyResult } from '../engine/controllerConfig'
 import { useUi } from '../ui/uiStore'
-import { Course7009ChannelProps, Course7009CommissionSheet, Course7009ControllerProps, Course7009SenseDialog } from './Course7009ControllerUi'
+import { Course7009ChannelProps, Course7009CommissionSheet, Course7009ControllerProps, Course7009DownloadDialog, Course7009SenseDialog } from './Course7009ControllerUi'
 
 // Course DV-09 chapter 1 in DeltaV Explorer: a decommissioned node's Properties (Flash lights, p1-54/55), dragging it onto the
 // Control Network opens the commissioning Properties (pp 1-57 .. 1-60) followed by the Auto-Sense I/O prompt (p1-61), and a
@@ -220,7 +220,7 @@ export function ControllerDialogHost(): JSX.Element | null {
     {dlg?.t === 'channel' && (c7009
       ? <Course7009ChannelProps key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />
       : <ChannelDialog key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />)}
-    {dlg?.t === 'download' && <DownloadDialog key={dlg.tag} tag={dlg.tag} onClose={close} />}
+    {dlg?.t === 'download' && (c7009 ? <Course7009DownloadDialog key={dlg.tag} controller={dlg.tag} onClose={close} /> : <DownloadDialog key={dlg.tag} tag={dlg.tag} onClose={close} />)}
     {!c7009 && identified.map(tag => <IdentifyPopup key={tag} tag={tag} />)}
   </>
 }
