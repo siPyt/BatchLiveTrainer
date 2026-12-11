@@ -6,12 +6,13 @@ import { findDst } from './traditionalIo'
 import { conditionSourceError } from './fbCondition'
 import { materializeMotorStrategy, motorTemplateStrategy } from './motorStrategy'
 import { createMtr11, MTR11 } from './dv09Mtr11'
+import { createVlvnc11, dcStateLabels7009, VLVNC11 } from './course7009M6'
 import { aoConfigurationError, executeStandaloneAo } from './standaloneAo'
 import {
   useDv09Cm, cmExtensions, fail, log, patchModule, setCmsPatch, nameInUse, cmSignature, createFromTemplate as createDiscreteFromTemplate, dv09Module,
   type Dv09Cm, type Dv09Block
 } from './dv09Cm'
-import type { AlarmLimit, AlarmPriority, AlarmType, AnalogIndicator, AnalogOutputModule, AnyModule, FunctionBlockModule, MotorModule, PidModule } from './types'
+import type { AlarmLimit, AlarmPriority, AlarmType, AnalogIndicator, AnalogOutputModule, AnyModule, FunctionBlockModule, MotorModule, PidModule, ValveModule } from './types'
 
 // Course DV-09 chapters 4-6: the Explorer / Control Studio authoring of an Analog Output (LEVEL-101), an Analog Input module from the
 // ANALOG template (LI-101), a motor from MTR-11_ILOCK (MTR-102) and a regulatory loop from PID_LOOP (FIC-102). The running modules
@@ -70,7 +71,8 @@ function uniqueTemplateName(template: string): string {
 export function createFromTemplate(template: string, area: string): { tag: string } | { error: string } {
   if (template === 'DISCRETE') return createDiscreteFromTemplate(template, area)
   if (template === MTR11) return createMtr11(area)
-  if (!isLoopTemplate(template)) return { error: `Module template ${template} is not modeled; use ANALOG, DISCRETE, MTR-11_ILOCK or PID_LOOP` }
+  if (template === VLVNC11) return createVlvnc11(area)
+  if (!isLoopTemplate(template)) return { error: `Module template ${template} is not modeled; use ANALOG, DISCRETE, MTR-11_ILOCK, VLVNC-11 or PID_LOOP` }
   const s = state()
   if (!s.areas.includes(area)) return { error: fail(template, `Area ${area} does not exist`) }
   const tag = uniqueTemplateName(template)
@@ -132,7 +134,7 @@ export function setLoopIo(tag: string, port: 'IO_IN' | 'IO_OUT' | 'IO_IN_1' | 'I
   const cm = cmOf(tag)
   const m = state().modules[tag]
   if (!cm || !m) return reject(tag, `${tag} has no function block yet; drag a block from the IO palette first`)
-  const ok = m.type === 'MOTOR'
+  const ok = (m.type === 'MOTOR' || m.type === 'VALVE')
     ? useStore.getState().bindDeviceDst(tag, port === 'IO_IN_1' ? 'input' : 'output', dst)
     : useStore.getState().bindAnalogDst(tag, port === 'IO_IN' ? 'input' : 'output', dst)
   return ok ? null : 'The DST was not bound (see the Event Journal)'
@@ -292,7 +294,7 @@ export const pidControlOpts = (m: PidModule): typeof CONTROL_OPTS[number] => (m.
 export const DEVICE_OPTIONS = ['Passive on Active Timeout', 'Passive when confirmed', 'Trip', 'Reset required', 'Permissive', 'SP Track', 'Interlock'] as const
 export type DeviceOption = typeof DEVICE_OPTIONS[number]
 
-export function deviceOptions(m: MotorModule, cm: Dv09Cm | undefined): Record<DeviceOption, boolean> {
+export function deviceOptions(m: MotorModule | ValveModule, cm: Dv09Cm | undefined): Record<DeviceOption, boolean> {
   return {
     'Passive on Active Timeout': !!m.passiveOnTimeout,
     'Passive when confirmed': !!cm?.loop?.passiveWhenConfirmed,
@@ -308,7 +310,7 @@ export function deviceOptions(m: MotorModule, cm: Dv09Cm | undefined): Record<De
 export function setDeviceOption(tag: string, option: DeviceOption, on: boolean): string | null {
   const cm = cmOf(tag)
   const m = state().modules[tag]
-  if (!cm || m?.type !== 'MOTOR') return reject(tag, `${tag} has no Device Control block`)
+  if (!cm || (m?.type !== 'MOTOR' && m?.type !== 'VALVE')) return reject(tag, `${tag} has no Device Control block`)
   if (!DEVICE_OPTIONS.includes(option)) return reject(tag, `Unknown device option ${option}`)
   if (!configure(`Configure ${tag}`)) return 'Requires the Can Configure key'
   switch (option) {
@@ -320,7 +322,7 @@ export function setDeviceOption(tag: string, option: DeviceOption, on: boolean):
     case 'SP Track': patchModule(tag, { spTrack: on }); break
     case 'Interlock':
       setCmsPatch(tag, { loop: { ...cm.loop, interlockOption: on } })
-      patchModule(tag, { interlockSource: on ? `${tag}/NOT1` : undefined, ...(on ? {} : { interlock: false }) })
+      patchModule(tag, { interlockSource: on && m.type === 'MOTOR' && m.ownedBlocks?.NOT1 ? `${tag}/NOT1` : undefined, ...(on ? {} : { interlock: false }) })
       break
   }
   log(tag, `DC1/DEVICE_OPTS ${option} ${on ? 'checked' : 'unchecked'}`)
@@ -337,15 +339,16 @@ export function setCondition(tag: string, block: 'CND1' | 'CND2', patch: Conditi
   if (!cm || m?.type !== 'MOTOR' || !owned) return reject(tag, `${tag} has no ${block} condition block`)
   if (patch.description !== undefined && patch.description.length > 24) return reject(tag, 'DESC is at most 24 characters')
   if (patch.delaySec !== undefined && (!Number.isFinite(patch.delaySec) || patch.delaySec < 0)) return reject(tag, 'Time_Duration must be 0 or more seconds')
-  if (patch.expr !== undefined) {
-    const error = conditionSourceError(patch.expr, state().modules)
+  const normalizedExpr = patch.expr !== undefined ? patch.expr.replace(/[\u2018\u2019]/g, "'") : undefined
+  if (normalizedExpr !== undefined) {
+    const error = conditionSourceError(normalizedExpr, state().modules)
     if (error) return reject(tag, `${block}: ${error}`)
   }
   if (!configure(`Configure ${tag}`)) return 'Requires the Can Configure key'
   const next: FunctionBlockModule = { ...owned, ...(patch.description !== undefined ? { description: patch.description } : {}),
-    ...(patch.delaySec !== undefined ? { delaySec: patch.delaySec } : {}), ...(patch.expr !== undefined ? { expr: patch.expr } : {}) }
+    ...(patch.delaySec !== undefined ? { delaySec: patch.delaySec } : {}), ...(normalizedExpr !== undefined ? { expr: normalizedExpr } : {}) }
   patchModule(tag, { ownedBlocks: { ...m.ownedBlocks, [block]: next } })
-  log(tag, `${block} ${JSON.stringify(patch)}`)
+  log(tag, `${block} ${JSON.stringify({ ...patch, ...(normalizedExpr !== undefined ? { expr: normalizedExpr } : {}) })}`)
   return null
 }
 
@@ -380,24 +383,28 @@ export function setDetailDisplay(tag: string, detail: string): string | null {
 /** What Save and Download compare: every configuration value of the block, the wires and the module properties. */
 cmExtensions.snapshot = (s, cm) => {
   const m = s.modules[cm.tag]
-  if (!m || (m.type !== 'AO' && m.type !== 'AI' && m.type !== 'PID' && m.type !== 'MOTOR')) return null
+  if (!m || (m.type !== 'AO' && m.type !== 'AI' && m.type !== 'PID' && m.type !== 'MOTOR' && m.type !== 'VALVE')) return null
   const hw = s.hardware
   const common = { params: cm.params ?? [], wires: cm.wires ?? [], restore: cm.restoreAfterRestart ?? false, behavior: cm.downloadBehavior ?? '', loop: cm.loop ?? {}, template: cm.template ?? '' }
   if (m.type === 'AO') return { ...common, io: hw.analogBindings?.[cm.tag]?.output ?? '', scale: [m.pvMin, m.pvMax, m.unit], limits: [m.spLow, m.spHigh], mode: m.mode, cas: m.casParameter ?? '' }
   if (m.type === 'AI') return { ...common, io: hw.analogBindings?.[cm.tag]?.input ?? '', scale: [m.pvMin, m.pvMax, m.unit], alarms: m.alarms }
   if (m.type === 'PID') return { ...common, io: [hw.analogBindings?.[cm.tag]?.input ?? '', hw.analogBindings?.[cm.tag]?.output ?? ''], scale: [m.pvMin, m.pvMax, m.unit],
     tuning: [Number(cm.loop?.cfgGain ?? m.gain), Number(cm.loop?.cfgReset ?? m.reset), Number(cm.loop?.cfgRate ?? m.rate)], direct: m.direct, action: m.outputAction ?? '', alarms: m.alarms, detail: m.detailDisplay ?? '' }
+  if (m.type === 'VALVE') return { ...common, io: [hw.deviceBindings?.[cm.tag]?.input ?? '', hw.deviceBindings?.[cm.tag]?.output ?? ''],
+    options: [m.passiveOnTimeout ?? false, m.tripEnabled ?? false, m.resetRequired, m.permissiveRequired, m.spTrack ?? false, !!m.interlockSource], detail: m.detailDisplay ?? '' }
   return { ...common, io: [hw.deviceBindings?.[cm.tag]?.input ?? '', hw.deviceBindings?.[cm.tag]?.output ?? ''],
     options: [m.passiveOnTimeout ?? false, m.tripEnabled ?? false, m.resetRequired, m.permissiveRequired, m.spTrack ?? false, !!m.interlockSource],
     conditions: Object.entries(m.ownedBlocks ?? {}).filter(([n]) => n.startsWith('CND')).map(([n, b]) => [n, b.description, b.delaySec, b.expr]), detail: m.detailDisplay ?? '' }
 }
 
-/** A module cannot be downloaded without the I/O its block needs on the node it is assigned to. */
+/** A module cannot be downloaded without the I/O its block needs on the node it is assigned to (unless DC1 SIMULATE_D is enabled). */
 cmExtensions.downloadError = tag => {
   const s = state()
   const m = s.modules[tag]
+  const cm = cmOf(tag)
   const controller = useLibrary.getState().assignments[tag]
-  if (!m || (m.type !== 'AO' && m.type !== 'AI' && m.type !== 'PID' && m.type !== 'MOTOR')) return null
+  if (!m || (m.type !== 'AO' && m.type !== 'AI' && m.type !== 'PID' && m.type !== 'MOTOR' && m.type !== 'VALVE')) return null
+  if ((m.type === 'MOTOR' || m.type === 'VALVE') && cm?.loop?.simulateD === true) return null
   const dsts: [string, string][] = m.type === 'AO' ? [['IO_OUT', s.hardware.analogBindings?.[tag]?.output ?? '']] :
     m.type === 'AI' ? [['IO_IN', s.hardware.analogBindings?.[tag]?.input ?? '']] :
     m.type === 'PID' ? [['IO_IN', s.hardware.analogBindings?.[tag]?.input ?? ''], ['IO_OUT', s.hardware.analogBindings?.[tag]?.output ?? '']] :
@@ -410,7 +417,7 @@ cmExtensions.downloadError = tag => {
   return null
 }
 
-/** The FAIL alarm of a motor starts to scan with its first download. */
+/** The FAIL alarm of a motor/valve starts to scan with its first download. */
 cmExtensions.deployed = tag => {
   const m = state().modules[tag]
   // A download writes the configured values over any on-line tuning change.
@@ -427,7 +434,12 @@ cmExtensions.deployed = tag => {
     executeStandaloneAo(next, false)
     patchModule(tag, next as unknown as Record<string, unknown>)
   }
-  if (m?.type === 'MOTOR' && !m.alarms.some(a => a.type === 'FAIL')) patchModule(tag, { alarms: [...m.alarms, { type: 'FAIL', label: 'FAIL', priority: 'WARNING', enabled: true }] })
+  if ((m?.type === 'MOTOR' || m?.type === 'VALVE') && !m.alarms.some(a => a.type === 'FAIL')) {
+    patchModule(tag, { alarms: [...m.alarms, { type: 'FAIL', label: 'FAIL', priority: 'WARNING', enabled: true }] })
+  }
+  if ((m?.type === 'MOTOR' || m?.type === 'VALVE') && cmOf(tag)?.loop?.simulateD === true) {
+    patchModule(tag, { feedbackUnavailable: true, ioInputBad: false, ioOutputBad: false })
+  }
 }
 
 /** Renaming a motor module renames its owned CND / BFI / OR / NOT / AND blocks and the wires between them. */
@@ -447,10 +459,19 @@ const motorInterlock = new Map<string, boolean>()
 useStore.subscribe(s => {
   for (const cm of Object.values(useDv09Cm.getState().cms)) {
     const m = s.modules[cm.tag]
-    if (m?.type !== 'MOTOR' || !m.downloaded || !cm.blocks.some(b => b.type === 'DC')) { motorRunning.delete(cm.tag); motorInterlock.delete(cm.tag); continue }
+    if ((m?.type !== 'MOTOR' && m?.type !== 'VALVE') || !m.downloaded || !cm.blocks.some(b => b.type === 'DC')) {
+      motorRunning.delete(cm.tag); motorInterlock.delete(cm.tag); continue
+    }
+    const active = m.type === 'MOTOR' ? m.running : m.open
     const before = motorRunning.get(cm.tag)
-    motorRunning.set(cm.tag, m.running)
-    if (before !== undefined && before !== m.running) log(cm.tag, `${cm.tag}/DC1/PV_D changed to ${m.running ? 'RUNNING' : 'STOPPED'} (${s.hardware.deviceBindings?.[cm.tag]?.input ?? 'IO_IN_1'})`, 'DIAGNOSTIC')
+    motorRunning.set(cm.tag, active)
+    if (before !== undefined && before !== active) {
+      const label = m.type === 'MOTOR' && !cm.loop?.pvNamedSet
+        ? (active ? 'RUNNING' : 'STOPPED')
+        : dcStateLabels7009(cm.tag).pv[active ? 1 : 0]
+      log(cm.tag, `${cm.tag}/DC1/PV_D changed to ${label} (${s.hardware.deviceBindings?.[cm.tag]?.input || (cm.loop?.simulateD ? 'SIMULATE_D' : 'IO_IN_1')})`, 'DIAGNOSTIC')
+    }
+    if (m.type !== 'MOTOR') continue
     const tripped = m.interlock
     const was = motorInterlock.get(cm.tag)
     motorInterlock.set(cm.tag, tripped)

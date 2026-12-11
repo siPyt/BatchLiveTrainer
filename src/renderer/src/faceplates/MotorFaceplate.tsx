@@ -7,6 +7,9 @@ import { DeviceStateRows, ModeBoxRow, ModelockOverrideRow, OwnedByRow } from './
 import { useBatch } from '../engine/batchStore'
 import { useEm } from '../engine/emStore'
 import { useLibrary } from '../engine/libraryStore'
+import { useUi } from '../ui/uiStore'
+import { useDv09Cm } from '../engine/dv09Cm'
+import { commandDc7009, dcStateLabels7009 } from '../engine/course7009M6'
 
 export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const m = useStore((s) => s.modules[tag]) as MotorModule | undefined
@@ -26,14 +29,16 @@ export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const binding = useStore((s) => s.hardware.deviceBindings?.[tag])
   const managed = useStore(s => !!s.deviceLifecycle[tag])
   const namedSets = useStore(s => s.namedSets)
+  const course7009Dc = useUi(s => s.course) === '7009' && useDv09Cm(s => !!s.cms[tag]?.blocks.some(b => b.type === 'DC'))
   if (!m) return null
 
   const { label: stateLabel, color: stateColor } = dcStateInfo(m.dcState)
   const transiting = m.dcState === 'GOING_ACTIVE' || m.dcState === 'GOING_PASSIVE'
   const descriptorError = deviceDescriptorCommandError(m, namedSets)
-  const activeLabel = deviceDescriptorLabel(m, namedSets, 'command', true).label
-  const passiveLabel = deviceDescriptorLabel(m, namedSets, 'command', false).label
-  const feedbackLabel = deviceDescriptorLabel(m, namedSets, 'feedback', m.running).label
+  const dcLabels = course7009Dc ? dcStateLabels7009(tag) : null
+  const activeLabel = dcLabels ? dcLabels.sp[1] : deviceDescriptorLabel(m, namedSets, 'command', true).label
+  const passiveLabel = dcLabels ? dcLabels.sp[0] : deviceDescriptorLabel(m, namedSets, 'command', false).label
+  const feedbackLabel = dcLabels ? dcLabels.pv[m.running ? 1 : 0] : deviceDescriptorLabel(m, namedSets, 'feedback', m.running).label
   const startDisabled = casOwned || !!descriptorError || m.downloaded === false || m.interlock || m.locked || (m.permissiveRequired && !m.permissiveOk && !m.running)
   // DeltaV DCC modules show MODE as CAS when an interlock/FB tag drives the
   // command automatically (commandSource set), MAN for direct operator control.
@@ -42,14 +47,14 @@ export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
   return (
     <div className="fp-body">
       <div className="fp-state-word" style={{ color: m.running ? 'var(--dv-run)' : 'var(--dv-text)' }}>
-        {m.running ? 'RUNNING' : 'STOPPED'}
+        {dcLabels ? feedbackLabel : m.running ? 'RUNNING' : 'STOPPED'}
       </div>
 
       <div className="fp-row">
-        <button className={'fp-btn run' + (m.commanded ? ' active' : '')} disabled={startDisabled} title={casOwned ? 'In CAS the phase or equipment module owns the setpoint; set Req. Mode to AUTO to operate it here' : undefined} onClick={() => startMotor(tag)}>
+        <button className={'fp-btn run' + (m.commanded ? ' active' : '')} disabled={startDisabled} title={casOwned ? 'In CAS the phase or equipment module owns the setpoint; set Req. Mode to AUTO to operate it here' : undefined} onClick={() => course7009Dc ? void commandDc7009(tag, true) : startMotor(tag)}>
           {activeLabel}
         </button>
-        <button className={'fp-btn stop' + (!m.commanded ? ' active' : '')} disabled={casOwned} title={casOwned ? 'In CAS the phase or equipment module owns the setpoint; set Req. Mode to AUTO to operate it here' : undefined} onClick={() => stopMotor(tag)}>
+        <button className={'fp-btn stop' + (!m.commanded ? ' active' : '')} disabled={casOwned} title={casOwned ? 'In CAS the phase or equipment module owns the setpoint; set Req. Mode to AUTO to operate it here' : undefined} onClick={() => course7009Dc ? void commandDc7009(tag, false) : stopMotor(tag)}>
           {passiveLabel}
         </button>
       </div>

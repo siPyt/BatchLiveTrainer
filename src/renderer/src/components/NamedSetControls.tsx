@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../engine/store'
+import { useUi } from '../ui/uiStore'
 import { SimulatorDialog } from './SimulatorDialog'
 import {
   changedNamedSets, cloneNamedSet, namedSetError, namedSetTargetKey,
   type NamedSetDefinition, type NamedSetEntry, type NamedSetTarget
 } from '../engine/namedSets'
+import { BUILTIN_7009_NAMED_SETS, copyNamedSet7009, isBuiltin7009NamedSet } from '../engine/course7009M6'
 import { askConfirm } from './AppNotices'
 
 export function NamedSetControls({ selected, onSelect, createRequest, propertiesRequest, onRequestsHandled }: {
@@ -14,19 +16,29 @@ export function NamedSetControls({ selected, onSelect, createRequest, properties
 }): JSX.Element {
   const state = useStore(s => s.namedSets)
   const controllers = useStore(s => s.hardware.controllers)
+  const course7009 = useUi(s => s.course) === '7009'
   const [creating, setCreating] = useState(false)
+  const [copyingFrom, setCopyingFrom] = useState<string | null>(null)
+  const [copyTarget, setCopyTarget] = useState('')
+  const [copyError, setCopyError] = useState('')
   const [properties, setProperties] = useState<NamedSetDefinition | null>(null)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [targetName, setTargetName] = useState('WORKSTATION')
+  const allSets = course7009 ? { ...BUILTIN_7009_NAMED_SETS, ...state.configured } : state.configured
   useEffect(() => {
     if (createRequest > 0) setCreating(true)
-    if (propertiesRequest) setProperties(useStore.getState().namedSets.configured[propertiesRequest.name] ?? null)
+    if (propertiesRequest) {
+      const lookup = useUi.getState().course === '7009'
+        ? { ...BUILTIN_7009_NAMED_SETS, ...useStore.getState().namedSets.configured }
+        : useStore.getState().namedSets.configured
+      setProperties(lookup[propertiesRequest.name] ?? null)
+    }
     if (createRequest > 0 || propertiesRequest) onRequestsHandled()
   }, [createRequest, propertiesRequest, onRequestsHandled])
   const target: NamedSetTarget = targetName === 'WORKSTATION' ? { kind: 'workstation' } :
     { kind: 'controller', tag: targetName.slice('CONTROLLER:'.length) }
-  const definition = selected ? state.configured[selected] : undefined
+  const definition = selected ? allSets[selected] : undefined
   const deployed = selected ? state.deployed[namedSetTargetKey(target)]?.[selected] : undefined
   const changes = changedNamedSets(state, target)
   return <div className="exp-props">
@@ -39,6 +51,16 @@ export function NamedSetControls({ selected, onSelect, createRequest, properties
     </p>
     <div className="sfc-edit-row">
       <button className="tbtn sm" onClick={() => { setError(''); setCreating(true) }}>New Named Set...</button>
+      {course7009 && (
+        <button
+          className="tbtn sm"
+          disabled={!selected || !allSets[selected]}
+          title={selected ? `Copy ${selected} into a new 4-state Named Set` : 'Select an existing Named Set to copy and paste'}
+          onClick={() => { if (selected) { setCopyError(''); setCopyTarget(''); setCopyingFrom(selected) } }}
+        >
+          Copy &amp; Paste Named Set...
+        </button>
+      )}
       <button className="tbtn sm" onClick={() => {
         void askConfirm('Replace configured custom Named Sets with the saved browser configuration? Deployed setup remains unchanged.').then(ok => { if (ok) {
           useStore.getState().loadSavedNamedSets()
@@ -46,11 +68,18 @@ export function NamedSetControls({ selected, onSelect, createRequest, properties
       }}>Load Saved Named Sets</button>
     </div>
     <table className="studio-param-table"><thead><tr><th>Name (case-sensitive)</th><th>Entries</th><th>Properties</th></tr></thead>
-      <tbody>{Object.values(state.configured).map(item => <tr key={item.name}
+      <tbody>{Object.values(allSets).map(item => <tr key={item.name}
         onDoubleClick={() => { onSelect(item.name); setProperties(item) }}>
-        <td><button className="fp-link-btn" onClick={() => onSelect(item.name)}>{item.name}</button></td>
+        <td><button className="fp-link-btn" onClick={() => onSelect(item.name)}>{item.name}{course7009 && isBuiltin7009NamedSet(item.name) ? ' (System)' : ''}</button></td>
         <td>{item.entries.length}</td>
-        <td><button className="tbtn sm" onClick={() => { onSelect(item.name); setProperties(item) }}>Properties...</button></td>
+        <td>
+          <button className="tbtn sm" onClick={() => { onSelect(item.name); setProperties(item) }}>Properties...</button>
+          {course7009 && (
+            <button className="tbtn sm" style={{ marginLeft: 6 }} onClick={() => { onSelect(item.name); setCopyError(''); setCopyTarget(''); setCopyingFrom(item.name) }}>
+              Copy / Paste...
+            </button>
+          )}
+        </td>
       </tr>)}</tbody>
     </table>
     {definition && <>
@@ -100,38 +129,55 @@ export function NamedSetControls({ selected, onSelect, createRequest, properties
         <button className="tbtn sm" onClick={() => setCreating(false)}>Cancel</button>
       </div>
     </SimulatorDialog>}
-    {properties && <NamedSetProperties expected={properties} onClose={() => setProperties(null)} />}
+    {copyingFrom && <SimulatorDialog className="sfc-properties-dialog" label={`Paste Copy of ${copyingFrom}`} onClose={() => setCopyingFrom(null)}>
+      <h3>Copy &amp; Paste Named Set ({copyingFrom})</h3>
+      <label>New Named Set Name<input aria-label="New Named Set name" autoFocus value={copyTarget} onChange={e => { setCopyTarget(e.target.value); setCopyError('') }} /></label>
+      <p>Creates a 4-state copy of <b>{copyingFrom}</b> and opens its Properties so you can rename states 0 and 1.</p>
+      {copyError && <p role="alert">{copyError}</p>}
+      <div className="sfc-edit-row">
+        <button className="tbtn sm" onClick={() => {
+          const e = copyNamedSet7009(copyingFrom, copyTarget.trim())
+          if (e) { setCopyError(e); return }
+          const targetKey = copyTarget.trim()
+          const created = useStore.getState().namedSets.configured[targetKey]
+          onSelect(targetKey); setCopyingFrom(null); setCopyTarget(''); setCopyError(''); setProperties(created)
+        }}>OK</button>
+        <button className="tbtn sm" onClick={() => setCopyingFrom(null)}>Cancel</button>
+      </div>
+    </SimulatorDialog>}
+    {properties && <NamedSetProperties expected={properties} readOnly={course7009 && isBuiltin7009NamedSet(properties.name)} onClose={() => setProperties(null)} />}
   </div>
 }
 
-function NamedSetProperties({ expected, onClose }: { expected: NamedSetDefinition; onClose: () => void }): JSX.Element {
+function NamedSetProperties({ expected, readOnly = false, onClose }: { expected: NamedSetDefinition; readOnly?: boolean; onClose: () => void }): JSX.Element {
   const [draft, setDraft] = useState(() => cloneNamedSet(expected))
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<{ index: number | null; entry: NamedSetEntry; renameOnly?: boolean } | null>(null)
-  return <SimulatorDialog className="sfc-properties-dialog named-set-properties" label={`Named Set Properties: ${expected.name}`} onClose={onClose}>
-    <h3>Named Set Properties: {expected.name}</h3>
+  const heading = readOnly ? `${expected.name} Properties (Read-Only)` : `Named Set Properties: ${expected.name}`
+  return <SimulatorDialog className="sfc-properties-dialog named-set-properties" label={heading} onClose={onClose}>
+    <h3>{heading}</h3>
     <p>Object type: Named Set</p>
-    <label>Description<input aria-label="Named Set description" value={draft.description}
+    <label>Description<input aria-label="Named Set description" disabled={readOnly} value={draft.description}
       onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
     <h4>Named states</h4>
     <table className="studio-param-table"><thead><tr><th>Name</th><th>Value</th><th>Visible</th><th>Referenced</th><th>User Selectable</th></tr></thead>
       <tbody>{draft.entries.map((entry, index) => <tr key={index}>
         <td><button className="fp-link-btn" aria-pressed={selected === index} onClick={() => setSelected(index)}
-          onDoubleClick={() => { setSelected(index); setEditing({ index, entry }) }}>{entry.name}</button></td>
-        <td>{entry.value}</td><td>{entry.visible ? 'Yes' : 'No'}</td><td>Not tracked</td><td>{entry.userSelectable ? 'Yes' : 'No'}</td>
+          onDoubleClick={() => { if (!readOnly) { setSelected(index); setEditing({ index, entry }) } }}>{entry.name}</button></td>
+        <td>{entry.value}</td><td>{entry.visible ? 'Yes' : 'No'}</td><td>{readOnly ? (entry.visible ? 'Yes' : 'No') : 'Not tracked'}</td><td>{entry.userSelectable ? 'Yes' : 'No'}</td>
       </tr>)}</tbody>
     </table>
     <div className="sfc-edit-row">
-      <button className="tbtn sm" onClick={() => setEditing({ index: null,
+      <button className="tbtn sm" disabled={readOnly} onClick={() => setEditing({ index: null,
         entry: { name: '', value: 0, visible: true, userSelectable: true } })}>Add...</button>
-      <button className="tbtn sm" disabled={selected === null} onClick={() => {
+      <button className="tbtn sm" disabled={readOnly || selected === null} onClick={() => {
         if (selected !== null) setEditing({ index: selected, entry: draft.entries[selected] })
       }}>Modify...</button>
-      <button className="tbtn sm" disabled={selected === null} onClick={() => {
+      <button className="tbtn sm" disabled={readOnly || selected === null} onClick={() => {
         if (selected !== null) setEditing({ index: selected, entry: draft.entries[selected], renameOnly: true })
       }}>Rename...</button>
-      <button className="tbtn sm" disabled={selected === null} onClick={() => {
+      <button className="tbtn sm" disabled={readOnly || selected === null} onClick={() => {
         setDraft({ ...draft, entries: draft.entries.filter((_, i) => i !== selected) }); setSelected(null)
       }}>Delete</button>
     </div>
@@ -140,6 +186,7 @@ function NamedSetProperties({ expected, onClose }: { expected: NamedSetDefinitio
     {error && <p role="alert">{error}</p>}
     <div className="sfc-edit-row">
       <button className="tbtn sm" onClick={() => {
+        if (readOnly) { onClose(); return }
         const validation = namedSetError(draft)
         if (validation) {
           setError(validation); useStore.getState().logEvent('DIAGNOSTIC', expected.name, validation); return

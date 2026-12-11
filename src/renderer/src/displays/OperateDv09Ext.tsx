@@ -5,7 +5,7 @@ import { DYNAMO_SETS } from '../engine/pictureObjects'
 import { pictureSourcePaths } from '../engine/pictureObjects'
 import { parseDatalinkSource } from '../engine/dv09Operate'
 import {
-  expertOpened, setDataEntry, setVisibility, setShapeColor, setFill, setPumpColorBy, setColorAnimation, type ConditionSpec, type EntrySpec
+  expertOpened, setDataEntry, setVisibility, setShapeColor, setFill, setPumpColorBy, setFaceplateExpert, setColorAnimation, type ConditionSpec, type EntrySpec
 } from '../engine/dv09OperateEx'
 import { pictureLimits, pictureSignal } from '../engine/pictureDynamics'
 import { SimulatorDialog } from '../components/SimulatorDialog'
@@ -18,10 +18,15 @@ const PALETTE: { name: string; hex: string }[] = [
   { name: 'Blue', hex: '#0000ff' }, { name: 'Yellow', hex: '#ffff00' }, { name: 'Orange', hex: '#ff8800' }, { name: 'Cyan', hex: '#00aaaa' }, { name: 'Gray', hex: '#888888' },
   { name: 'Light Blue', hex: '#cfe2f3' }, { name: 'Light Green', hex: '#d9ead3' }
 ]
+const PUMP_COLOR_BY_PALETTE: { name: string; hex: string }[] = [
+  { name: 'Shades of Silver Theme – Blank1', hex: '#e2e5ea' },
+  { name: 'Shades of Silver Theme – UDF112', hex: '#4caf50' },
+  ...PALETTE
+]
 const colorName = (hex: string | undefined): string => PALETTE.find(p => p.hex === hex)?.name ?? ''
 
 export type ExtDialog =
-  | { kind: 'entry' | 'visibility' | 'rectcolor' | 'animations' | 'fill' | 'fill-direct' | 'pump' | 'valve'; id: string }
+  | { kind: 'entry' | 'visibility' | 'rectcolor' | 'animations' | 'fill' | 'fill-direct' | 'pump' | 'valve' | 'faceplate'; id: string }
   | { kind: 'pumpcolor' | 'valvecolor' | 'actuatorcolor'; id: string }
 
 const sourceText = (el: PicElement): string => `DVSYS.${el.tag ?? ''}/${el.path ?? ''}${el.path && /\.A_/.test(el.path) ? '' : '.F_CV'}`
@@ -39,6 +44,7 @@ export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext:
     case 'fill-direct': return <FillExpert pic={pic} el={el} onClose={close} onMessage={setMessage} />
     case 'pump': return <PumpDynamoDialog el={el} onClose={close} onColor={() => setExt({ kind: 'pumpcolor', id: el.id })} />
     case 'pumpcolor': return <PumpColorBy pic={pic} el={el} onClose={() => setExt({ kind: 'pump', id: el.id })} onMessage={setMessage} />
+    case 'faceplate': return <FaceplateExpert pic={pic} el={el} onClose={close} onMessage={setMessage} />
     case 'valve': return <ValveDynamoDialog el={el} onClose={close} onValve={() => setExt({ kind: 'valvecolor', id: el.id })} onActuator={() => setExt({ kind: 'actuatorcolor', id: el.id })} />
     case 'valvecolor': return <ConditionColors pic={pic} el={el} target="valve" onClose={() => setExt({ kind: 'valve', id: el.id })} onMessage={setMessage} />
     case 'actuatorcolor': return <ConditionColors pic={pic} el={el} target="actuator" onClose={() => setExt({ kind: 'valve', id: el.id })} onMessage={setMessage} />
@@ -46,19 +52,25 @@ export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext:
 }
 
 /** The DeltaV_ToolBox buttons added by chapters 4-6. */
-export function ExtButtons({ pic, selected, onRectangle, onExpert }: { pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onExpert: (kind: 'entry' | 'visibility' | 'fill-direct') => void }): JSX.Element {
+export function ExtButtons({ pic, selected, onRectangle, onExpert }: { pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onExpert: (kind: 'entry' | 'visibility' | 'fill-direct' | 'faceplate') => void }): JSX.Element {
+  const canFaceplate = !!pic && !!selected && (selected.type === 'dynamo' || selected.type === 'pump' || selected.type === 'valve')
   return <>
     <button aria-label="Rectangle" title="Rectangle" disabled={!pic} onClick={onRectangle}><span className="dv09-rect-glyph" /></button>
     <button aria-label="Fill Expert" title="Fill Expert" disabled={!pic || selected?.type !== 'rectangle'} onClick={() => onExpert('fill-direct')}>▤</button>
     <button aria-label="Data Entry Expert" title="Data Entry Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('entry')}>⌨</button>
     <button aria-label="Visibility Expert" title="Visibility Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('visibility')}>👁</button>
+    <button aria-label="Faceplate Expert" title="Faceplate Expert" disabled={!canFaceplate} onClick={() => onExpert('faceplate')}>🎛</button>
   </>
 }
 export { expertOpened }
 
 function Buttons({ onOk, onClose, okDisabled }: { onOk: () => void; onClose: () => void; okDisabled?: boolean }): JSX.Element {
-  return <div className="dvd-buttons"><button className="tbtn sm" disabled={okDisabled} onClick={onOk}>OK</button><button className="tbtn sm" onClick={onClose}>Cancel</button>
-    <button className="tbtn sm" onClick={() => window.alert('Experts simplify the task of adding animation to an object (Course DV-09 pp 4-16, 4-53).')}>Help</button></div>
+  const [helpShown, setHelpShown] = useState(false)
+  return <>
+    {helpShown && <p className="exp-hint" role="note" style={{ margin: '0 12px 6px' }}>Experts simplify the task of adding animation or click behavior to an object on an operator display.</p>}
+    <div className="dvd-buttons"><button className="tbtn sm" disabled={okDisabled} onClick={onOk}>OK</button><button className="tbtn sm" onClick={onClose}>Cancel</button>
+      <button className="tbtn sm" onClick={() => setHelpShown(v => !v)}>Help</button></div>
+  </>
 }
 
 const ENTRY_TABS = ['Numeric/Alpha', 'Slider', 'PushButton', 'Ramp', 'Multi-Item Select'] as const
@@ -155,6 +167,7 @@ function RectColorDialog({ pic, el, onClose, onMessage }: { pic: string; el: Pic
   const [which, setWhich] = useState<'foreground' | 'background'>('background')
   const [fg, setFg] = useState(el.color)
   const [bg, setBg] = useState(el.backgroundColor)
+  const [error, setError] = useState<string | null>(null)
   return <SimulatorDialog className="module-download-dialog dvd" label="Color" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
       <div className="dvd-inline">
@@ -163,8 +176,9 @@ function RectColorDialog({ pic, el, onClose, onMessage }: { pic: string; el: Pic
       <div className="dv09-swatches">{PALETTE.map(p => <button key={p.hex} className={'dv09-swatch' + ((which === 'foreground' ? fg : bg) === p.hex ? ' on' : '')} style={{ background: p.hex }}
         aria-label={`${which === 'foreground' ? 'Foreground' : 'Background'} ${p.name}`} onClick={() => (which === 'foreground' ? setFg(p.hex) : setBg(p.hex))} />)}</div>
       <p className="exp-hint">Foreground {colorName(fg) || '(unchanged)'} · Background {colorName(bg) || '(unchanged)'}</p>
+      {error && <p role="alert" className="lib-dlg-error">{error}</p>}
     </div>
-    <Buttons onOk={() => { const e = setShapeColor(pic, el.id, { foreground: fg, background: bg }); if (e) window.alert(e); else { onMessage('Rectangle colors applied'); onClose() } }} onClose={onClose} />
+    <Buttons onOk={() => { const e = setShapeColor(pic, el.id, { foreground: fg, background: bg }); if (e) setError(e); else { onMessage('Rectangle colors applied'); onClose() } }} onClose={onClose} />
   </SimulatorDialog>
 }
 
@@ -233,44 +247,93 @@ function FillExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicEleme
   </SimulatorDialog>
 }
 
-/** Pump dynamo dialog (p5-17): Animate Pump Color or the Color button opens the Color By dialog. */
+/** Pump dynamo dialog (p. 253): Animate Pump Color or the Color button opens the Color By dialog. */
 function PumpDynamoDialog({ el, onClose, onColor }: { el: PicElement; onClose: () => void; onColor: () => void }): JSX.Element {
   return <SimulatorDialog className="module-download-dialog dvd" label="Pump Dynamo" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
-      <p>Dynamo {el.dynamoSet ? DYNAMO_SETS[el.dynamoSet].label : ''} · module {el.tag}</p>
-      <label className="lib-dlg-check"><input type="checkbox" aria-label="Animate Pump Color" checked={!!el.dynamoColors} onChange={e => { if (e.target.checked) onColor() }} /> Animate Pump Color</label>
-      <button className="tbtn sm" aria-label="Color" onClick={onColor}>Color...</button>
+      <fieldset className="dvd-group">
+        <legend>Pump Color</legend>
+        <div className="dvd-inline" style={{ justifyContent: 'space-between' }}>
+          <label className="lib-dlg-check">
+            <input type="checkbox" aria-label="Animate Pump Color" checked={!!el.dynamoColors} onChange={e => { if (e.target.checked) onColor() }} /> Animate Pump Color:
+          </label>
+          <button className="tbtn sm" aria-label="Color" onClick={onColor}>Color...</button>
+        </div>
+        <p className="exp-hint" style={{ marginTop: 6 }}>
+          Color Animation DataSource: {el.dynamoColors && el.tag ? `DVSYS.${el.tag}/DC1/PV_D.F_CV` : '(none)'}
+        </p>
+      </fieldset>
     </div>
     <div className="dvd-buttons"><button className="tbtn sm" onClick={onClose}>OK</button><button className="tbtn sm" onClick={onClose}>Cancel</button></div>
   </SimulatorDialog>
 }
 
-/** Color By dialog (pp 5-17, 5-18): Data Source, Color By Current Value, Color Threshold Exact Match, Value / Color rows. */
+/** Color By dialog (pp. 253-254): Data Source, Color By Current Value, Color Threshold Exact Match, Value / Color rows. */
 function PumpColorBy({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
-  const [source, setSource] = useState('')
+  const [source, setSource] = useState(el.dynamoColors && el.tag ? `${el.tag}/DC1/PV_D.F_CV` : '')
   const [by, setBy] = useState('Current Value')
   const [threshold, setThreshold] = useState('Range')
   const [rows, setRows] = useState<{ value: string; color: string }[]>([{ value: '', color: '' }, { value: '', color: '' }])
   const [error, setError] = useState<string | null>(null)
   const ok = (): void => {
     if (by !== 'Current Value' || threshold !== 'Exact Match') { setError('Use Color By Current Value with the Exact Match threshold'); return }
-    const entries = rows.filter(r => r.value !== '' && r.color).map(r => ({ value: Number(r.value), color: PALETTE.find(p => p.name === r.color)!.hex }))
+    const entries = rows
+      .filter(r => r.value !== '' && r.color)
+      .map(r => {
+        const hit = PUMP_COLOR_BY_PALETTE.find(p => p.name === r.color)
+        return { value: Number(r.value), color: hit?.hex ?? '#ffffff', label: hit?.name }
+      })
     const e = setPumpColorBy(pic, el.id, { source, threshold: 'Exact Match', entries })
     if (e) setError(e); else { onMessage('Pump color animation applied'); onClose() }
   }
   return <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Color By" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
-      <label>Data Source:<input aria-label="Data Source" value={source} onChange={e => { setSource(e.target.value); setError(null) }} placeholder="DVSYS.MODULE/DC1/PV_D.F_CV" /></label>
-      <label>Color By:<select aria-label="Color By" value={by} onChange={e => setBy(e.target.value)}><option>Current Value</option><option>Alarm Priority</option><option>Quality</option></select></label>
+      <label>Data Source:<input aria-label="Data Source" value={source} onChange={e => { setSource(e.target.value); setError(null) }} placeholder="MTR-102/DC1/PV_D.F_CV" /></label>
+      <label>Color By:<select aria-label="Color By" value={by} onChange={e => setBy(e.target.value)}><option>Current Value</option><option>Latched Alarm</option><option>Current Alarm</option><option>Alarm Priority</option><option>Quality</option></select></label>
       <label>Color Threshold:<select aria-label="Color Threshold" value={threshold} onChange={e => setThreshold(e.target.value)}><option>Range</option><option>Exact Match</option></select></label>
       <table className="studio-param-table" aria-label="Threshold values"><thead><tr><th>Value</th><th>Color</th></tr></thead><tbody>
         {rows.map((r, i) => <tr key={i}><td><input aria-label={`Value ${i + 1}`} value={r.value} onChange={e => setRows(x => x.map((y, j) => (j === i ? { ...y, value: e.target.value } : y)))} /></td>
-          <td><select aria-label={`Color ${i + 1}`} value={r.color} onChange={e => setRows(x => x.map((y, j) => (j === i ? { ...y, color: e.target.value } : y)))}><option value="" />{PALETTE.map(p => <option key={p.name}>{p.name}</option>)}</select></td></tr>)}
+          <td><select aria-label={`Color ${i + 1}`} value={r.color} onChange={e => setRows(x => x.map((y, j) => (j === i ? { ...y, color: e.target.value } : y)))}><option value="" />{PUMP_COLOR_BY_PALETTE.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}</select></td></tr>)}
       </tbody></table>
       {error && <p role="alert" className="lib-dlg-error">{error}</p>}
     </div>
     <Buttons onOk={ok} onClose={onClose} />
   </SimulatorDialog>
+}
+
+/** Faceplate Expert dialog (Course 7009 Module 6 Steps 13-14, p. 254): MODULE = DVSYS.MTR-102. */
+function FaceplateExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const modules = useStore(s => s.modules)
+  const [moduleText, setModuleText] = useState(el.faceplateModule ?? (el.tag ? `DVSYS.${el.tag}` : 'DVSYS.'))
+  const [error, setError] = useState<string | null>(null)
+  const candidates = Object.keys(modules).sort().map(t => `DVSYS.${t}`)
+  const ok = (): void => {
+    const e = setFaceplateExpert(pic, el.id, moduleText)
+    if (e) setError(e)
+    else { onMessage(`Faceplate Expert applied (${moduleText.trim().toUpperCase()})`); onClose() }
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Faceplate Expert" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <fieldset className="dvd-group">
+          <legend>Faceplate Properties</legend>
+          <label>MODULE:
+            <input
+              aria-label="MODULE"
+              list="dv-faceplate-modules"
+              autoFocus
+              value={moduleText}
+              onChange={e => { setModuleText(e.target.value); setError(null) }}
+              placeholder="DVSYS.MTR-102"
+            />
+          </label>
+          <datalist id="dv-faceplate-modules">{candidates.map(c => <option key={c} value={c} />)}</datalist>
+        </fieldset>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <Buttons onOk={ok} onClose={onClose} />
+    </SimulatorDialog>
+  )
 }
 
 /** Valve dynamo dialog (p6-20): Animate Valve Color and Animate Actuator Color. */

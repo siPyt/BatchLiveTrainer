@@ -176,7 +176,9 @@ export function renameModule(oldTag: string, next: string): string | null {
       hardware: {
         ...s.hardware,
         discreteBindings: rekey(s.hardware.discreteBindings),
-        discreteOutputBindings: rekey(s.hardware.discreteOutputBindings)
+        discreteOutputBindings: rekey(s.hardware.discreteOutputBindings),
+        deviceBindings: rekey(s.hardware.deviceBindings),
+        analogBindings: rekey(s.hardware.analogBindings)
       },
       alarms: s.alarms.map(a => a.moduleTag === oldTag ? { ...a, moduleTag: tag } : a),
       rev: s.rev + 1

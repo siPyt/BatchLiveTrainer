@@ -51,6 +51,8 @@ export interface PicElement {
   dynamoSet?: DynamoSetName
   dynamoColors?: { inactive: string; active: string }
   showActiveAlarm?: boolean
+  /** Course 7009 Module 6 (p. 254): Faceplate Expert MODULE assignment (e.g. DVSYS.MTR-102). */
+  faceplateModule?: string
   /** Navigation button target: a picture name, Ovw_ref.grf (Overview) or alarmList.grf. */
   target?: string
   fill?: { vertical: boolean; fetchLimits: boolean; low: number; high: number }

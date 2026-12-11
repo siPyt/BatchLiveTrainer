@@ -551,7 +551,13 @@ export function ModulePropsDialog({ tag, onClose }: { tag: string; onClose: () =
         {tab === 'Execution' && <label className="w10-tb">Scan rate:<select disabled aria-label="Scan rate"><option>1 sec</option></select></label>}
         {tab === 'Displays' && <>
           <label className="w10-tb">Primary control:<input aria-label="Primary control" value={primary} onChange={e => setPrimary(e.target.value)} /></label>
-          <label className="w10-tb">Detail:<input aria-label="Detail" value={detail} onChange={e => setDetail(e.target.value)} /></label>
+          <label className="w10-tb">Detail:<input aria-label="Detail" list="cs7-detail-displays" value={detail} onChange={e => setDetail(e.target.value)} /></label>
+          <datalist id="cs7-detail-displays">
+            <option value="ILOCK2_DETAIL" />
+            <option value="ILOCK4_DETAIL" />
+            <option value="ILOCK8_DETAIL" />
+            <option value="ILOCK16_DETAIL" />
+          </datalist>
           <label className="w10-tb">Instrument:<input aria-label="Instrument" disabled value="" /></label>
           <p className="w10-note">Type the display name without the .grf extension.</p>
         </>}

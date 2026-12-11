@@ -396,7 +396,7 @@ export function ExplorerDisplay(): JSX.Element {
       drop={{ accepts: dv09 ? [DRAG_CLASS, DRAG_PCELL_CLASS, DRAG_TEMPLATE] : [DRAG_CLASS, DRAG_PCELL_CLASS], onDrop: (type, cls) => {
         if (type === DRAG_TEMPLATE) {
           const r = createFromTemplate(cls, area)
-          if ('error' in r) { window.alert(r.error); return }
+          if ('error' in r) { if (course === '7009') setMenuError(r.error); else window.alert(r.error); return }
           setOpen(o => ({ ...o, [area]: true })); setNode(null); setLibSel(null); setSetupView('modules'); select(r.tag)
           return
         }
@@ -663,7 +663,7 @@ export function ExplorerDisplay(): JSX.Element {
           download: () => setModuleDownload({ tag: instMenu.tag, controller: libraryAssignments[instMenu.tag] })
         }) }} />}
       {moduleDownload && <ControllerDownloadDialog controller={moduleDownload.controller} tag={moduleDownload.tag} onClose={() => setModuleDownload(null)} />}
-      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.blocks.every(b => b.type === 'AO' || b.type === 'AI'))
+      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.blocks.some(b => ['AO', 'AI', 'DC'].includes(b.type)) || dv09Cms[dv09Download]?.blocks.length === 0)
         ? <Course7009DownloadFlow tag={dv09Download} onClose={() => setDv09Download(null)} />
         : <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />)}
       {dv09Upload && <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />}

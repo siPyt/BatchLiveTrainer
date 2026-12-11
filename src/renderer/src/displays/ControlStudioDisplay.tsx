@@ -32,6 +32,7 @@ import { NewControlModuleDialog } from './ExplorerDisplay'
 import { Dv09ControlStudio } from './Dv09ControlStudio'
 import { Course7009ControlStudio } from './Course7009ControlStudio'
 import { Course7009AnalogStudio } from './Course7009AnalogStudio'
+import { Course7009MotorStudio } from './Course7009MotorStudio'
 import { Dv09SfcStudio } from './Dv09SfcStudio'
 import { Dv09StudioNewDialog } from '../components/Dv09SfcUi'
 import { useDv09Cm } from '../engine/dv09Cm'
@@ -70,6 +71,9 @@ export function ControlStudioDisplay(): JSX.Element {
     return !!c && c.template !== 'DISCRETE' && c.blocks.every(b => b.type === 'AO' || b.type === 'AI')
   })
   if (course === '7009' && analogOrBlank && studioTag) return <Course7009AnalogStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 6: Device Control (DC) motor & valve modules (MTR-102, XV-OPTION).
+  const dcModule = useDv09Cm(s => !!studioTag && !!s.cms[studioTag]?.blocks.some(b => b.type === 'DC'))
+  if (course === '7009' && dcModule && studioTag) return <Course7009MotorStudio key={studioTag} tag={studioTag} />
   // Course DV-09 chapter 7: a control module SFC (SFC-T101) opens in the SFC editor of Control Studio.
   if (dv09 && sfcModule && studioTag) return <Dv09SfcStudio key={studioTag} name={studioTag} />
   if (managed && studioTag && loop) return <Dv09LoopStudio key={studioTag} tag={studioTag} />

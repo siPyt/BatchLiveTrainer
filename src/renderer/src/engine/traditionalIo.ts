@@ -28,6 +28,17 @@ const simulatedWiring = (hw: HardwareState): Record<string, string> => {
       }
     }
   }
+  // Course 7009 Module 6 Optional Workshop – XV-OPTION (p. 257): Card 4 Channel 4 (DO) is wired to Card 3 Channel 4 (DI) on the training rig.
+  if (Object.keys(hw.ciocs ?? {}).length > 0) {
+    const cards = Object.values(hw.traditionalCards ?? {})
+    for (const diCard of cards) {
+      if (diCard.charm || diCard.type !== 'DI' || diCard.slot !== 3) continue
+      const doCard = cards.find(c => !c.charm && c.controllerTag === diCard.controllerTag && c.type === 'DO' && c.slot === 4)
+      const diCh4 = diCard.channels.find(ch => ch.channel === 4 && ch.enabled && ch.dst)
+      const doCh4 = doCard?.channels.find(ch => ch.channel === 4 && ch.enabled && ch.dst)
+      if (diCh4 && doCh4 && !out[diCh4.dst]) out[diCh4.dst] = doCh4.dst
+    }
+  }
   return out
 }
 

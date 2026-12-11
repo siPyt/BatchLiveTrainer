@@ -98,7 +98,7 @@ export function OperateDv09(): JSX.Element {
   const [tool, setTool] = useState<Tool>(null)
   const [showProps, setShowProps] = useState(false)
   const [captionEditor, setCaptionEditor] = useState(false)
-  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1'>(null)
+  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1' | 'PumpsAnim'>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
   const [message, setMessage] = useState('')
@@ -290,6 +290,16 @@ export function OperateDv09(): JSX.Element {
                 </div>
               </div>
             </div>}
+            {dynamoWindow === 'PumpsAnim' && configure && <div className="dv09-fds" aria-label="PumpsAnim.fds">
+              <div className="dv09-fds-title">PumpsAnim.fds</div>
+              <div className="dv09-fds-body">
+                <div className="dv09-fds-item modeled" draggable title="Drag onto the picture"
+                  onDragStart={e => { e.dataTransfer.setData(DND_DYNAMO, 'PumpAnimC1'); e.dataTransfer.effectAllowed = 'copy' }}>
+                  <span aria-hidden style={{ display: 'inline-block', width: 22, height: 22, border: '2px solid #4a4a4a', borderRadius: '50%', background: '#e2e5ea' }} />
+                  <span>PumpAnimC1</span>
+                </div>
+              </div>
+            </div>}
             {pic && active ? <PictureWindow key={active} name={active} pic={pic} configure={configure} selEl={selEl} setSelEl={setSelEl} tool={tool}
               onStamp={stampAt} onTextDone={(x, y, text) => { const e = addText(active, x, y, text); setMessage(e ?? `Text "${text}" added`); setTool(null); if (!e) { const els = usePictures.getState().pictures[active].elements; setSelEl(els[els.length - 1].id) } }}
               onTextCancel={() => setTool(null)}
@@ -305,7 +315,13 @@ export function OperateDv09(): JSX.Element {
               onFont={() => { if (selected?.type === 'text') setDialog('font-toolbox'); else setMessage('Select a text object first.') }}
               onNew={() => setDialog('new')} onOpen={() => setDialog('open')} onSave={save}
               extra={<ExtButtons pic={active} selected={selected} onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
-                onExpert={kind => { if (active && selected) { expertOpened(active, kind === 'entry' ? 'Data Entry Expert' : kind === 'fill-direct' ? 'Fill Expert' : 'Visibility Expert'); setExt({ kind, id: selected.id }) } }} />} />}
+                onExpert={kind => {
+                  if (active && selected) {
+                    const expName = kind === 'entry' ? 'Data Entry Expert' : kind === 'fill-direct' ? 'Fill Expert' : kind === 'faceplate' ? 'Faceplate Expert' : 'Visibility Expert'
+                    expertOpened(active, expName)
+                    setExt({ kind, id: selected.id })
+                  }
+                }} />} />}
             {configure && showProps && <PropertyWindow pic={active} element={selected} onClose={() => setShowProps(false)} />}
             {configure && captionEditor && <CaptionEditor pic={active} element={selected} onClose={() => setCaptionEditor(false)} />}
           </div>
@@ -387,7 +403,7 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
 }
 
 function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet }: {
-  pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void; onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1') => void
+  pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void; onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim') => void
 }): JSX.Element {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ ROOT: true })
   const flip = (k: string): void => setExpanded(e => ({ ...e, [k]: !e[k] }))
@@ -401,7 +417,7 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
   if (expanded.ROOT) {
     rows.push(node('DYN', 1, 'Dynamo Sets', { children: true }))
     if (expanded.DYN) for (const set of DYNAMO_SET_NAMES) {
-      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' || set === 'Tanks1' ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
+      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' || set === 'Tanks1' || set === 'PumpsAnim' ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
       if (set in SET_ITEMS && expanded[`DYN:${set}`]) for (const v of SET_ITEMS[set]) rows.push(node(`DYN:${set}:${v}`, 3, v, { drag: v, data: `dynamo:${v}` }))
       if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: MODELED_VALVES2.has(v) ? v : undefined, data: `dynamo:${v}` }))
     }

@@ -30,7 +30,7 @@ export interface PictureAlarmSignal {
 export type PictureAlarmSignalResult = PictureAlarmSignal | { error: string }
 export type PictureDynamicPatch = Pick<Partial<PicElement>,
   'path' | 'entry' | 'fill' | 'width' | 'height' | 'color' | 'backgroundColor' | 'tag' | 'flashWhenNotNormal' | 'alarmVisibility' | 'flowAnimation' | 'actuatorFlowAnimation' |
-  'layout' | 'errorText' | 'refreshSeconds' | 'historySeconds' | 'dynamoSet' | 'dynamoColors' | 'showActiveAlarm'>
+  'layout' | 'errorText' | 'refreshSeconds' | 'historySeconds' | 'dynamoSet' | 'dynamoColors' | 'showActiveAlarm' | 'faceplateModule'>
 
 function pictureModePath(path: string): 'target' | 'actual' | null {
   const normalized = path.trim().toUpperCase().replace(/^PID1\//, '').replace(/\.CV$/, '')
@@ -320,7 +320,7 @@ function element(v: unknown): v is PicElement {
   return object(v) && typeof v.id === 'string' && typeof v.type === 'string' &&
     ['text', 'datalink', 'dynamo', 'rectangle', 'tank', 'pipe', 'pump', 'valve', 'button'].includes(v.type) &&
     typeof v.x === 'number' && Number.isFinite(v.x) && typeof v.y === 'number' && Number.isFinite(v.y) &&
-    ['content', 'color', 'backgroundColor', 'tag', 'path', 'group', 'fontFamily', 'target'].every(k => v[k] === undefined || typeof v[k] === 'string') &&
+    ['content', 'color', 'backgroundColor', 'tag', 'path', 'group', 'fontFamily', 'target', 'faceplateModule'].every(k => v[k] === undefined || typeof v[k] === 'string') &&
     ['italic', 'underline', 'showActiveAlarm'].every(k => v[k] === undefined || typeof v[k] === 'boolean') &&
     (v.layout === undefined || object(v.layout) && typeof v.layout.width === 'number' && typeof v.layout.decimals === 'number') &&
     (v.errorText === undefined || errorTextShape(v.errorText)) &&

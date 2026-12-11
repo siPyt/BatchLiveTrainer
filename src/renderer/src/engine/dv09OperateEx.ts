@@ -15,7 +15,7 @@ const element = (pic: string, id: string): PicElement | undefined => store().pic
 const added = (pic: string): string => { const els = store().pictures[pic]?.elements ?? []; return els[els.length - 1]?.id ?? '' }
 
 /** An Expert button of the DeltaV_ToolBox was clicked with an object selected. */
-export const expertOpened = (pic: string, expert: 'Data Entry Expert' | 'Visibility Expert' | 'Fill Expert'): void => log(pic, `${expert} opened`, 'DIAGNOSTIC')
+export const expertOpened = (pic: string, expert: 'Data Entry Expert' | 'Visibility Expert' | 'Fill Expert' | 'Faceplate Expert'): void => log(pic, `${expert} opened`, 'DIAGNOSTIC')
 
 export type EntrySpec =
   | { kind: 'numeric'; low: number; high: number; fetchLimits: boolean; confirm?: boolean }
@@ -103,19 +103,42 @@ export function addAnimDynamo(pic: string, set: DynamoSetName, x: number, y: num
 }
 export const lastElement = added
 
-export interface ColorBy { source: string; threshold: 'Exact Match'; entries: { value: number; color: string }[] }
-/** Pump dynamo > Animate Pump Color > Color By: Current Value, Exact Match, value 0 = white, value 1 = yellow. */
+export interface ColorBy { source: string; threshold: 'Exact Match'; entries: { value: number; color: string; label?: string }[] }
+/** Pump dynamo > Animate Pump Color > Color By: Current Value, Exact Match, value 0 = Blank1 / white, value 1 = UDF112 / yellow. */
 export function setPumpColorBy(pic: string, id: string, spec: ColorBy): string | null {
   const el = element(pic, id)
   if (!el || el.dynamoSet !== 'PUMPS_ANIM') return 'Select the pump dynamo first'
   const parsed = parseDatalinkSource(spec.source)
   if ('error' in parsed) return parsed.error
   if (parsed.tag !== el.tag || !/^DC1\/PV_D$/i.test(parsed.path)) return `The data source must be ${el.tag}/DC1/PV_D.F_CV`
-  const inactive = spec.entries.find(e => e.value === 0)?.color
-  const active = spec.entries.find(e => e.value === 1)?.color
+  const e0 = spec.entries.find(e => e.value === 0)
+  const e1 = spec.entries.find(e => e.value === 1)
+  const inactive = e0?.color
+  const active = e1?.color
   if (!inactive || !active) return 'Give a color for the values 0 and 1'
   if (!store().configureDynamics(pic, id, { dynamoColors: { inactive, active } })) return 'The Color By settings were not applied (see the Event Journal)'
-  log(pic, `Pump color animation: ${parsed.tag}/DC1/PV_D.F_CV Current Value, Exact Match, 0 = ${inactive}, 1 = ${active}`)
+  const c0 = e0?.label ? `${e0.label} (${inactive})` : inactive
+  const c1 = e1?.label ? `${e1.label} (${active})` : active
+  log(pic, `Pump color animation: ${parsed.tag}/DC1/PV_D.F_CV Current Value, Exact Match, 0 = ${c0}, 1 = ${c1}`)
+  return null
+}
+
+/** Faceplate Expert (Course 7009 Module 6 Steps 13-14, p. 254): bind a dynamo click in Run to open MODULE (e.g. DVSYS.MTR-102). */
+export function setFaceplateExpert(pic: string, id: string, moduleText: string): string | null {
+  const el = element(pic, id)
+  if (!el || (el.type !== 'dynamo' && el.type !== 'pump' && el.type !== 'valve')) return 'Select a dynamo on the picture first'
+  const raw = moduleText.trim().replace(/^DVSYS\./i, '').toUpperCase()
+  if (!raw) return 'Enter the MODULE (for example DVSYS.MTR-102)'
+  const mod = useStore.getState().modules[raw]
+  if (!mod) return `Module ${raw} does not exist in the database`
+  if (el.dynamoSet && !DYNAMO_SETS[el.dynamoSet].modules.includes(mod.type)) {
+    return `${DYNAMO_SETS[el.dynamoSet].label} requires a ${DYNAMO_SETS[el.dynamoSet].modules.join(' or ')} module`
+  }
+  const full = `DVSYS.${mod.tag}`
+  if (!store().configureDynamics(pic, id, { tag: mod.tag, faceplateModule: full })) {
+    return 'The Faceplate Expert settings were not applied (see the Event Journal)'
+  }
+  log(pic, `Faceplate Expert: MODULE set to ${full}`)
   return null
 }
 
