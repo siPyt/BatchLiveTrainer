@@ -423,7 +423,7 @@ function AlarmView({ tag, m, online, run }: { tag: string; m: AnyModule; online:
   )
 }
 
-function StudioCustomAlarmDialog({
+export function StudioCustomAlarmDialog({
   hostTag,
   typeNames,
   onClose

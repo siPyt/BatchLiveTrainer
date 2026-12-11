@@ -5742,3 +5742,27 @@ dialog.w10-sheet.cs7-mprops { width: 420px; top: 8vh; }
 .cs7-lookin-dev { flex: 1; display: flex; gap: 4px; margin-right: 19px; }
 .cs7-lookin-dev input { flex: 1; }
 .w10-btn.cs7-up { min-width: 26px; padding: 0; }
+/* Module 4 Analog Control Studio additions (LEVEL-101, LI-101, TI-101) */
+.cs7-diagram.wiring { cursor: crosshair; }
+.cs7-pins .cs7-wire-target { outline: 1px dashed #1979ca; background: #e5f1fb; cursor: crosshair; }
+.cs7-wires { position: absolute; left: 0; top: 0; pointer-events: none; }
+.cs7-wire-hint { position: absolute; left: 10px; bottom: 8px; padding: 3px 8px; background: #fff8dc; border: 1px solid #d6b656; font-size: 11px; }
+.cs7-param { position: absolute; width: 120px; height: 20px; padding: 0 12px 0 6px; box-sizing: border-box; background: #fff; border: 1px solid #555;
+  display: flex; align-items: center; justify-content: space-between; font-size: 11px; cursor: default; }
+.cs7-param.selected { outline: 1px dotted #000; box-shadow: 0 0 0 1px #1979ca; }
+.cs7-param em { font-style: normal; font-size: 11px; color: #1979ca; margin-left: 4px; }
+.cs7-param-pin { position: absolute; right: -4px; top: 5px; width: 8px; height: 8px; background: #fff; border: 1px solid #555; cursor: pointer; }
+.cs7-param-pin.on, .cs7-param-pin:hover { background: #1979ca; border-color: #0b4a82; }
+.cs7-param-ico { width: 14px; text-align: center; color: #1d2a8c; font-weight: 700; }
+.cs7-pal-special { width: 34px; height: 34px; background: #f5f6f7; border: 1px solid #9aa6b5; display: grid; place-items: center;
+  font-weight: 700; color: #1d2a8c; font-size: 15px; }
+.cs7-alarms input.cs7-cell { width: 68px; height: 18px; padding: 0 4px; font: inherit; border: 1px solid #adadad; background: #fff; box-sizing: border-box; }
+dialog.w10-sheet .cs7-ps-fields.cs7-ps-edit { color: #000; }
+dialog.w10-sheet.cs7-balarms { width: 470px; top: 10vh; }
+.cs7-ba-body { display: flex; gap: 12px; align-items: stretch; }
+.cs7-ba-left { width: 176px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.cs7-ba-list { flex: 1; min-height: 180px; overflow: auto; background: #fff; border: 1px solid #828790; padding: 2px; }
+.cs7-ba-list > div { display: flex; align-items: center; gap: 6px; padding: 2px 5px; cursor: default; }
+.cs7-ba-list > div.on { background: #cce8ff; }
+.cs7-ba-props { flex: 1; margin: 0; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.cs7-ba-props legend { margin-left: -4px; }

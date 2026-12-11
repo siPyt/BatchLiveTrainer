@@ -9,7 +9,7 @@ Date       : 2026-11-30
 This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3 and 4,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF" (updated 2026-12-11). <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF / MODULE 4 HANDOFF" (updated 2026-12-11). <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -381,14 +381,72 @@ Studio. Everything is Class 7009 only; DV-09 keeps `Dv09ControlStudio.tsx` and C
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
-- Completed through the end of **Module 4 (`7009 · Ch 4 Configuring DeltaV Alarms`, PDF p. 224)**, verified in the UI,
-  with the study guide covering Modules 1 - 4.
-- CURRENT FOCUS (student, 2026-12-11): the workshop walk-throughs of Modules 2 and 3 on DeltaV-looking screens, scoped to
-  what the workshops need (not a complete DCS). Module 2: done (section 8, commit 85a9f6d "module 2"). Module 3: Workshop 1
-  (XV-101) done on the new Control Studio screens (section 8A); Workshops 2 - 5 (Operate) work as the slides say.
-- Optional next, only if the student wants it: give the Operate dialogs of Workshops 2 - 5 (Datalink slide 137, Expression
-  Builder 138 - 139, Color Selection 131 / 134, Previous / Next 132, Font 151) the Windows 10 look of the slides
-  (`.w10-*` classes in `styles.css`, Class 7009 only - DV-09 shares `displays/OperateDv09.tsx`).
+- Module 2 (section 8, commit 85a9f6d) and Module 3 (section 8A, commit fb5adcd on `main`, pushed to GitHub) are
+  committed and verified on DeltaV-style screens.
+- CURRENT FOCUS (student, 2026-12-11): **Module 4 (`Configuring DeltaV Alarms`, PDF pp. 162 - 224)** — give the
+  Module 4 workshops the same authentic DeltaV Control Studio treatment as Module 3, scoped to what the workshop steps
+  need (not a full standalone DCS).
+
+>>> MODULE 4 HANDOFF - STOPPING POINT (2026-12-11) <<<
+A. UNCOMMITTED WORK IN THE WORKING TREE (clean, compiles, all checks/tests green)
+- `src/renderer/src/displays/Course7009ControlStudio.tsx`:
+  * Extracted shared DeltaV Control Studio shell `Cs7Chrome` (titlebar, quick access toolbar, ribbon tabs, Home / On-Line
+    / Diagram / View ribbons, zoom/status bar) and `Cs7ParameterView` ("Filtered by:" 3+5 checkboxes, Alphabetic tab,
+    Edit & On-line tables).
+  * Updated `ModulePropsDialog` to call `propertiesOpened(tag)` on mount and edit General tab (`Restore parameter values
+    after restart`, `Parameter download behavior`) via `setModuleGeneral`, matching Module 4 Workshop 1 (`7009-4a-6`).
+  * Exported shared dialog/palette helpers (`ParamSheet`, `FilterDialog`, `IoBrowse`, `DownloadFlow`, `ErrorBox`, etc.)
+    and guarded `DownloadFlow` for modules with no block yet.
+- `src/renderer/src/displays/Course7009AnalogStudio.tsx` (NEW):
+  * DeltaV-style Control Studio for Class 7009 blank modules (`LEVEL-101` via New > Control Module) and AO / AI modules
+    (`LEVEL-101`, `LI-101`, `TI-101`): AO1 (`Cas_In`, `BKCAL_OUT`, `OUT`, `IO_OUT=...`), AI1 (`SIMULATE_IN`, `OUT`,
+    `IO_IN=...`), `Special Items` palette (`Input Parameter` -> `CAS_SP`, Floating Point), click-to-wire `CAS_SP` ->
+    `AO1.CAS_IN`, Parameter View (`IO_OUT`, `PV_SCALE`, `SP_HI_LIM`, `SP_LO_LIM`, `IO_IN`, `OUT_SCALE`, `HI_LIM`,
+    `LO_LIM`, etc.), `Alarm View` (13-column grid with inline `Limit value` & `Enable`, plus right-click `New Custom
+    Alarm...` reusing `StudioCustomAlarmDialog` exported from `Dv09LoopStudio.tsx`), and right-click AI1 > `Assign
+    Alarm` (`BlockAlarmsDialog`, slide 172 layout).
+  * Every action validates before calling engine helpers and displays failures in `W10MessageBox` ("DeltaV Control Studio")
+    instead of browser `window.alert`.
+- `src/renderer/src/displays/ControlStudioDisplay.tsx`:
+  * Added Class 7009 routing (`course === '7009'`) to `<Course7009AnalogStudio>` for non-DISCRETE modules whose blocks
+    are blank, `AO`, or `AI` (so `MTR-11_ILOCK` / `PID_LOOP` keep `Dv09LoopStudio`, and Class DV-09 is untouched).
+- `src/renderer/src/displays/Dv09LoopStudio.tsx`: exported `StudioCustomAlarmDialog`.
+- `src/renderer/src/styles.css`: added `.cs7-*` rules for wiring target highlights, `Input Parameter` canvas box & SVG
+  wire, `Special Items` palette tile, inline alarm limit input, editable param sheet inputs, and `AI1: Block Alarms`
+  dialog (`cs7-balarms`).
+
+B. VERIFICATION AT STOPPING POINT (all green)
+- `npm run typecheck` : PASS (0 errors)
+- `npm run test:7009` : PASS 22 / 22 (`tests/course7009-ch1..ch4.test.cjs`)
+- `npm run test:dv09` : PASS 108 / 108 (no DV-09 regressions)
+- `npm run build`     : PASS (main, preload, renderer built cleanly in `out/`)
+
+C. REMAINING WORK TO FINISH MODULE 4 NEXT SESSION
+1. Live UI walkthrough in Electron / Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) for ALL
+   Module 4 workshops (core + 3 optional):
+   - `LEVEL-101`: New > Control Module, open in `Course7009AnalogStudio`, drop `Analog Output`, set `IO_OUT = LY-1`,
+     `PV_SCALE = 0-1000 gal`, `SP_HI_LIM = 1000`, `SP_LO_LIM = 0`, drag `Input Parameter` (`CAS_SP`), wire `CAS_SP` to
+     `AO1.CAS_IN`, `Assign To Node`, `Properties`, `Save`, `Download`, check On-Line view + `CAS_SP` behavior.
+   - `LI-101`: drag `ANALOG` template, rename `LI-101`, set `IO_IN = LT-1`, `OUT_SCALE = 0-1000 gal`, enable `HI_ALM = 950`
+     & `LO_ALM = 100` (test both Alarm View cells and right-click AI1 > `Assign Alarm`), assign, `Primary control = TANK101`,
+     `Save`, `Download`. Also inspect `Create > Control Studio` behavior when `LEVEL-101` / `LI-101` start with
+     `filters`: verify `LEVEL-101` Parameter Filtering UX matches slide expectations.
+   - Operate workshops 3-5 (`Tank101` datalinks, `Data Entry Expert`, `Tanks1` dynamo, `Fill Expert`, `HI_ALM`/`LO_ALM`
+     datalinks, `ALARMS[1].A_LAALM` + `Visibility Expert`, `PROPLUS > Alarms And Events > Properties` Event Chronicle
+     + `Process History View`), plus Optional Workshops 1-3 (`Alarm Help`, `Unsafe Practice` custom alarm, `TI-101`).
+   - Confirm all 63 live Module 4 checks (`7009-4a-1..7009-4h-4`) read `✓ Verified` in the UI with zero browser alerts,
+     and visually inspect screenshots of the new `Course7009AnalogStudio` screens.
+2. Fix any rough UI edges found during the walkthrough (for example, check Explorer right-click `Download > Control
+   Module...` if `Dv09DownloadDialog` should use `DownloadFlow` in 7009, or check `Course7009AnalogStudio` `Set Value` if
+   someone wants to test `CAS_SP` on-line inside Control Studio).
+3. Update `src/renderer/src/engine/course7009Ch4Workshops.ts` step texts & notes and `studyguide7009/source/40-module4.html`,
+   then rebuild the PDF with `npm run guide:7009` (note: unset `ELECTRON_RUN_AS_NODE` before running Electron).
+4. Re-run `npm run typecheck`, `npm run test:7009`, `npm run test:dv09`, `npm test` (confirm only the 2 known pre-existing
+   failures), and `npm run build`.
+5. Update `COURSE-7009-PROGRESS.txt` (add section `8B`, update sections `6`, `9`, `10`, and add `Course7009AnalogStudio` /
+   `Cs7Chrome` notes to section `11` for Class 7016 porting reference), then commit and push to `origin/main`.
+>>> END OF MODULE 4 HANDOFF <<<
+
 - How to verify in the UI: run the Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199). The app's
   modules load as `/@fs/C:/Users/Chero/Desktop/batchLiveTrainer/src/renderer/src/...` - import that exact URL (not
   `/src/...`, which creates a second copy of every store). Script drag and drop with one shared `new DataTransfer()`

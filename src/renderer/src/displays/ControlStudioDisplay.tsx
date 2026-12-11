@@ -31,6 +31,7 @@ import { deviceDescriptorCommandError, deviceDescriptorLabel } from '../engine/d
 import { NewControlModuleDialog } from './ExplorerDisplay'
 import { Dv09ControlStudio } from './Dv09ControlStudio'
 import { Course7009ControlStudio } from './Course7009ControlStudio'
+import { Course7009AnalogStudio } from './Course7009AnalogStudio'
 import { Dv09SfcStudio } from './Dv09SfcStudio'
 import { Dv09StudioNewDialog } from '../components/Dv09SfcUi'
 import { useDv09Cm } from '../engine/dv09Cm'
@@ -63,6 +64,12 @@ export function ControlStudioDisplay(): JSX.Element {
   const discreteTemplate = useDv09Cm(s => !!studioTag && s.cms[studioTag]?.template === 'DISCRETE')
   const course7009Discrete = discreteTemplate && course === '7009'
   if (course7009Discrete && studioTag) return <Course7009ControlStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 4: a new module (no block yet) and the Analog Output / Analog Input modules (LEVEL-101, LI-101, TI-101).
+  const analogOrBlank = useDv09Cm(s => {
+    const c = studioTag ? s.cms[studioTag] : undefined
+    return !!c && c.template !== 'DISCRETE' && c.blocks.every(b => b.type === 'AO' || b.type === 'AI')
+  })
+  if (course === '7009' && analogOrBlank && studioTag) return <Course7009AnalogStudio key={studioTag} tag={studioTag} />
   // Course DV-09 chapter 7: a control module SFC (SFC-T101) opens in the SFC editor of Control Studio.
   if (dv09 && sfcModule && studioTag) return <Dv09SfcStudio key={studioTag} name={studioTag} />
   if (managed && studioTag && loop) return <Dv09LoopStudio key={studioTag} tag={studioTag} />

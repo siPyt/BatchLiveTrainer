@@ -7,6 +7,7 @@ import {
 } from '../engine/dv09Cm'
 import { compositeDoBindingError, discreteBindingError, findDst } from '../engine/traditionalIo'
 import { browseDeviceTags } from '../engine/course7009M2'
+import { DOWNLOAD_BEHAVIORS, propertiesOpened, setModuleGeneral } from '../engine/dv09Loops'
 import { controllerIsDown } from '../engine/hardware'
 import { SimulatorDialog } from '../components/SimulatorDialog'
 import { DvRobot, W10MessageBox, W10PickDialog } from '../components/W10Dialogs'
@@ -30,8 +31,8 @@ type Dialog =
   | { t: 'io'; block: 'DI1' | 'DO1' } | { t: 'mode'; block: 'DI1' | 'DO1' } | { t: 'disclim' } | { t: 'spd' }
   | { t: 'msg'; text: string; icon?: 'warning' | 'question' }
 
-const NOT_IN_WORKSHOP = 'Not used in the Course 7009 workshops'
-const DND = 'application/x-cs7009-palette'
+export const NOT_IN_WORKSHOP = 'Not used in the Course 7009 workshops'
+export const DND = 'application/x-cs7009-palette'
 const FILTER_LABEL: Record<string, string> = {
   'Quick Configuration': 'Quick config', 'User-defined 1': 'User-defined 1', 'User-defined 2': 'User-defined 2',
   'Common Configuration': 'Common configuration', 'Advanced Configuration': 'Advanced configuration',
@@ -40,14 +41,14 @@ const FILTER_LABEL: Record<string, string> = {
 const USER_GROUPS = COURSE7009_FILTER_GROUPS.slice(0, 3)
 const SYSTEM_GROUPS = COURSE7009_FILTER_GROUPS.slice(3)
 const MODE_NAME: Record<string, string> = { OOS: 'Out of service', MAN: 'Manual', AUTO: 'Auto', CAS: 'Cascade' }
-const IO_PALETTE = ['Alarm Detection', 'Analog Input', 'Analog Output', 'Discrete Input', 'Discrete Output', 'Fieldbus Multiple Dis...',
+export const IO_PALETTE = ['Alarm Detection', 'Analog Input', 'Analog Output', 'Discrete Input', 'Discrete Output', 'Fieldbus Multiple Dis...',
   'Fieldbus Multipl...', 'Fieldbus Multiplexed ...', 'Fieldbus Multiplexed ...', 'H1 Carrier Multiple Dis...', 'H1 Carrier Multiple...',
   'Pulse Input', 'Smart HART Discrete Input', 'Smart HART Discrete O...']
-const PALETTE_BEFORE = ['Advanced Control', 'Advanced Functions', 'Analog Control', 'Energy_Metering']
-const PALETTE_AFTER = ['Logical', 'Math', 'Special Items', 'Timer Counter']
+export const PALETTE_BEFORE = ['Advanced Control', 'Advanced Functions', 'Analog Control', 'Energy_Metering']
+export const PALETTE_AFTER = ['Logical', 'Math', 'Special Items', 'Timer Counter']
 
 /** The dark-blue function block icon of the diagram, hierarchy and IO palette (pulse train). */
-function BlockIcon({ size = 16, analog = false }: { size?: number; analog?: boolean }): JSX.Element {
+export function BlockIcon({ size = 16, analog = false }: { size?: number; analog?: boolean }): JSX.Element {
   return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" className="cs7-bicon">
     <rect x={0.5} y={0.5} width={15} height={15} fill="#1d2a8c" stroke="#0b1250" />
     <path d={analog ? 'M2,10 Q4,3 6,8 T10,8 T14,5' : 'M2,11 H4 V5 H7 V11 H9 V5 H12 V11 H14'} fill="none" stroke="#ffe23b" strokeWidth={1.4} />
@@ -55,18 +56,18 @@ function BlockIcon({ size = 16, analog = false }: { size?: number; analog?: bool
 }
 
 /** A ribbon button: large (icon over label) or small (icon beside label). */
-function RBtn({ glyph, label, small, active, onClick, off }: { glyph: GlyphName; label: string; small?: boolean; active?: boolean; onClick?: () => void; off?: string }): JSX.Element {
+export function RBtn({ glyph, label, small, active, onClick, off }: { glyph: GlyphName; label: string; small?: boolean; active?: boolean; onClick?: () => void; off?: string }): JSX.Element {
   return <button type="button" className={'cs7-rb' + (small ? ' small' : '') + (active ? ' active' : '')} disabled={!!off} title={off ?? label}
     aria-label={label} aria-pressed={active} onClick={onClick}>
     <RibbonGlyph name={glyph} size={small ? 14 : 30} /><span>{label}</span>
   </button>
 }
-const RGroup = ({ label, children }: { label: string; children: ReactNode }): JSX.Element =>
+export const RGroup = ({ label, children }: { label: string; children: ReactNode }): JSX.Element =>
   <div className="cs7-rgroup"><div className="cs7-rgroup-body">{children}</div><div className="cs7-rgroup-label">{label}</div></div>
-const RStack = ({ children }: { children: ReactNode }): JSX.Element => <div className="cs7-rstack">{children}</div>
+export const RStack = ({ children }: { children: ReactNode }): JSX.Element => <div className="cs7-rstack">{children}</div>
 
 /** "CTLR/C03/CH01" -> "CTLR/IO1/C03/CH01"; CHARMs keep "CIOC-33343A/CHM1-07". */
-function channelPath(dst: string): string {
+export function channelPath(dst: string): string {
   const row = browseDeviceTags(useStore.getState().hardware, 'all').find(r => r.name === dst)
   if (!row?.channel) return ''
   const parts = row.channel.split('/')
@@ -191,69 +192,10 @@ export function Course7009ControlStudio({ tag }: { tag: string }): JSX.Element {
   }
 
   return (
-    <div className="display studio cs7" data-dv09-studio={tag} data-cs7009-studio={tag}>
-      <div className="cs7-titlebar">
-        <div className="cs7-qat" role="toolbar" aria-label="Quick access">
-          <span className="cs7-appicon" aria-hidden="true"><i /><i /><i /></span>
-          <button type="button" title="Save" aria-label="Save" disabled={online} onClick={save}><RibbonGlyph name="save" size={14} /></button>
-          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Undo" disabled><RibbonGlyph name="undo" size={14} /></button>
-          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Redo" disabled><RibbonGlyph name="redo" size={14} /></button>
-          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Download" disabled><RibbonGlyph name="download" size={14} /></button>
-          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Customize Quick Access Toolbar" disabled>▾</button>
-        </div>
-        <div className="cs7-title" data-cs7-title>{title}</div>
-      </div>
-      <div className="cs7-tabs" role="tablist">
-        <button type="button" className="cs7-file" title={NOT_IN_WORKSHOP} disabled>File</button>
-        {(online ? ['On-Line', 'Home', 'Diagram', 'View'] as const : ['Home', 'Diagram', 'View'] as const).map(t =>
-          <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
-        <span className="cs7-help" aria-hidden="true">?</span>
-      </div>
-      <div className="cs7-ribbon">
-        {tab === 'On-Line' && <>
-          <RGroup label="Value">
-            <RBtn glyph="parameters" label="Set Value" onClick={() => setDialog({ t: 'spd' })} off={sel === 'DO1' && row === 'SP_D' ? undefined : 'Select DO1, then the SP_D parameter'} />
-            <RBtn glyph="history" label="Trend" off={NOT_IN_WORKSHOP} />
-          </RGroup>
-          <RGroup label="Advanced"><RBtn glyph="tune" label="Tune with Insight" off={NOT_IN_WORKSHOP} /><RBtn glyph="predict" label="MPC Operate" off={NOT_IN_WORKSHOP} /><RBtn glyph="neural" label="Neural" off={NOT_IN_WORKSHOP} /></RGroup>
-          <RGroup label="Close"><RBtn glyph="edit" label="Close On-Line View" onClick={() => goOnline(false)} /><RBtn glyph="onlineDebug" label="Debug" off={NOT_IN_WORKSHOP} /></RGroup>
-        </>}
-        {tab === 'Home' && <>
-          <RGroup label="Clipboard"><RBtn glyph="paste" label="Paste" off={NOT_IN_WORKSHOP} /><RStack><RBtn small glyph="cut" label="Cut" off={NOT_IN_WORKSHOP} /><RBtn small glyph="copy" label="Copy" off={NOT_IN_WORKSHOP} /></RStack></RGroup>
-          <RGroup label="Module">
-            <RBtn glyph="download" label="Download" onClick={() => setDialog({ t: 'download' })} off={online ? 'Close the On-Line view first' : undefined} />
-            <RBtn glyph="assign" label="Assign To Node" onClick={() => setDialog({ t: 'assign' })} off={online ? 'Close the On-Line view first' : undefined} />
-            <RStack>
-              <RBtn small glyph="collection" label="History Collection" off={NOT_IN_WORKSHOP} />
-              <RBtn small glyph="recorder" label="History Recorder" off={NOT_IN_WORKSHOP} />
-              <RBtn small glyph="properties" label="Properties" onClick={() => setDialog({ t: 'props' })} off={online ? 'Close the On-Line view first' : undefined} />
-            </RStack>
-          </RGroup>
-          <RGroup label="Insert">
-            <RBtn glyph="moduleParameter" label="Module Parameter" off={NOT_IN_WORKSHOP} />
-            <RStack><RBtn small glyph="custom" label="Custom" off={NOT_IN_WORKSHOP} /><RBtn small glyph="textBox" label="Text Box" off={NOT_IN_WORKSHOP} /><RBtn small glyph="stateItem" label="State Item" off={NOT_IN_WORKSHOP} /></RStack>
-            <RStack><RBtn small glyph="generic" label="Step Action" off={NOT_IN_WORKSHOP} /><RBtn small glyph="generic" label="Phase Parameter" off={NOT_IN_WORKSHOP} /><RBtn small glyph="generic" label="Batch Parameter" off={NOT_IN_WORKSHOP} /></RStack>
-          </RGroup>
-          <RGroup label="Alarms">
-            <RBtn glyph="alarm" label="Alarm" off="DISC_ALM is already defined: edit it in the Alarm View" />
-            <RBtn glyph="alarmGroups" label="Alarm Groups Configuration" off={NOT_IN_WORKSHOP} />
-            <RBtn glyph="alarmGroupRefs" label="Alarm Groups Assignment References" off={NOT_IN_WORKSHOP} />
-          </RGroup>
-          <RGroup label="Algorithm"><RBtn glyph="editObject" label="Edit Object" off={NOT_IN_WORKSHOP} /><RBtn glyph="drillDown" label="Drill Down" off={NOT_IN_WORKSHOP} /><RBtn glyph="backOut" label="Back Out" off={NOT_IN_WORKSHOP} /></RGroup>
-          <RGroup label="Diagram Mode">
-            <RBtn glyph="onlineDebug" label="On-Line" active={online} onClick={() => goOnline(true)} off={online ? 'Already on-line' : undefined} />
-            <RBtn glyph="onlineDebug" label="Debug" off={NOT_IN_WORKSHOP} />
-            <RBtn glyph="edit" label="Edit" active={!online} onClick={() => goOnline(false)} off={online ? undefined : 'Already in Edit mode'} />
-          </RGroup>
-          <RGroup label="Class"><RBtn glyph="configure" label="Configure" off={NOT_IN_WORKSHOP} /><RBtn glyph="namedSet" label="Named Set" off={NOT_IN_WORKSHOP} /></RGroup>
-          <RGroup label="Advanced"><RBtn glyph="tune" label="Tune with Insight" off={NOT_IN_WORKSHOP} /><RBtn glyph="predict" label="Predict" off={NOT_IN_WORKSHOP} /><RBtn glyph="neural" label="Neural" off={NOT_IN_WORKSHOP} /></RGroup>
-        </>}
-        {(tab === 'Diagram' || tab === 'View') && <RGroup label="Zoom">
-          <RBtn glyph="zoomIn" label="Zoom In" onClick={() => setZoom(z => Math.min(2, +(z + 0.1).toFixed(2)))} />
-          <RBtn glyph="zoomOut" label="Zoom Out" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))} />
-          <RBtn glyph="reset" label="100%" onClick={() => setZoom(1)} />
-        </RGroup>}
-      </div>
+    <Cs7Chrome tag={tag} title={title} online={online} tab={tab} setTab={setTab} zoom={zoom} setZoom={setZoom} controller={controller}
+      onSave={save} onDownload={() => setDialog({ t: 'download' })} onAssign={() => setDialog({ t: 'assign' })} onProps={() => setDialog({ t: 'props' })}
+      goOnline={goOnline} alarmOff="DISC_ALM is already defined: edit it in the Alarm View"
+      setValue={{ off: sel === 'DO1' && row === 'SP_D' ? undefined : 'Select DO1, then the SP_D parameter', run: () => setDialog({ t: 'spd' }) }}>
 
       <div className="cs7-main">
         <div className="cs7-left">
@@ -352,14 +294,6 @@ export function Course7009ControlStudio({ tag }: { tag: string }): JSX.Element {
           </div>
         </div>
       </div>
-      <div className="cs7-status">
-        <span>Press F1 for Help.</span>
-        <span className="cs7-status-r" data-cs7-assigned>Assigned to: {controller ?? '<unassigned>'}</span>
-        <span>{Math.round(zoom * 100)}%</span>
-        <button type="button" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))}>−</button>
-        <span className="cs7-slider" aria-hidden="true"><i style={{ left: `${(zoom - 0.5) / 1.5 * 100}%` }} /></span>
-        <button type="button" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(2, +(z + 0.1).toFixed(2)))}>+</button>
-      </div>
 
       {dialog?.t === 'msg' && <W10MessageBox title="DeltaV Control Studio" icon={dialog.icon ?? 'warning'} onClose={() => setDialog(null)}
         buttons={[{ label: 'OK', onClick: () => setDialog(null), isDefault: true }]}><p role="alert">{dialog.text}</p></W10MessageBox>}
@@ -374,17 +308,17 @@ export function Course7009ControlStudio({ tag }: { tag: string }): JSX.Element {
         empty="No controller is commissioned: commission one in DeltaV Explorer first." onPick={node => assignToNode(tag, node)} onClose={() => setDialog(null)} />}
       {dialog?.t === 'props' && <ModulePropsDialog tag={tag} onClose={() => setDialog(null)} />}
       {dialog?.t === 'download' && <DownloadFlow tag={tag} onClose={() => setDialog(null)} />}
-    </div>
+    </Cs7Chrome>
   )
 }
 
-function PaletteHead({ label, open, onClick }: { label: string; open?: boolean; onClick?: () => void }): JSX.Element {
+export function PaletteHead({ label, open, onClick }: { label: string; open?: boolean; onClick?: () => void }): JSX.Element {
   return <button type="button" className={'cs7-pal-head' + (open ? ' open' : '')} disabled={!onClick} title={onClick ? label : NOT_IN_WORKSHOP} onClick={onClick}>
     <span className="cs7-pal-ico" aria-hidden="true">⟳</span>{label}</button>
 }
 
 /** The left column of a parameter Properties dialog (slides 245 / 269): greyed name, type, category, restore option. */
-function ParamSheet({ name, type, category, children, onOk, onClose, okDisabled }: {
+export function ParamSheet({ name, type, category, children, onOk, onClose, okDisabled }: {
   name: string; type: string; category: string; children: ReactNode; onOk: () => void; onClose: () => void; okDisabled?: boolean
 }): JSX.Element {
   return (
@@ -408,13 +342,13 @@ function ParamSheet({ name, type, category, children, onOk, onClose, okDisabled 
   )
 }
 
-function ErrorBox({ text, onClose }: { text: string; onClose: () => void }): JSX.Element {
+export function ErrorBox({ text, onClose }: { text: string; onClose: () => void }): JSX.Element {
   return <W10MessageBox title="DeltaV Control Studio" icon="warning" onClose={onClose} buttons={[{ label: 'OK', onClick: onClose, isDefault: true }]}>
     <p role="alert">{text}</p></W10MessageBox>
 }
 
 /** Parameter Filtering (DeltaV-Configuration p 28): User group and System group check boxes; OK, Cancel, Select All. */
-function FilterDialog({ current, onOk, onClose }: { current: string[]; onOk: (picked: string[]) => void; onClose: () => void }): JSX.Element {
+export function FilterDialog({ current, onOk, onClose }: { current: string[]; onOk: (picked: string[]) => void; onClose: () => void }): JSX.Element {
   const [picked, setPicked] = useState<string[]>(current)
   const box = (g: string): JSX.Element => <label key={g} className="w10-check w10-check-tight"><input type="checkbox" aria-label={FILTER_LABEL[g]}
     checked={picked.includes(g)} onChange={() => setPicked(p => p.includes(g) ? p.filter(x => x !== g) : [...p, g])} /><span>{FILTER_LABEL[g]}</span></label>
@@ -468,7 +402,7 @@ function IoDialog({ tag, block, onClose }: { tag: string; block: 'DI1' | 'DO1'; 
 }
 
 /** Browse: Look in All Device Tags -> double-click a Device Tag -> double-click its parameter. */
-function IoBrowse({ kind, onPick, onClose }: { kind: 'DI' | 'DO'; onPick: (path: string) => void; onClose: () => void }): JSX.Element {
+export function IoBrowse({ kind, onPick, onClose }: { kind: 'DI' | 'DO' | 'AI' | 'AO'; onPick: (path: string) => void; onClose: () => void }): JSX.Element {
   const hw = useStore(s => s.hardware)
   const [lookIn, setLookIn] = useState<'all' | 'unassigned'>('all')
   const [device, setDevice] = useState<string | null>(null)
@@ -575,18 +509,26 @@ function SpdDialog({ tag, onClose }: { tag: string; onClose: () => void }): JSX.
 }
 
 /** Module Properties (Step 13; slide 169): General | Execution | Displays | Tools; Displays > Primary control = Tank101. */
-function ModulePropsDialog({ tag, onClose }: { tag: string; onClose: () => void }): JSX.Element {
+export function ModulePropsDialog({ tag, onClose }: { tag: string; onClose: () => void }): JSX.Element {
   const cm = useDv09Cm(s => s.cms[tag])
   const m = useStore(s => s.modules[tag])
   const [tab, setTab] = useState('General')
   const [primary, setPrimary] = useState(m && 'primaryDisplay' in m ? m.primaryDisplay ?? '' : '')
   const [detail, setDetail] = useState(m && 'detailDisplay' in m ? m.detailDisplay ?? '' : '')
+  const [restore, setRestore] = useState(!!cm?.restoreAfterRestart)
+  const [behavior, setBehavior] = useState<string>(cm?.downloadBehavior ?? 'Preserve critical block values')
   const [error, setError] = useState<string | null>(null)
+  useEffect(() => { propertiesOpened(tag) }, [tag])
   const ok = (): void => {
     const before = m && 'primaryDisplay' in m ? m.primaryDisplay ?? '' : ''
     const beforeDetail = m && 'detailDisplay' in m ? m.detailDisplay ?? '' : ''
     if (primary.trim() !== before || detail.trim() !== beforeDetail) {
+      if (!m) { setError(`${tag} has no function block yet. Add a block from the palette before setting its displays.`); return }
       const e = setPrimaryDisplay(tag, primary.replace(/\.grf$/i, ''), detail.replace(/\.grf$/i, ''))
+      if (e) { setError(e); return }
+    }
+    if (restore !== !!cm?.restoreAfterRestart || behavior !== (cm?.downloadBehavior ?? 'Preserve critical block values')) {
+      const e = setModuleGeneral(tag, { restoreAfterRestart: restore, downloadBehavior: behavior })
       if (e) { setError(e); return }
     }
     onClose()
@@ -601,9 +543,10 @@ function ModulePropsDialog({ tag, onClose }: { tag: string; onClose: () => void 
           <label className="w10-tb">Description:<input aria-label="Description" value={cm?.description ?? ''} disabled /></label>
           <div className="cs7-mprops-checks">
             <label className="w10-check w10-check-tight"><input type="checkbox" disabled /><span>Work in progress</span></label>
-            <label className="w10-check w10-check-tight"><input type="checkbox" disabled /><span>Restore parameter values after restart</span></label>
+            <label className="w10-check w10-check-tight"><input type="checkbox" aria-label="Restore parameter values after restart" checked={restore} onChange={e => setRestore(e.target.checked)} /><span>Restore parameter values after restart</span></label>
           </div>
-          <label className="w10-tb">Parameter download behavior:<select disabled aria-label="Parameter download behavior"><option>Preserve critical block values</option></select></label>
+          <label className="w10-tb">Parameter download behavior:<select aria-label="Parameter download behavior" value={behavior} onChange={e => setBehavior(e.target.value)}>
+            {DOWNLOAD_BEHAVIORS.map(b => <option key={b}>{b}</option>)}</select></label>
         </>}
         {tab === 'Execution' && <label className="w10-tb">Scan rate:<select disabled aria-label="Scan rate"><option>1 sec</option></select></label>}
         {tab === 'Displays' && <>
@@ -627,7 +570,7 @@ function ModulePropsDialog({ tag, onClose }: { tag: string; onClose: () => void 
 const DL_STEPS = ['Performing Upload Checks', 'Performing Pre-download Checks', 'Verifying Configuration', 'Generating', 'Downloading', 'Updating Download Status'] as const
 
 /** Download (Step 15): pre-checks with message boxes, save prompt, confirmation, then the Downloading window of Module 2. */
-function DownloadFlow({ tag, onClose }: { tag: string; onClose: () => void }): JSX.Element {
+export function DownloadFlow({ tag, onClose }: { tag: string; onClose: () => void }): JSX.Element {
   const cm = useDv09Cm(s => s.cms[tag])
   const controller = useLibrary(s => s.assignments[tag])
   const ctl = useStore(s => (controller ? s.hardware.controllers[controller] : undefined))
@@ -637,6 +580,7 @@ function DownloadFlow({ tag, onClose }: { tag: string; onClose: () => void }): J
   useEffect(() => {
     if (stage !== 'check' || !cm) return
     if (!controller) setError(`${tag} is not assigned to a node. Click Assign To Node first.`)
+    else if (!useStore.getState().modules[tag]) setError(`${tag} has no function block, so there is nothing to download.`)
     else if (!ctl || !ctl.commissioned || controllerIsDown(ctl)) setError(`Controller ${controller} is not available.`)
     else setStage(cmDirty(cm) ? 'save' : 'confirm')
   }, [stage, cm, controller, ctl, tag])
@@ -681,5 +625,125 @@ function DownloadFlow({ tag, onClose }: { tag: string; onClose: () => void }): J
         <button type="button" className="w10-btn w10-default" disabled={!done} onClick={onClose}>Close</button>
       </div>
     </SimulatorDialog>
+  )
+}
+
+export type Cs7Tab = 'Home' | 'On-Line' | 'Diagram' | 'View'
+
+/** The frame of a Course 7009 Control Studio window (slides 113 / 135): quick access toolbar + title, tabs, ribbon, and the blue
+ *  status bar. `children` is the main area (Hierarchy / Parameter / Diagram / Palette / Alarm views) and the dialogs. */
+export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, controller, onSave, onDownload, onAssign, onProps, goOnline, alarmOff, setValue, children }: {
+  tag: string; title: string; online: boolean; tab: Cs7Tab; setTab: (t: Cs7Tab) => void; zoom: number; setZoom: (f: (z: number) => number) => void
+  controller: string | undefined; onSave: () => void; onDownload: () => void; onAssign: () => void; onProps: () => void; goOnline: (v: boolean) => void
+  alarmOff: string; setValue: { off?: string; run: () => void }; children: ReactNode
+}): JSX.Element {
+  const zoomIn = (): void => setZoom(z => Math.min(2, +(z + 0.1).toFixed(2)))
+  const zoomOut = (): void => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))
+  const closeFirst = online ? 'Close the On-Line view first' : undefined
+  return (
+    <div className="display studio cs7" data-dv09-studio={tag} data-cs7009-studio={tag}>
+      <div className="cs7-titlebar">
+        <div className="cs7-qat" role="toolbar" aria-label="Quick access">
+          <span className="cs7-appicon" aria-hidden="true"><i /><i /><i /></span>
+          <button type="button" title="Save" aria-label="Save" disabled={online} onClick={onSave}><RibbonGlyph name="save" size={14} /></button>
+          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Undo" disabled><RibbonGlyph name="undo" size={14} /></button>
+          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Redo" disabled><RibbonGlyph name="redo" size={14} /></button>
+          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Download" disabled><RibbonGlyph name="download" size={14} /></button>
+          <button type="button" title={NOT_IN_WORKSHOP} aria-label="Customize Quick Access Toolbar" disabled>▾</button>
+        </div>
+        <div className="cs7-title" data-cs7-title>{title}</div>
+      </div>
+      <div className="cs7-tabs" role="tablist">
+        <button type="button" className="cs7-file" title={NOT_IN_WORKSHOP} disabled>File</button>
+        {(online ? ['On-Line', 'Home', 'Diagram', 'View'] as const : ['Home', 'Diagram', 'View'] as const).map(t =>
+          <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
+        <span className="cs7-help" aria-hidden="true">?</span>
+      </div>
+      <div className="cs7-ribbon">
+        {tab === 'On-Line' && <>
+          <RGroup label="Value">
+            <RBtn glyph="parameters" label="Set Value" onClick={setValue.run} off={setValue.off} />
+            <RBtn glyph="history" label="Trend" off={NOT_IN_WORKSHOP} />
+          </RGroup>
+          <RGroup label="Advanced"><RBtn glyph="tune" label="Tune with Insight" off={NOT_IN_WORKSHOP} /><RBtn glyph="predict" label="MPC Operate" off={NOT_IN_WORKSHOP} /><RBtn glyph="neural" label="Neural" off={NOT_IN_WORKSHOP} /></RGroup>
+          <RGroup label="Close"><RBtn glyph="edit" label="Close On-Line View" onClick={() => goOnline(false)} /><RBtn glyph="onlineDebug" label="Debug" off={NOT_IN_WORKSHOP} /></RGroup>
+        </>}
+        {tab === 'Home' && <>
+          <RGroup label="Clipboard"><RBtn glyph="paste" label="Paste" off={NOT_IN_WORKSHOP} /><RStack><RBtn small glyph="cut" label="Cut" off={NOT_IN_WORKSHOP} /><RBtn small glyph="copy" label="Copy" off={NOT_IN_WORKSHOP} /></RStack></RGroup>
+          <RGroup label="Module">
+            <RBtn glyph="download" label="Download" onClick={onDownload} off={closeFirst} />
+            <RBtn glyph="assign" label="Assign To Node" onClick={onAssign} off={closeFirst} />
+            <RStack>
+              <RBtn small glyph="collection" label="History Collection" off={NOT_IN_WORKSHOP} />
+              <RBtn small glyph="recorder" label="History Recorder" off={NOT_IN_WORKSHOP} />
+              <RBtn small glyph="properties" label="Properties" onClick={onProps} off={closeFirst} />
+            </RStack>
+          </RGroup>
+          <RGroup label="Insert">
+            <RBtn glyph="moduleParameter" label="Module Parameter" off={NOT_IN_WORKSHOP} />
+            <RStack><RBtn small glyph="custom" label="Custom" off={NOT_IN_WORKSHOP} /><RBtn small glyph="textBox" label="Text Box" off={NOT_IN_WORKSHOP} /><RBtn small glyph="stateItem" label="State Item" off={NOT_IN_WORKSHOP} /></RStack>
+            <RStack><RBtn small glyph="generic" label="Step Action" off={NOT_IN_WORKSHOP} /><RBtn small glyph="generic" label="Phase Parameter" off={NOT_IN_WORKSHOP} /><RBtn small glyph="generic" label="Batch Parameter" off={NOT_IN_WORKSHOP} /></RStack>
+          </RGroup>
+          <RGroup label="Alarms">
+            <RBtn glyph="alarm" label="Alarm" off={alarmOff} />
+            <RBtn glyph="alarmGroups" label="Alarm Groups Configuration" off={NOT_IN_WORKSHOP} />
+            <RBtn glyph="alarmGroupRefs" label="Alarm Groups Assignment References" off={NOT_IN_WORKSHOP} />
+          </RGroup>
+          <RGroup label="Algorithm"><RBtn glyph="editObject" label="Edit Object" off={NOT_IN_WORKSHOP} /><RBtn glyph="drillDown" label="Drill Down" off={NOT_IN_WORKSHOP} /><RBtn glyph="backOut" label="Back Out" off={NOT_IN_WORKSHOP} /></RGroup>
+          <RGroup label="Diagram Mode">
+            <RBtn glyph="onlineDebug" label="On-Line" active={online} onClick={() => goOnline(true)} off={online ? 'Already on-line' : undefined} />
+            <RBtn glyph="onlineDebug" label="Debug" off={NOT_IN_WORKSHOP} />
+            <RBtn glyph="edit" label="Edit" active={!online} onClick={() => goOnline(false)} off={online ? undefined : 'Already in Edit mode'} />
+          </RGroup>
+          <RGroup label="Class"><RBtn glyph="configure" label="Configure" off={NOT_IN_WORKSHOP} /><RBtn glyph="namedSet" label="Named Set" off={NOT_IN_WORKSHOP} /></RGroup>
+          <RGroup label="Advanced"><RBtn glyph="tune" label="Tune with Insight" off={NOT_IN_WORKSHOP} /><RBtn glyph="predict" label="Predict" off={NOT_IN_WORKSHOP} /><RBtn glyph="neural" label="Neural" off={NOT_IN_WORKSHOP} /></RGroup>
+        </>}
+        {(tab === 'Diagram' || tab === 'View') && <RGroup label="Zoom">
+          <RBtn glyph="zoomIn" label="Zoom In" onClick={zoomIn} />
+          <RBtn glyph="zoomOut" label="Zoom Out" onClick={zoomOut} />
+          <RBtn glyph="reset" label="100%" onClick={() => setZoom(() => 1)} />
+        </RGroup>}
+      </div>
+      {children}
+      <div className="cs7-status">
+        <span>Press F1 for Help.</span>
+        <span className="cs7-status-r" data-cs7-assigned>Assigned to: {controller ?? '<unassigned>'}</span>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button type="button" aria-label="Zoom out" onClick={zoomOut}>−</button>
+        <span className="cs7-slider" aria-hidden="true"><i style={{ left: `${(zoom - 0.5) / 1.5 * 100}%` }} /></span>
+        <button type="button" aria-label="Zoom in" onClick={zoomIn}>+</button>
+      </div>
+    </div>
+  )
+}
+
+/** The Parameter View of a Course 7009 Control Studio: Filtered by (3 user + 5 system boxes), Alphabetic tab, and the table
+ *  (Edit: Parameter | Default; On-line: Parameter | On-line value | On Line Status Value). */
+export interface Cs7ParamRow { name: string; groups: string[]; edit: string; live: string; status?: string }
+export function Cs7ParameterView({ label, rows, filters, online, row, setRow, onFilter, onOpen }: {
+  label: string; rows: Cs7ParamRow[]; filters: string[]; online: boolean; row: string | null; setRow: (r: string) => void; onFilter: () => void; onOpen: (name: string) => void
+}): JSX.Element {
+  const shown = rows.filter(r => r.groups.some(g => filters.includes(g)))
+  return (
+    <div className="cs7-params" aria-label="Parameter View">
+      <div className="cs7-filterbar" data-filtered-by role="button" tabIndex={0} aria-label="Filtered by" title="Double-click to open Parameter Filtering" onDoubleClick={onFilter}>
+        <span>Filtered by:</span>
+        {USER_GROUPS.map(g => <i key={g} className={filters.includes(g) ? 'on' : ''} title={FILTER_LABEL[g]} />)}
+        <b />
+        {SYSTEM_GROUPS.map(g => <i key={g} className={filters.includes(g) ? 'on' : ''} title={FILTER_LABEL[g]} />)}
+      </div>
+      <div className="cs7-ptabs"><span className="on">Alphabetic</span><span title={NOT_IN_WORKSHOP}>Categorized</span></div>
+      <div className="cs7-ptable">
+        <table aria-label={`${label} parameters`}>
+          <thead><tr><th>Parameter</th>{online ? <><th>On-line value</th><th>On Line Status Value</th></> : <th>Default</th>}</tr></thead>
+          <tbody>
+            {shown.map(r => <tr key={r.name} data-param={r.name} className={row === r.name ? 'on' : ''} onClick={() => setRow(r.name)} onDoubleClick={() => onOpen(r.name)}>
+              <td>{r.name}</td>{online ? <><td>{r.live}</td><td>{r.status ?? ''}</td></> : <td>{r.edit}</td>}
+            </tr>)}
+            {Array.from({ length: Math.max(0, 10 - shown.length) }, (_, i) => <tr key={'pad' + i} className="pad"><td /><td />{online && <td />}</tr>)}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
