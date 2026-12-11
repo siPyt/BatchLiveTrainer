@@ -453,6 +453,39 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
   * Re-ran `npm run typecheck` (PASS, 0 errors) and `npm run test:7009` (PASS, 23 / 23).
 
 
+8D. 2026-12-11 SESSION - MODULE 3 & 4 REVIEW (guide vs workshops vs live UI)
+-------------------------------------------------------------------------
+- Compared every Module 3 and Module 4 study-guide step with `course7009Ch3Workshops.ts`, `course7009Ch4Workshops.ts`,
+  `course7009Ch4Checks.ts` and the real dialogs. Module 3 matched. Module 4 corrections in `40-module4.html`:
+  * 4a-1: blank module is made with `PLANT_AREA_A > New > Control Module...` + `Object name` (not rename).
+  * 4a-6: Properties step now points at the General tab (`Restore parameter values after restart`, `Parameter
+    download behavior`) instead of a Primary display; added the course's partial-download worked example
+    (DB CAS / 0 vs on-line AUTO / 555 -> AUTO/0, AUTO/555, CAS/0).
+  * 4b: ANALOG template arrives with HI_ALM enabled at 100 and LO_ALM enabled at 0 (`templateAlarms` in
+    `engine/dv09Loops.ts`); LI-101 shows a LO alarm right after download (confirmed live: PV 0, alarms [LO]).
+  * 4c-14/15, 4d-5: Window > Close All, Open Main Display, Ack Page on the banner.
+  * 4e-11: Event Chronicle via PROPLUS > Alarms And Events > Properties; Process History View is the clock button
+    on the Operate (Run) button bar; only alarms raised after enabling are recorded.
+  * 4f: exact Recommended Action text, `LI-101 > Download > Control Module...`, banner tile -> faceplate Alarm Help,
+    `Modify Alarm Help`.
+  * 4g: trainer path is `System Configuration > Setup > Alarm Types` (no Alarm Preferences level); 4g-3 done in
+    Operate with SP_D `Apply Command` NORMAL + CAS_SP `Apply Value` 920.
+  * 4h-1: Explorer `CTLR > I/O > C01 > CH05` (Enabled + Device Tag TT-1) then `Download > Control Network`.
+    4h-4: top-ribbon `Physical Network` button (Class 7009 has no left sidebar by default) > CTLR Traditional I/O >
+    `CH5: TT-1` > `Simulated signal` 85 > `Set Simulated Input`. TI-101 also inherits LO_ALM = 0 and alarms at 0 degF.
+- Known trainer difference (NOT changed; shared DV-09 engine code `pictureDynamics.ts` `pictureAlarmStateText`):
+  `ALARMS[1].A_LAALM` shows the generic word `ALARM` / `RTN`, while real DeltaV shows the alarm word (e.g. HIGH).
+  The guide now says so. A Class-7009-gated fix would be a small follow-up if wanted.
+- Live UI walkthroughs (Electron + Vite preview, scripts in the conversation scratch folder):
+  * `scratch/m3/ws_m3full.cjs` (new): Module 3 Workshops 1-5 entirely through the UI (template drag, rename,
+    Open > Open with Control Studio, filter, Browse..., Alarm View, MODE, assign, props, save, download, On-Line SP_D;
+    New Picture, datalinks via Expression Builder, text tools, Valve12, Ovw_ref, Run, navigation): 43 / 43 verified,
+    0 browser alerts.
+  * `scratch/m4/ws_m4b.cjs` (updated): Module 4 with Optional 4g-3 and 4h-4 now driven through the UI instead of engine
+    calls: 63 / 63 verified, 0 browser alerts.
+- Rebuilt PDF: 48 pages, 2908 KB. `npm run typecheck` PASS, `npm run test:7009` 23 / 23.
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck` : PASS (0 errors)
