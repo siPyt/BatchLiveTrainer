@@ -209,13 +209,15 @@ const NOT_7009_M2 = 'Not part of the Course 7009 Module 2 workshops'
 const STATUS_AUTOMATIC = 'BatchLive keeps the download status (blue triangles) up to date automatically'
 const NO_UPLOAD = 'There is no need to perform an upload in this workshop'
 
-/** Course 7009: Download Status ▸, Download ▸ (with the download subsets of slide 99) and Verify without download, as on slides 80 and 104. */
-function download7009Items(download: MenuItem): MenuItem[] {
+/** Course 7009: Download Status ▸, Download ▸ (with the download subsets of slide 99) and Verify without download, as on slides 80 and 104.
+ *  A controller passes setupData (Module 5 Step 2: Download ▸ Changed Setup Data). */
+function download7009Items(download: MenuItem, setupData?: () => void): MenuItem[] {
   return [
     { label: 'Download Status', submenu: [{ label: 'Update', disabled: STATUS_AUTOMATIC }, { label: 'Show Details', disabled: STATUS_AUTOMATIC }] },
     { label: 'Download', submenu: [download,
       { label: 'Setup Data', disabled: 'BatchLive sends the setup data with the total download' },
-      { label: 'Changed Setup Data', disabled: 'Use Setup > Alarm Types or Named Sets > Download Changed Setup Data...' },
+      setupData ? { label: 'Changed Setup Data', onClick: setupData }
+        : { label: 'Changed Setup Data', disabled: 'Use Setup > Alarm Types or Named Sets > Download Changed Setup Data...' },
       { label: 'Controller Cold Restart Memory', disabled: NOT_7009_M2 },
       { label: 'Re-send Last Known Good Download', disabled: NOT_7009_M2 }] },
     { label: 'Verify without download', disabled: NOT_7009_M2 }
@@ -491,7 +493,7 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         // Course 7009 slide 80 (the commissioned controller's menu), followed by Help and Properties.
         { label: 'Explore', onClick: () => onSelect({ kind: 'controller', tag: c.tag }) },
         sep,
-        ...download7009Items({ label: 'Controller', onClick: () => useCtlUi.getState().open({ t: 'download', tag: c.tag }) }),
+        ...download7009Items({ label: 'Controller', onClick: () => useCtlUi.getState().open({ t: 'download', tag: c.tag }) }, () => useCtlUi.getState().open({ t: 'setupData', tag: c.tag })),
         { label: 'Diagnose', onClick: openDiagnostics },
         { label: 'Upload', disabled: NO_UPLOAD },
         { label: 'History Collection...', disabled: NOT_7009_M2 },

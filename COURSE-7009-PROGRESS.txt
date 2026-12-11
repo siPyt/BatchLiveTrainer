@@ -6,10 +6,10 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3 and 4,
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4 and 5,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 4 FINISHED, READY FOR MODULE 5. <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 5 FINISHED, READY FOR MODULE 6. <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -486,45 +486,77 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
 - Rebuilt PDF: 48 pages, 2908 KB. `npm run typecheck` PASS, `npm run test:7009` 23 / 23.
 
 
+8E. 2026-12-11 SESSION - MODULE 5 COLD RESTART (course slides 225 - 237)
+-------------------------------------------------------------------------
+- Goal: implement Class 7009 Module 5 ("Cold Restart" — `Workshop - Controller Cold Restart`, pp 233 - 236) strictly
+  within Class 7009 (leaving `7016` and `DV-09` unchanged, zero browser alerts in UI flows).
+- Engine (`src/renderer/src/engine/`):
+  * `course7009M5.ts` (NEW): `downloadedColdRestartMinutes(tag)`, `setupDataPending(tag)`,
+    `downloadChangedSetupData7009(tag)` (transfers only `cold`, `redundant`, `network`, `alarms`, `sync` keys; refuses
+    with guidance if I/O changed), `removeControllerPower7009(tag)` (captures AO NVM parameter values on power removal),
+    `restoreControllerPower7009(tag, opts)` (compares outage vs downloaded cold restart window; either restarts from
+    cold restart memory and restores/resets `CAS_SP` per module + parameter flags, or leaves controller
+    decommissioned/unconfigured), and `setInputParameterProps(tag, name, { restore, value })`.
+  * `store.ts`: extended `restoreControllerPower(tag, opts?)` with optional `{ coldRestartMinutes, outageMinutes }`
+    used by Class 7009 + tests (`DV-09` / `7016` default behavior untouched).
+  * `dv09Cm.ts`: added optional `restore?: boolean; value?: number` to `Dv09Cm['params']`.
+  * `course7009Ch5Workshops.ts` & `course7009Ch5Checks.ts` (NEW): registered in `course7009Registry.ts` as chapter 5
+    (`7009-ch5-reading` `7009-5r-1..2`, `7009-ch5-coldrestart` `7009-5a-1..8`).
+- UI (`src/renderer/src/`):
+  * `components/LibraryExplorer.tsx` & `components/ControllerUi.tsx` & `components/Course7009ControllerUi.tsx`: enabled
+    `CTLR > Download ▸ Changed Setup Data` for Class 7009 (`setupData` dialog -> `Course7009DownloadDialog` with
+    `setupOnly`), calling `downloadChangedSetupData7009` cleanly with `W10ErrorBox` validation.
+  * `displays/PhysicalNetworkDisplay.tsx`: gated `course === '7009'` `Power Loss` / `Restore Power` through
+    `removeControllerPower7009` / `restoreControllerPower7009`, plus live outage seconds in status banner.
+  * `displays/Course7009AnalogStudio.tsx`: double-clicking `CAS_SP` (on diagram or Parameter View) opens
+    `ParamPropsDialog` ("CAS_SP Properties" with `Restore parameter value after restart` & `Value` in Edit mode) or
+    `ParamValueDialog` (`On-line value` write in On-Line mode) — validating input and using `ErrorBox` before calls.
+- Tests & Study Guide:
+  * `tests/course7009-ch5.test.cjs` (NEW, 5 tests): step IDs & uniqueness, full Step 1-8 walkthrough (resetting to 0
+    before Restore, then restoring 550 from NVM), outage > cold restart window decommissions controller, undownloaded
+    cold restart change ignored by controller, and `Changed Setup Data` refusal when I/O also changed.
+  * `studyguide7009/source/50-module5.html` (NEW) & `studyguide7009/source/90-troubleshooting.html`: added full Module 5
+    guide (cold restart memory vs NVM, why two restore switches exist, changed setup data vs total download, step-by-step
+    `7009-5a-1..8`, course Q&A table, 6 self-check questions) and rebuilt `studyguide7009/Course 7009 Study Guide -
+    Modules 1 to 5.pdf` (**51 pages**, **3098 KB**; replaced `Modules 1 to 4.pdf`).
+- Live UI verification (`scratch/m5/ws_m5.cjs` in Electron + Vite preview on port 5199, screenshots `m5-01`..`m5-08`):
+  * Walked Steps 1-8 through Explorer, `CTLR Properties`, `Changed Setup Data`, `Physical Network`, and
+    `Course7009AnalogStudio`: confirmed blue triangle after Step 1 (`true`), `CAS_SP` = 0 after Step 3 power cycle,
+    both Restore flags saved/downloaded, `CAS_SP` = 550 after Step 8 power cycle. Result: **8 / 8 checks `verified`**,
+    `"pending": []`, `"alerts": []` (zero browser alerts).
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck` : PASS (0 errors)
-- `npm run test:7009` : PASS 23 / 23 (`course7009-ch1..ch4.test.cjs`)
+- `npm run test:7009` : PASS 28 / 28 (`course7009-ch1..ch5.test.cjs`)
 - `npm run test:dv09` : PASS 108 / 108
 - `npm run build`     : PASS (`electron-vite build`: main, preload, renderer in `out/`)
-- `npm test`          : 1007 / 1009 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
+- `npm test`          : 1012 / 1014 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
   * `tests/dv09-audit.test.cjs` needs `pdf_om.txt` (gitignored extracted DV-09 text, not present in this checkout).
   * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
     (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in
     `engine/securityTargets.ts` (failed before this session too).
 - Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7); Module 2 re-verified 19 / 19 through
-  the authentic DeltaV screens (section 8); Module 3 Workshop 1 re-verified 15 / 15 through `Course7009ControlStudio`
-  (section 8A); **Module 4 re-verified 63 / 63 through `Course7009AnalogStudio`, `ExplorerDisplay`, `OperateDv09`, and
-  `Course7009AlarmHelpUi` with zero `window.alert` dialogs (section 8B)**.
+  the authentic DeltaV screens (section 8); Module 3 re-verified 43 / 43 through the UI (sections 8A/8D); Module 4
+  re-verified 63 / 63 through `Course7009AnalogStudio`, `ExplorerDisplay`, `OperateDv09`, and `Course7009AlarmHelpUi`
+  (sections 8B/8D); **Module 5 re-verified 8 / 8 through `Course7009ControllerUi`, `LibraryExplorer`,
+  `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` with zero `window.alert` dialogs (section 8E)**.
 
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
-- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), and 4 (commit `2a202a4` + expanded 47-page Study Guide
-  commit)** are complete, committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite against their DeltaV screens.
-- **NEXT UP FOR OPUS / CONTINUATION: Module 5 - Cold Restart (starts on PDF p. 225)** in
+- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), and 5 (Module 5
+  commit)** are complete, committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite.
+- **NEXT UP: Module 6 - DeltaV Motor Control (starts on PDF p. 238)** in
   `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * Objectives: Define Cold Restart and the `Restore parameter values after restart` option; `Workshop - Controller Cold
-    Restart` (pp. 233 - 236).
-  * Key Module 5 details to inspect in the PDF before building:
-    1. `CTLR > Properties > Controller` tab: Always Disabled / Always Enabled (maximum time) / Enabled Within A Time
-       Limit (`Days 0-30`, `Hours 0-23`, `Minutes 0-59`) — set Cold Restart to 5 minutes (Step 1).
-    2. Step 2 ("Download the Changed Setup Data for the controller(s)"): right-click `CTLR > Download ▸ Changed Setup
-       Data` (currently disabled in `download7009Items` inside `src/renderer/src/components/LibraryExplorer.tsx`, lines
-       213-223) — implement & wire for Module 5.
-    3. Steps 3 & 8: remove/restore controller power (simulated controller power cycle / cold restart timer check).
-    4. Steps 4 - 7: verify `Restore parameter values after restart` on `LEVEL-101` and `CAS_SP` (already persisted in
-       `Course7009ControlStudio.tsx` `ModulePropsDialog` General tab -> `setModuleGeneral`; verify live cold-restart
-       behavior in engine + checks + workshops!).
-    5. Add `Course7009` Module 5 workshop/checks (`course7009Ch5Workshops.ts` / `course7009Ch5Checks.ts` or check
-       `course7009Registry.ts` + `course7009.ts`), add `tests/course7009-ch5.test.cjs`, add `studyguide7009/source/50-module5.html`,
-       and rebuild PDF (`Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue; npm run guide:7009`,
-       `BypassSandbox: true` on Windows).
+  * Objectives: Identify motor template (`Library > Module Templates > Motors-2State`), define state masks
+    (`STATE_MASKS`), Named Sets (`Setup > Named Sets`, e.g., `mtr2-sp`), device options, and condition expressions.
+  * Workshops in Module 6: `Creating MTR-102` and `Optional Workshop - XV-OPTION`.
+  * Follow the same pattern: read the Module 6 PDF slides + screenshot UI layouts first, map against existing DV-09
+    motor studio (`Dv09LoopStudio.tsx` / `dv09Loops.ts`), gate any new screens cleanly on `course === '7009'`, add
+    `course7009Ch6Workshops.ts` / `course7009Ch6Checks.ts` + `tests/course7009-ch6.test.cjs` +
+    `studyguide7009/source/60-module6.html`, rebuild PDF, and verify end-to-end in Electron + Vite!
 - **Important UI / Test Harness Notes (saved from Module 3 & 4 walkthroughs)**:
   * Preview + Electron: run Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) + Electron outside
     Windows sandbox (`BypassSandbox: true`; e.g. `scratch/m3/run_with_vite.cjs <script>`).
@@ -647,3 +679,15 @@ G. HOW TO CHECK A PORT
   prefix for every store - see section 10). Example walkthrough scripts of 2026-12-11 (Electron + Vite, screenshots)
   are outside the repo in the agent scratch folder `brain/a3b408b9-.../scratch/m3/` (`run_with_vite.cjs`,
   `ws1_studio.cjs`).
+
+H. MODULE 5 COLD RESTART & PARAMETER PROPERTIES
+- `engine/course7009M5.ts`: isolates Class 7009 Changed Setup Data download (`downloadChangedSetupData7009`), controller
+  NVM snapshot + restore (`removeControllerPower7009` / `restoreControllerPower7009`), and `setInputParameterProps`.
+- `components/LibraryExplorer.tsx` + `ControllerUi.tsx` + `Course7009ControllerUi.tsx`: `Changed Setup Data` passes an
+  optional `setupData` callback in `download7009Items` so Class `7009` controllers open `Course7009DownloadDialog`
+  with `setupOnly` (leaves DV-09 / 7016 untouched).
+- `displays/PhysicalNetworkDisplay.tsx`: `course7009` gate routes `Power Loss` and `Restore Power` to `course7009M5.ts`
+  so downloaded cold restart memory and `dv09Cm` parameter NVM restoration work without touching `7016`/`DV-09` AO
+  managed lifecycle.
+- `displays/Course7009AnalogStudio.tsx`: `ParamPropsDialog` and `ParamValueDialog` handle double-clicking module-level
+  input parameters (`CAS_SP`) in Edit vs On-Line mode.

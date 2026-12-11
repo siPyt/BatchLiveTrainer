@@ -1,0 +1,97 @@
+<h2 data-toc="Module 5 · Cold Restart">Module 5 · Cold Restart</h2>
+<p class="ref">Course pages 225 to 237 · Trainer workshops: <code>7009-ch5-reading</code>, <code>7009-ch5-coldrestart</code> (steps <code>7009-5a-1</code> to <code>7009-5a-8</code>)</p>
+
+<h3 data-toc="The big picture">The big picture: what happens when a controller loses power</h3>
+<p>A DeltaV controller keeps its running configuration (modules, I/O definitions, live values) in working memory. If the power supply drops out, that memory is gone. Two questions decide what the plant sees when power comes back:</p>
+<ol>
+  <li><b>Does the controller come back by itself?</b> That is <b>Cold Restart</b>, a controller setting.</li>
+  <li><b>If it does, which values do the modules start with?</b> That is <b>Restore parameter value(s) after restart</b>, a module and parameter setting.</li>
+</ol>
+<div class="diagram">Power lost ──► controller stops; all its I/O goes BAD; Explorer/Diagnostics show it not communicating
+                 │
+Power back within the cold restart time?
+   ├─ yes ─► controller commissions and downloads itself from COLD RESTART MEMORY
+   │           ├─ parameter with module AND parameter "Restore" checked ─► value saved in NVM (last running value)
+   │           └─ every other parameter ─────────────────────────────────► configured (database) value
+   └─ no ──► controller comes back decommissioned with no configuration ─► commission and download it again</div>
+
+<h3 data-toc="Cold Restart settings">Cold Restart settings (pp 228 to 230)</h3>
+<p>Cold Restart lets a controller restart after a power failure <b>without anyone touching it and without any other device on the network</b> (no ProfessionalPLUS needed). It is set on <b class="ui">CTLR ▸ Properties ▸ Controller</b> tab, in the box under Identify:</p>
+<table>
+  <tr><th>Cold Restart option</th><th>What happens when power returns</th><th>When you would pick it</th></tr>
+  <tr><td><b>Always Disabled</b></td><td>Never restarts by itself. The controller comes back decommissioned and empty; an engineer must commission and download it.</td><td>Where an unattended restart could be unsafe and a person must check the plant first.</td></tr>
+  <tr><td><b>Always Enabled (maximum time)</b></td><td>Always restarts from its cold restart memory, however long it was off.</td><td>Simple utilities where restarting with the last configuration is always acceptable.</td></tr>
+  <tr><td><b>Enabled Within A Time Limit</b> (Days 0–30, Hours 0–23, Minutes 0–59)</td><td>Restarts only if power returns in less than <i>or equal to</i> the time limit.</td><td>Most processes: a short dip is ridden through, but after a long outage the plant state has changed too much to resume blindly.</td></tr>
+</table>
+<div class="box why"><span class="label">Why a time limit is the usual choice</span>
+After a 30-second blip, tanks, valves and pumps are roughly where they were, so resuming automatically is helpful. After two hours, a tank may have drained, a reaction may have cooled, or maintenance may have started. Restarting with old setpoints could then do the wrong thing. The time limit draws the line between "resume" and "someone has to look at this first". The course also recommends a <b>UPS</b> between the AC supply and the controller's power supply so that short dips never reach the controller at all.</div>
+<div class="box why"><span class="label">Why the setting must be downloaded (Changed Setup Data)</span>
+Cold Restart is <i>controller setup data</i>. Changing it in Explorer only changes the configuration database; the controller acts on the value in its own memory. That is why Step 2 downloads the <b>Changed Setup Data</b>. Until then the controller shows the blue download triangle and still uses the old setting. In the trainer, if you skip Step 2 and cut the power, the controller comes back decommissioned because its memory still says Always Disabled. Changed Setup Data sends only the setup data (cold restart, redundancy, hardware alarms, time sync), not I/O or modules. That makes it safe to send to a running controller.</div>
+
+<h3 data-toc="Restore parameter value after restart">Restore parameter value after restart (pp 231 to 232)</h3>
+<p>When a controller cold restarts, it rebuilds its modules from cold restart memory, which holds the <b>configuration</b> (the downloaded values). An operator's on-line changes since then (for example a new <code>CAS_SP</code>) would be lost. To keep a value, <b>both</b> switches must be on:</p>
+<ul>
+  <li><b>Module level:</b> <b class="ui">Properties ▸ General ▸ Restore parameter values after restart</b> (in Control Studio).</li>
+  <li><b>Parameter level:</b> <b class="ui">CAS_SP Properties ▸ Restore parameter value after restart</b>.</li>
+</ul>
+<p>Then the controller keeps the parameter's current value in <b>non-volatile memory (NVM)</b> and puts it back after the restart. Function block parameters that support the feature do it automatically once the module switch is on. For the AO block these are <code>BAD_MASK</code>, <code>CAS_IN</code>, <code>IO_OPTS</code>, <code>PV_SCALE</code>, <code>RCAS_IN</code>, <code>SHED_OPT</code>, <code>SHED_TIME</code>, <code>SIMULATE</code>, <code>SP_HI_LIM</code>, <code>SP_LO_LIM</code>, <code>SP_RATE_DN</code>, <code>SP_RATE_UP</code> and <code>XD_SCALE</code>.</p>
+<div class="box why"><span class="label">Why two switches instead of one</span>
+Restoring a value is not always safe. An operator's last setpoint may be fine to resume. A command such as "open the drain valve" may not be safe at all after an unknown outage. The module switch says "this module is allowed to restore". The parameter switch picks exactly which values. The engineer decides per value which ones come back as they were and which come back as configured.</div>
+<div class="box sim"><span class="label">How the trainer models it</span>
+The trainer saves module parameter values (such as <code>CAS_SP</code>) as the NVM copy at the moment you click <b class="ui">Power Loss</b>. On <b class="ui">Restore Power</b> it compares the outage time with the cold restart time last downloaded to the controller. Each decision is written to the Event Journal, e.g. <code>LEVEL-101/CAS_SP = 0 (configured value) after the cold restart of CTLR</code> or <code>LEVEL-101/CAS_SP restored to 550 from NVM</code>. The configured value is the <b class="ui">Value</b> in <b class="ui">CAS_SP Properties</b> (0 unless you change it). Only <code>CAS_SP</code>, the parameter the workshop asks about, is restored or reset. Other values, such as <code>XV-101</code>'s valve command, keep running as they were.</div>
+
+<h3 data-toc="Module 5 key terms">Key terms</h3>
+<p><b>Cold Restart:</b> the controller's automatic recommission and download from its own memory after a power failure. <b>Cold restart memory:</b> the configuration the controller keeps to rebuild itself. <b>Time limit:</b> the longest outage after which it still restarts. <b>Changed Setup Data:</b> a download of only the controller setup data. <b>NVM (non-volatile memory):</b> memory that survives power loss, where restorable current values are kept. <b>Restore parameter value(s) after restart:</b> the module-level and parameter-level switches that bring a current value back instead of the configured value.</p>
+
+<h3 data-toc="Workshop: Controller Cold Restart">Workshop: Controller Cold Restart (pp 233 to 236)</h3>
+<p>Before you start, you need Module 2 (CTLR commissioned and downloaded) and Module 4 Workshop 1 (<code>LEVEL-101</code> with <code>CAS_SP</code> wired to <code>AO1</code>, downloaded). Power is removed and restored on the <b class="ui">Physical Network</b> page (the top-ribbon button, or <b class="ui">Utilities ▸ 🖧 Physical Network</b>). It stands in for pulling the controller's power plug.</p>
+<ol class="steps">
+  <li><span class="sid">7009-5a-1</span>In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Physical Network ▸ Control Network</b>, right-click <b class="ui">CTLR ▸ Properties</b>, and open the <b class="ui">Controller</b> tab. Set <b class="ui">Cold Restart</b> = <i>Enabled Within A Time Limit</i>, <b class="ui">Days</b> 0, <b class="ui">Hours</b> 0, <b class="ui">Minutes</b> 5, and click <b class="ui">OK</b>.
+    <span class="expect">A blue download triangle appears on <code>CTLR</code>: the database now differs from the controller.</span></li>
+  <li><span class="sid">7009-5a-2</span>Right-click <b class="ui">CTLR ▸ Download ▸ Changed Setup Data</b>. In <b class="ui">Confirm Download</b> click <b class="ui">Yes</b>, wait for <i>Download complete</i>, and click <b class="ui">Close</b>.
+    <span class="expect">The blue triangle on <code>CTLR</code> clears. The Event Journal shows <code>Changed Setup Data downloaded to CTLR (cold restart: Within 0 d 0 h 5 min)</code>.</span></li>
+  <li><span class="sid">7009-5a-3</span>Open <b class="ui">Physical Network</b>. DeltaV Explorer floats on top, so minimize it with <b class="ui">_</b> if it covers the page. On the <code>CTLR</code> panel click <b class="ui">Power Loss</b>. The panel shows <i>POWER OFF for N s</i>. After about 45 seconds click <b class="ui">Restore Power</b>.
+    <span class="expect">While power is off, a critical <code>CTLR — CONTROLLER FAILED</code> alarm appears on the Alarm Banner, <code>CTLR</code> is <i>not communicating</i> in Explorer, Diagnostics shows its integrity as BAD, and LEVEL-101's I/O goes Bad. After Restore Power the panel shows <i>Last power return: … cold restart (Power returned within the cold restart time limit)</i>, and <code>CTLR</code> is commissioned and configured again. <code>CAS_SP</code> is back at its configured value (0), not the value it had before.</span></li>
+  <li><span class="sid">7009-5a-4</span>Right-click <b class="ui">LEVEL-101 ▸ Open ▸ Open with Control Studio</b>. Click <b class="ui">Properties</b> on the Home ribbon. On the <b class="ui">General</b> tab check <b class="ui">Restore parameter values after restart</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-5a-5</span>Double-click the <code>CAS_SP</code> box on the diagram (or its row in the Parameter View). In <b class="ui">CAS_SP Properties</b> check <b class="ui">Restore parameter value after restart</b> and click <b class="ui">OK</b>. Leave <b class="ui">Value</b> as it is.</li>
+  <li><span class="sid">7009-5a-6</span>Click <b class="ui">Save</b> (💾), then <b class="ui">Download</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>. ("Without uploading any parameters" means you just download; don't pull the on-line values back into the database first.)</li>
+  <li><span class="sid">7009-5a-7</span>Click <b class="ui">On-Line</b>, double-click <code>CAS_SP</code>, type <code>550</code> in <b class="ui">On-line value</b>, and click <b class="ui">OK</b>. (You can also write 550 from the <code>CAS_SP</code> datalink on <code>Tank101</code> in DeltaV Operate Run with <b class="ui">Apply Value</b>.)
+    <span class="expect"><code>CAS_SP</code> shows 550 beside its box, and <code>LI-101</code> follows it up to 550 gal.</span></li>
+  <li><span class="sid">7009-5a-8</span>On <b class="ui">Physical Network</b> click <b class="ui">Power Loss</b> on <code>CTLR</code>, wait about 30 seconds, and click <b class="ui">Restore Power</b>.
+    <span class="expect"><code>CAS_SP</code> is 550 again. The Event Journal shows <code>LEVEL-101/CAS_SP restored to 550 from NVM after the cold restart of CTLR</code>.</span></li>
+</ol>
+<div class="box stuck"><span class="label">If you get stuck</span>
+<ul>
+  <li><b>Changed Setup Data says the I/O configuration also changed:</b> you edited channels since the last download. Use <b class="ui">Download ▸ Controller</b> (a total download) instead.</li>
+  <li><b>CTLR came back decommissioned after Step 3:</b> either Step 2 was not done (the controller still had <i>Always Disabled</i>), or power was off longer than 5 minutes. Commission CTLR again (drag it from Decommissioned Nodes onto the Control Network), download the Control Network, and download your modules.</li>
+  <li><b>CAS_SP went back to 0 after Step 8:</b> one of the two Restore boxes is not checked, or LEVEL-101 was not saved and downloaded after checking them (Step 6).</li>
+  <li><b>On-line value is refused:</b> LEVEL-101 must be downloaded and CTLR must be powered and communicating.</li>
+</ul></div>
+
+<h3 data-toc="Workshop questions answered">The workshop questions answered</h3>
+<table>
+  <tr><th>Question (course)</th><th>Answer</th></tr>
+  <tr><td>Step 3: What visual indications do you see in DeltaV Explorer / Diagnostics?</td><td>The controller stops communicating. Explorer shows it as not communicating, Diagnostics shows its integrity as BAD, and every module using its I/O shows Bad status until power returns.</td></tr>
+  <tr><td>Will the controller come back up commissioned? Why or why not?</td><td>Yes. Cold Restart is enabled for 5 minutes, that setting was downloaded (Step 2), and power came back in 45 seconds, which is within the limit.</td></tr>
+  <tr><td>Will it come back configured? What is the on-line value of CAS_SP?</td><td>Yes, it downloads itself from cold restart memory. <code>CAS_SP</code> comes back with its <b>configured</b> value (0 in this database, 500 in the course's example), because Restore is not yet enabled.</td></tr>
+  <tr><td>Step 8: What happened to the real-time value of CAS_SP?</td><td>It came back as 550, the value it had before the power loss, restored from NVM because both Restore options are on.</td></tr>
+  <tr><td>What would happen if power is not restored within the configured time limit?</td><td>The controller does not cold restart. It comes back decommissioned with no configuration and must be commissioned and downloaded again before it controls anything.</td></tr>
+</table>
+
+<h3 data-toc="Module 5 self-check">Self-check</h3>
+<div class="qa"><ol>
+  <li>Why does Cold Restart work "without any other device present on the network"?</li>
+  <li>You set Cold Restart to 5 minutes but skip Changed Setup Data. Power is off for 1 minute. What happens and why?</li>
+  <li>Why is Changed Setup Data a safer download than a total download on a running controller?</li>
+  <li>Which two boxes must be checked for <code>CAS_SP</code> to keep its on-line value through a cold restart, and where are they?</li>
+  <li>Why might an engineer deliberately leave a parameter without Restore?</li>
+  <li>Why does the course recommend a UPS even when Cold Restart is enabled?</li>
+</ol></div>
+<div class="answers"><b>Answers</b><ol>
+  <li>The controller rebuilds itself from its own cold restart memory; it does not need ProfessionalPLUS or a workstation to download it.</li>
+  <li>It comes back decommissioned. The controller only knows the setting that was downloaded to it, which was still Always Disabled.</li>
+  <li>It sends only controller setup data (cold restart, redundancy, alarms, time sync), so running modules and I/O are not reloaded or reset.</li>
+  <li>Module level: Control Studio <b>Properties ▸ General ▸ Restore parameter values after restart</b>. Parameter level: <b>CAS_SP Properties ▸ Restore parameter value after restart</b>. Then save and download.</li>
+  <li>After an unknown outage the old value may no longer be safe (for example a command to open a valve), so returning to the configured value is the safer start.</li>
+  <li>So that short power dips never stop the controller at all. Cold Restart only shortens the recovery after the controller has already stopped.</li>
+</ol></div>

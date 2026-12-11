@@ -378,7 +378,8 @@ interface StoreState extends PlantState {
   identifyController: (tag: string, identifying: boolean) => boolean
   autoSenseController: (tag: string) => boolean
   simulateControllerPowerLoss: (tag: string) => boolean
-  restoreControllerPower: (tag: string) => boolean
+  /** opts (Course 7009 Module 5): the cold restart time in the controller's memory (what was last downloaded) and, for tests, a fixed outage length. */
+  restoreControllerPower: (tag: string, opts?: { coldRestartMinutes?: number; outageMinutes?: number }) => boolean
   /** Simulate a loose/removed CHARM on a baseplate channel. */
   pullCharm: (baseplateId: string, slot: number) => void
   reinsertCharm: (baseplateId: string, slot: number) => void
@@ -1815,7 +1816,7 @@ export const useStore = create<StoreState>((set, get) => ({
     return poweredDown
   },
 
-  restoreControllerPower: (tag) => {
+  restoreControllerPower: (tag, opts) => {
     if (!useSecurity.getState().requireLock('DIAGNOSTIC', `Restore power to controller ${tag}`)) return false
     let restored = false
     let coldRestartSucceeded = false
@@ -1824,8 +1825,8 @@ export const useStore = create<StoreState>((set, get) => ({
     set((s) => {
       const c = s.hardware.controllers[tag]
       if (!c || c.powerDownAt === null) return {}
-      outageMinutes = Math.max(0, (Date.now() - c.powerDownAt) / 60_000)
-      decision = coldRestartDecision(c.coldRestartMinutes, outageMinutes)
+      outageMinutes = opts?.outageMinutes ?? Math.max(0, (Date.now() - c.powerDownAt) / 60_000)
+      decision = coldRestartDecision(opts?.coldRestartMinutes ?? c.coldRestartMinutes, outageMinutes)
       coldRestartSucceeded = decision.restart
       restored = true
       const modules = { ...s.modules }

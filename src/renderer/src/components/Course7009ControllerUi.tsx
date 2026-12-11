@@ -10,6 +10,7 @@ import {
 } from '../engine/coldRestart'
 import { CHANNEL_TYPE_LABEL, autoSense7009Controller, configureChannel7009, controllerMacAddress, downloadControlNetwork, downloadLogLines, setControllerGeneral, verifyControlNetwork } from '../engine/course7009M2'
 import { downloadControllerTotal, verifyControllerConfig } from '../engine/controllerConfig'
+import { downloadChangedSetupData7009 } from '../engine/course7009M5'
 
 // Course 7009 Module 2 controller screens as DeltaV Explorer draws them: Identify (slide 71), commissioning Properties (slide 73),
 // Auto-sense I/O cards (slide 76) and the channel Properties of the Traditional DST workshop (slide 88).
@@ -316,8 +317,9 @@ const DOWNLOAD_STEPS = ['Creating Log File', 'Performing Upload Checks', 'Perfor
 const STEP_MS = 280
 
 /** Download > Control Network (slide 104) or a controller's Download > Controller: Confirm Total Download (slide 100), then
- *  Downloading Selected Objects (slide 101). Without a controller the whole Control Network is downloaded. */
-export function Course7009DownloadDialog({ controller, onClose }: { controller?: string; onClose: () => void }): JSX.Element {
+ *  Downloading Selected Objects (slide 101). Without a controller the whole Control Network is downloaded.
+ *  setupOnly (Module 5 Step 2): the controller's Download > Changed Setup Data. */
+export function Course7009DownloadDialog({ controller, setupOnly, onClose }: { controller?: string; setupOnly?: boolean; onClose: () => void }): JSX.Element {
   const [verify, setVerify] = useState(true)
   const [run, setRun] = useState<{ verified: boolean; log: string[] } | null>(null)
   const [step, setStep] = useState(0)
@@ -330,7 +332,11 @@ export function Course7009DownloadDialog({ controller, onClose }: { controller?:
   }, [run, step])
 
   const yes = (): void => {
-    if (controller) {
+    if (controller && setupOnly) {
+      const r = downloadChangedSetupData7009(controller)
+      if (!r.ok) { setError(r.error); return }
+      setRun({ verified: false, log: r.log })
+    } else if (controller) {
       const problems = verify ? verifyControllerConfig(controller).problems : []
       const r = downloadControllerTotal(controller)
       if (!r.ok) { setError(r.error); return }
@@ -346,19 +352,19 @@ export function Course7009DownloadDialog({ controller, onClose }: { controller?:
 
   if (!run) {
     return (
-      <SimulatorDialog className="module-download-dialog w10-sheet w10-confirm-dl" label="Confirm Total Download" onClose={onClose}>
+      <SimulatorDialog className="module-download-dialog w10-sheet w10-confirm-dl" label={setupOnly ? 'Confirm Download' : 'Confirm Total Download'} onClose={onClose}>
         <div className="cdl-warn">
           <svg width="32" height="30" viewBox="0 0 32 30" aria-hidden="true"><path d="M16 1.5 L31 28.5 H1 Z" fill="#f7b500" stroke="#c98a00" strokeLinejoin="round" />
             <rect x="14.5" y="10" width="3" height="10" rx="1" fill="#000" /><circle cx="16" cy="24" r="1.8" fill="#000" /></svg>
-          <p role="alert">WARNING: Performing a Total download may affect the control of your process.</p>
+          <p role="alert">{setupOnly ? 'This sends the changed setup data (cold restart, redundancy, hardware alarms, time sync) to the controller.' : 'WARNING: Performing a Total download may affect the control of your process.'}</p>
         </div>
-        <p>You should ensure that all safety precautions have been followed before downloading and that the desired options are checked below.
-          Note that downloading will distribute some set-up data to all workstations.</p>
-        <div className="cdl-target">This will download <b>&apos;{controller ?? 'Control Network'}&apos;</b> and any subordinate objects.</div>
-        <fieldset className="w10-group cdl-options"><legend>Download Options</legend>
+        {!setupOnly && <p>You should ensure that all safety precautions have been followed before downloading and that the desired options are checked below.
+          Note that downloading will distribute some set-up data to all workstations.</p>}
+        <div className="cdl-target">{setupOnly ? <>This will download the changed setup data of <b>&apos;{controller}&apos;</b>. I/O and control modules are not downloaded.</> : <>This will download <b>&apos;{controller ?? 'Control Network'}&apos;</b> and any subordinate objects.</>}</div>
+        {!setupOnly && <fieldset className="w10-group cdl-options"><legend>Download Options</legend>
           <label className="w10-check w10-check-tight"><input type="checkbox" aria-label="Verify the configuration" checked={verify} onChange={e => setVerify(e.target.checked)} />
             <span>Verify the configuration</span></label>
-        </fieldset>
+        </fieldset>}
         {error && <W10ErrorBox error={error} onClose={() => setError(null)} />}
         <p className="cdl-question">Are you sure you want to download?</p>
         <div className="cdl-buttons">

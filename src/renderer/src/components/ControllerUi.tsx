@@ -15,7 +15,7 @@ import { Course7009ChannelProps, Course7009CommissionSheet, Course7009Controller
 // controller's Properties > Controller tab holds Cold Restart (pp 1-62 .. 1-64).
 
 export type CtlDialog = { t: 'props'; tag: string } | { t: 'commission'; tag: string } | { t: 'sense'; tag: string }
-  | { t: 'channel'; cardId: string; channel: number } | { t: 'download'; tag: string } | null
+  | { t: 'channel'; cardId: string; channel: number } | { t: 'download'; tag: string } | { t: 'setupData'; tag: string } | null
 export const useCtlUi = create<{ dlg: CtlDialog; open: (d: NonNullable<CtlDialog>) => void; close: () => void }>(set => ({ dlg: null, open: dlg => set({ dlg }), close: () => set({ dlg: null }) }))
 
 const Err = ({ error }: { error: string | null }): JSX.Element | null => (error ? <p role="alert" className="lib-dlg-error">{error}</p> : null)
@@ -221,6 +221,7 @@ export function ControllerDialogHost(): JSX.Element | null {
       ? <Course7009ChannelProps key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />
       : <ChannelDialog key={`${dlg.cardId}/${dlg.channel}`} cardId={dlg.cardId} channel={dlg.channel} onClose={close} />)}
     {dlg?.t === 'download' && (c7009 ? <Course7009DownloadDialog key={dlg.tag} controller={dlg.tag} onClose={close} /> : <DownloadDialog key={dlg.tag} tag={dlg.tag} onClose={close} />)}
+    {dlg?.t === 'setupData' && c7009 && <Course7009DownloadDialog key={`setup-${dlg.tag}`} controller={dlg.tag} setupOnly onClose={close} />}
     {!c7009 && identified.map(tag => <IdentifyPopup key={tag} tag={tag} />)}
   </>
 }

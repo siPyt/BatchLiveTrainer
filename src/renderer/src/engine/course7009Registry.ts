@@ -9,10 +9,12 @@ import { COURSE_7009_CHAPTER1 } from './course7009Ch1Workshops'
 import { COURSE_7009_CHAPTER2 } from './course7009Ch2Workshops'
 import { COURSE_7009_CHAPTER3 } from './course7009Ch3Workshops'
 import { COURSE_7009_CHAPTER4 } from './course7009Ch4Workshops'
+import { COURSE_7009_CHAPTER5 } from './course7009Ch5Workshops'
 import { checkCourse7009Ch1 } from './course7009Ch1Checks'
 import { checkCourse7009Ch2 } from './course7009Ch2Checks'
 import { checkCourse7009Ch3 } from './course7009Ch3Checks'
 import { checkCourse7009Ch4 } from './course7009Ch4Checks'
+import { checkCourse7009Ch5 } from './course7009Ch5Checks'
 
 export interface Course7009Ctx {
   main: ReturnType<typeof useStore.getState>
@@ -34,7 +36,8 @@ export const COURSE_7009_CHAPTERS: Course7009Chapter[] = [
   { number: 1, prefix: '7009-ch1-', module: COURSE_7009_CHAPTER1, check: ctx => checkCourse7009Ch1(ctx.main.eventLog, ctx.pictures) },
   { number: 2, prefix: '7009-ch2-', module: COURSE_7009_CHAPTER2, check: ctx => checkCourse7009Ch2(ctx.main.areas, ctx.main.hardware, ctx.main.eventLog, ctx.subscribedAreas) },
   { number: 3, prefix: '7009-ch3-', module: COURSE_7009_CHAPTER3, check: ctx => checkCourse7009Ch3(ctx) },
-  { number: 4, prefix: '7009-ch4-', module: COURSE_7009_CHAPTER4, check: ctx => checkCourse7009Ch4(ctx) }
+  { number: 4, prefix: '7009-ch4-', module: COURSE_7009_CHAPTER4, check: ctx => checkCourse7009Ch4(ctx) },
+  { number: 5, prefix: '7009-ch5-', module: COURSE_7009_CHAPTER5, check: ctx => checkCourse7009Ch5(ctx) }
 ]
 
 export const course7009ChapterFor = (workshopId: string): Course7009Chapter | undefined =>

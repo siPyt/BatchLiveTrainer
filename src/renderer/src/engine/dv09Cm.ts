@@ -28,8 +28,9 @@ export interface Dv09Cm {
   /** Configuration signature at the last Save and at the last Download to the controller. */
   saved?: string
   deployed?: string
-  /** Chapters 4-6 (analog, motor and regulatory modules): Special Items input parameters and the wires of the diagram. */
-  params?: { name: string; type: 'Floating Point' }[]
+  /** Chapters 4-6 (analog, motor and regulatory modules): Special Items input parameters and the wires of the diagram.
+   *  Course 7009 Module 5 adds the parameter Properties: restore (Restore parameter value after restart) and the configured value. */
+  params?: { name: string; type: 'Floating Point'; restore?: boolean; value?: number }[]
   wires?: { from: string; to: string }[]
   /** Module Properties > General / Displays (chapter 4 pp 4-12, 4-13; chapter 5 p5-15 Detail). */
   restoreAfterRestart?: boolean

@@ -26,6 +26,7 @@ import {
   type Controller
 } from '../engine/hardware'
 import { askConfirm } from '../components/AppNotices'
+import { removeControllerPower7009, restoreControllerPower7009 } from '../engine/course7009M5'
 
 // DeltaV Explorer "Physical Network" view: Controller -> I/O Carrier (CIOC)
 // -> CHARM Baseplate -> CHARM (one field signal per CHARM, auto-characterized).
@@ -46,8 +47,12 @@ export function PhysicalNetworkDisplay(): JSX.Element {
   const createController = useStore((s) => s.createController)
   const failController = useStore((s) => s.failController)
   const restoreController = useStore((s) => s.restoreController)
-  const openPowerLoss = useStore((s) => s.simulateControllerPowerLoss)
-  const restorePower = useStore((s) => s.restoreControllerPower)
+  const course7009 = useUi((s) => s.course) === '7009'
+  const storePowerLoss = useStore((s) => s.simulateControllerPowerLoss)
+  const storeRestorePower = useStore((s) => s.restoreControllerPower)
+  // Class 7009 Module 5: power cycles go through course7009M5 (downloaded cold restart time, NVM restore of module parameters).
+  const openPowerLoss = (tag: string): boolean => (course7009 ? removeControllerPower7009(tag) === null : storePowerLoss(tag))
+  const restorePower = (tag: string): boolean => (course7009 ? restoreControllerPower7009(tag) === null : storeRestorePower(tag))
   const modules = useStore((s) => s.modules)
   const [createOpen, setCreateOpen] = useState(false)
   const [newTag, setNewTag] = useState('')
@@ -332,7 +337,7 @@ function ControllerPanel({
   }
 
   const downMessage = c.powerDownAt !== null
-    ? 'POWER OFF — all bound I/O is BAD'
+    ? `POWER OFF for ${Math.floor((Date.now() - c.powerDownAt) / 1000)} s — all bound I/O is BAD`
     : !c.commissioned
       ? 'DECOMMISSIONED — all bound I/O is BAD'
       : down

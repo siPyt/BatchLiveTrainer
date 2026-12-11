@@ -17,6 +17,8 @@ import {
   BlockIcon, Cs7Chrome, Cs7ParameterView, DND, DownloadFlow, ErrorBox, FilterDialog, IO_PALETTE, IoBrowse, ModulePropsDialog, NOT_IN_WORKSHOP,
   PALETTE_AFTER, PALETTE_BEFORE, PaletteHead, ParamSheet, channelPath, type Cs7ParamRow, type Cs7Tab
 } from './Course7009ControlStudio'
+import { setInputParameterProps } from '../engine/course7009M5'
+import { aoOperatorError } from '../engine/moduleLifecycle'
 import type { AlarmType, AnalogIndicator, AnalogOutputModule } from '../engine/types'
 
 // Course 7009 Module 4 (slides 165 - 175): Control Studio for LEVEL-101 (New > Control Module, then Analog Output AO1 + Input
@@ -29,6 +31,7 @@ type Sel = null | 'AO1' | 'AI1' | 'CAS_SP' | string
 type Dialog =
   | { t: 'filter' } | { t: 'assign' } | { t: 'props' } | { t: 'download' } | { t: 'param' } | { t: 'customAlarm' }
   | { t: 'io' } | { t: 'scale' } | { t: 'value'; name: string } | { t: 'alarms' }
+  | { t: 'paramProps'; name: string } | { t: 'paramValue'; name: string }
   | { t: 'msg'; text: string }
 
 const SPECIAL_ITEMS = ['Input Parameter', 'Output Parameter', 'Internal Read Parameter', 'Internal Write Parameter', 'Text Box']
@@ -142,10 +145,10 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
       { name: 'SIMULATE_IN', groups: ['Connectors'], edit: '', live: '' }
     ]
   } else if (sel && ao?.parameters[sel]) {
-    rows = [{ name: 'CV', groups: ['Common Configuration', 'On-line'], edit: '0', live: num(ao.parameters[sel].value) }]
+    rows = [{ name: 'CV', groups: ['Common Configuration', 'On-line'], edit: String(params.find(p => p.name === sel)?.value ?? 0), live: num(ao.parameters[sel].value) }]
   } else {
     rows = [
-      ...params.map(p => ({ name: p.name, groups: ['Common Configuration', 'On-line'], edit: '0', live: num(ao?.parameters[p.name]?.value) })),
+      ...params.map(p => ({ name: p.name, groups: ['Common Configuration', 'On-line'], edit: String(p.value ?? 0), live: num(ao?.parameters[p.name]?.value) })),
       { name: 'BAD_ACTIVE', groups: ['On-line'], edit: '', live: (ao?.bad || ai?.pvBad) ? 'True' : 'False' },
       { name: 'EXEC_TIME', groups: ['On-line'], edit: '', live: running ? '16' : '0' },
       { name: 'MSTATE', groups: ['On-line'], edit: '', live: running ? 'In Service' : 'Not Downloaded' },
@@ -154,6 +157,9 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
     ]
   }
   const openParam = (name: string): void => {
+    // Module 5 (slides 231, 235): a module parameter such as CAS_SP opens its Properties in Edit mode, its value on-line.
+    const param = !ao ? undefined : sel === null ? params.find(p => p.name === name)?.name : sel && ao.parameters[sel] && name === 'CV' ? sel : undefined
+    if (param) { setDialog(online ? { t: 'paramValue', name: param } : { t: 'paramProps', name: param }); return }
     if (online) return
     if ((name === 'IO_OUT' && sel === 'AO1') || (name === 'IO_IN' && sel === 'AI1')) setDialog({ t: 'io' })
     else if ((name === 'PV_SCALE' && sel === 'AO1') || (name === 'OUT_SCALE' && sel === 'AI1')) setDialog({ t: 'scale' })
@@ -198,7 +204,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
   const paramBoxes = params.map((p, i) => {
     const top = ROW1_Y - 10 + i * 40
     return <div key={p.name} className={'cs7-param' + (sel === p.name ? ' selected' : '')} style={{ top, left: CX - BLOCK_W / 2 - 200 }} data-param-box={p.name}
-      onClick={e => { e.stopPropagation(); select(p.name) }}>
+      onClick={e => { e.stopPropagation(); select(p.name) }} onDoubleClick={e => { e.stopPropagation(); setDialog(online ? { t: 'paramValue', name: p.name } : { t: 'paramProps', name: p.name }) }}>
       <span>{p.name}</span>{online && <em>{num(ao?.parameters[p.name]?.value)}</em>}
       <span className={'cs7-param-pin' + (wiring === p.name ? ' on' : '')} data-pin={`${p.name}.OUT`} role="button" aria-label={`${p.name} output pin`}
         title="Drag or click, then click Cas_In on AO1 to connect"
@@ -343,6 +349,8 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
       {dialog?.t === 'value' && (ao || ai) && <LimitDialog tag={tag} name={dialog.name} onClose={() => setDialog(null)} />}
       {dialog?.t === 'alarms' && ai && <BlockAlarmsDialog tag={tag} m={ai} onClose={() => setDialog(null)} />}
       {dialog?.t === 'customAlarm' && <StudioCustomAlarmDialog hostTag={tag} typeNames={typeNames} onClose={() => setDialog(null)} />}
+      {dialog?.t === 'paramProps' && <ParamPropsDialog tag={tag} name={dialog.name} onClose={() => setDialog(null)} />}
+      {dialog?.t === 'paramValue' && <ParamValueDialog tag={tag} name={dialog.name} onClose={() => setDialog(null)} />}
     </Cs7Chrome>
   )
 }
@@ -531,6 +539,81 @@ function BlockAlarmsDialog({ tag, m, onClose }: { tag: string; m: AnalogIndicato
         <button type="button" className="w10-btn w10-default" onClick={ok}>OK</button>
         <button type="button" className="w10-btn" onClick={onClose}>Cancel</button>
         <button type="button" className="w10-btn" disabled title={NOT_IN_WORKSHOP}>Help</button>
+      </div>
+      {error && <ErrorBox text={error} onClose={() => setError(null)} />}
+    </SimulatorDialog>
+  )
+}
+
+/** Edit mode: double-click CAS_SP > "CAS_SP Properties" (Module 5 slides 231 and 235): name, type, category, the
+ *  "Restore parameter value after restart" box and the configured Value. Save and Download make the change take effect. */
+function ParamPropsDialog({ tag, name, onClose }: { tag: string; name: string; onClose: () => void }): JSX.Element {
+  const p = useDv09Cm(s => s.cms[tag]?.params?.find(x => x.name === name))
+  const [restore, setRestore] = useState(!!p?.restore)
+  const [value, setValue] = useState(String(p?.value ?? 0))
+  const [error, setError] = useState<string | null>(null)
+  const ok = (): void => {
+    const n = Number(value)
+    if (value.trim() === '' || !Number.isFinite(n)) { setError('Value must be a number.'); return }
+    if (restore === !!p?.restore && n === (p?.value ?? 0)) { onClose(); return }
+    const e = setInputParameterProps(tag, name, { restore, value: n })
+    if (e) setError(e); else onClose()
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog w10-sheet cs7-psheet" label={`${name} Properties`} onClose={onClose}>
+      <div className="cs7-ps-top">
+        <div className="cs7-ps-fields cs7-ps-edit">
+          <label>Parameter name:<input aria-label="Parameter name" disabled value={name} /></label>
+          <label>Parameter type:<select aria-label="Parameter type" disabled value="Floating point"><option>Floating point</option></select></label>
+          <label>Parameter category:<select aria-label="Parameter category" disabled value=""><option value="" /></select></label>
+          <label className="w10-check w10-check-tight"><input type="checkbox" aria-label="Restore parameter value after restart" checked={restore}
+            onChange={e => setRestore(e.target.checked)} /><span>Restore parameter value after restart</span></label>
+          <fieldset className="w10-group"><legend>Properties</legend>
+            <label className="cs7-ps-path">Value:<input aria-label="Value" value={value} onChange={e => setValue(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ok() } }} /></label>
+          </fieldset>
+        </div>
+        <div className="cs7-ps-buttons">
+          <button type="button" className="w10-btn w10-default" onClick={ok}>OK</button>
+          <button type="button" className="w10-btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="w10-btn" disabled title={NOT_IN_WORKSHOP}>Help</button>
+          <button type="button" className="w10-btn" disabled title={NOT_IN_WORKSHOP}>Filter...</button>
+        </div>
+      </div>
+      {error && <ErrorBox text={error} onClose={() => setError(null)} />}
+    </SimulatorDialog>
+  )
+}
+
+/** On-line: double-click CAS_SP writes its current (on-line) value in the controller (Module 5 Step 7). */
+function ParamValueDialog({ tag, name, onClose }: { tag: string; name: string; onClose: () => void }): JSX.Element {
+  const m = useStore(s => s.modules[tag])
+  const current = m?.type === 'AO' ? m.parameters[name]?.value : undefined
+  const [value, setValue] = useState(current === undefined ? '' : String(current))
+  const [error, setError] = useState<string | null>(null)
+  const ok = (): void => {
+    const s = useStore.getState()
+    const mod = s.modules[tag]
+    const n = Number(value)
+    if (value.trim() === '' || !Number.isFinite(n)) { setError('Value must be a number.'); return }
+    if (mod?.type !== 'AO' || !mod.parameters[name]) { setError(`${name} is not a parameter of ${tag}.`); return }
+    const blocked = aoOperatorError(mod, s.hardware)
+    if (blocked) { setError(`${tag}/${name}: ${blocked}.`); return }
+    if (!s.setAoParameter(tag, name, n)) { setError(`${tag}/${name} was not written. Check your Control key.`); return }
+    onClose()
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog w10-sheet cs7-psheet" label={`${name} Properties`} onClose={onClose}>
+      <div className="cs7-ps-top">
+        <div className="cs7-ps-fields cs7-ps-edit">
+          <label>Parameter name:<input aria-label="Parameter name" disabled value={name} /></label>
+          <label className="cs7-ps-path">On-line value:<input aria-label="On-line value" autoFocus value={value} onChange={e => setValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ok() } }} /></label>
+        </div>
+        <div className="cs7-ps-buttons">
+          <button type="button" className="w10-btn w10-default" onClick={ok}>OK</button>
+          <button type="button" className="w10-btn" onClick={onClose}>Cancel</button>
+        </div>
       </div>
       {error && <ErrorBox text={error} onClose={() => setError(null)} />}
     </SimulatorDialog>
