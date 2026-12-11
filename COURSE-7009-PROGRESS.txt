@@ -415,6 +415,44 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
   * Result: **63 / 63 checks `verified`**, `"pending": []`, `"alerts": []` (zero browser alert popups).
 
 
+8C. 2026-12-11 SESSION - EXTENSIVE STUDY GUIDE EXPANSION (Modules 1 to 4 + Exact Step-by-Step Instructions)
+----------------------------------------------------------------------------------------------------------
+- Expanded every source file under `studyguide7009/source/` to deeply teach the engineering "whys" (safety rationales,
+  architecture, failure modes, math, worked examples) alongside exact click-by-click workshop instructions for all
+  Class 7009 Modules 1 to 4 step IDs:
+  * `00-cover.html` & `05-trainer.html`: expanded trainer hardware inventory, application table (`Authentic UI notes`),
+    and 5 core troubleshooting habits.
+  * `10-module1.html`: DCS resilience vs workstation loss, dual-network hazard/loop prevention, v15.LTS capacities,
+    M/S/PK controllers & DST tiers, Traditional vs Bussed vs EIOC vs Electronic Marshalling (`CHARMs` / `WIOC`) + why
+    Smart Switches are mandatory for CHARMs, single `ProfessionalPLUS` rationale, `FlexLock` vs `DeltaV Logon`,
+    exact steps for `7009-1a-1..10`, and 7 self-check questions.
+  * `20-module2.html`: P&ID decoding + ISA tag letters (`LT`/`LY`/`TT`/`LSO`/`XV`/`FT`/`FY`/`XI`/`ZX`), all 4
+    included SVG figures (`pid01`, `pid02`, `area-a`, `area-b`), Plant Area 3-way role, Decommissioned LED diagnostics,
+    `Identify`, Commissioning + time sync, Placeholder lifecycle, 3-rule DST uniqueness (`C` suffix), CHARMs `Assigned I/O`,
+    Status Indicators (`?`, blue triangle, yellow `!`), Download subsets vs Verify/Total Download bump risk, exact steps
+    for `7009-2a/c/t/m/d`, and 8 self-check questions.
+  * `30-module3.html`: Equipment module encapsulation (`1-255` scan order), template inheritance traps, Control Studio
+    5 views & `Filtered by:` defaults, `MODE` (`CAS`/`AUTO`/`MAN`/`OOS`) + why `XV-101 DO1` must switch `Cascade -> Auto`,
+    why `DISC_ALM` evaluates `0`, Parameter Paths (`A_` vs `F_`, `CV` vs `ST`), Expression Builder safety (`Use Error Table`
+    vs `"Use Current Output"` hazard), High-Performance HMI themes, `.fds` Dynamos, exact steps for `7009-3a..3e`, and 7
+    self-check questions.
+  * `40-module4.html`: Full rewrite covering `LEVEL-101 CAS_SP -> AO1.CAS_IN` + `LI-101`, scale-mismatch math (`500 gal`
+    at 50% -> `250 gal`), defense-in-depth limits, 3-row Partial Download matrix, `HI_ALM = 950`/`LO_ALM = 100`
+    rationalization, Operate Experts (`Fetch Limits` OFF on `CAS_SP` vs ON on `Fill Expert`, `Visibility > 0`), 4-tier
+    alarm sorting with worked tiebreaker, Priority 3 `LOG` vs 4..15, Banner collapse rules, all 18 Alarm Summary columns,
+    255 Alarm Types (`%P1/%P2`) & Shelving, complete `F_` code table, 4-stage `CUALM`/`LAALM`/`CV`/`NALM` transient spike
+    table (`RTN-UNACK`), `ALARMS[1]..[5]`, Area consolidation (`THISUSER` intersection), Event Chronicle controller
+    timestamps, ISA-18.2 Alarm Help role split, 20s on-delay `UNSAFE_PRACTICE`, `TI-101` template trap, exact steps for
+    all Core (`7009-4a..4e`) & Optional (`7009-4f..4h`) IDs, and 8 self-check questions.
+  * `90-troubleshooting.html`: Replaced stale `IO_IN`/`IO_OUT` dropdown note with accurate `Properties + Browse...` steps,
+    plus `Close On-Line View` lock reminder, `Enable alarm help` tab reveal, `Apply Command`/`Apply Value` dialogs, and
+    cascading `Open ▸` / `Download ▸` menus.
+- Built & verified `studyguide7009/Course 7009 Study Guide - Modules 1 to 4.pdf` via `npm run guide:7009`:
+  * **47 pages** (**2829 KB**), **3690 vector/SVG graphics**, all Module 1–4 step IDs verified present (`MISSING: []`),
+    and **0** HTML entity/tag leaks.
+  * Re-ran `npm run typecheck` (PASS, 0 errors) and `npm run test:7009` (PASS, 23 / 23).
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck` : PASS (0 errors)
@@ -434,8 +472,8 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
-- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), and 4 (commit `b73d35f` + section 8B commit)** are complete,
-  committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite against their DeltaV screens.
+- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), and 4 (commit `2a202a4` + expanded 47-page Study Guide
+  commit)** are complete, committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite against their DeltaV screens.
 - **NEXT UP FOR OPUS / CONTINUATION: Module 5 - Cold Restart (starts on PDF p. 225)** in
   `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
   * Objectives: Define Cold Restart and the `Restore parameter values after restart` option; `Workshop - Controller Cold

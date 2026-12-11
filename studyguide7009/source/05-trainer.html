@@ -1,42 +1,43 @@
 <h2 data-toc="Using BatchLiveTrainer for Course 7009">Using BatchLiveTrainer for Course 7009</h2>
-<p>BatchLiveTrainer simulates a small DeltaV system: a ProfessionalPLUS workstation (<code>PROPLUS</code>), one M-series controller, traditional I/O cards, a CHARM I/O card (CIOC), and a simulated tank process. Everything you configure is kept in the simulator's state, and the Workshops page checks that state. It is not a list of boxes you tick yourself.</p>
+<p>BatchLiveTrainer simulates a complete small DeltaV environment in your browser/desktop window: one ProfessionalPLUS configuration database workstation (<code>PROPLUS</code>), a decommissioned simplex controller (<code>CTLR-02F896</code>) with 4 local I/O cards (AI, AO, DI, DO), a decommissioned 12-slot CHARMs I/O Card (<code>CIOC-33343A</code>), and a dynamic tank process tying your outputs back to your inputs. Everything you configure writes to the simulator's configuration database and runtime engine, and the Workshops page evaluates live state rather than trusting manual checkboxes.</p>
 
 <h3 data-toc="Starting and choosing the class">Starting and choosing the class</h3>
 <ol>
-  <li>Start the trainer with <code>npm run dev</code> from the project folder, or open the installed app.</li>
-  <li>In the top bar set <b class="ui">Current class</b> to <b class="ui">Class 7009</b>.</li>
-  <li>Set <b class="ui">Current display</b> to <b class="ui">Course 7009 Workshops</b>. The left list shows every workshop with its percentage complete. Click a workshop to show its steps on the right.</li>
+  <li>Launch the app with <code>npm run dev</code> from the repository folder (or open the packaged Electron app).</li>
+  <li>In the top bar set <b class="ui">Current class</b> to <b class="ui">Class 7009</b>. (Classes 7016, 7009, and DV-09 each isolate their own saved database in local storage so switching classes never overwrites your work.)</li>
+  <li>Set <b class="ui">Current display</b> to <b class="ui">Course 7009 Workshops</b> (or click the <b class="ui">Course 7009 Workshops</b> button in the top ribbon).</li>
 </ol>
 
 <h3 data-toc="Reading the Workshops page">Reading the Workshops page</h3>
 <table>
   <tr><th>What you see</th><th>Meaning</th></tr>
-  <tr><td>Checkbox at the left of a step</td><td>Your own tick. Reading checklists and "Not simulated" steps (Module 1, Steps 1 to 3) can only be ticked by hand.</td></tr>
-  <tr><td><b>✓ Verified — <i>detail</i></b> (green)</td><td>The simulator found the result of this step in its real state: the configuration database, the controller download, the pictures or the event journal.</td></tr>
-  <tr><td><b>Not yet — <i>hint</i></b></td><td>The result is not there yet. <b>Read the hint text.</b> It names exactly what is missing, for example <i>"Set DI1 IO_IN to LSO-1"</i>.</td></tr>
-  <tr><td><b class="ui">Open ↗</b></td><td>Jumps to the application the step uses: DeltaV Explorer, Control Studio, DeltaV Operate (Run), the alarm list, the event journal or Diagnostics.</td></tr>
-  <tr><td><b class="ui">Reset</b></td><td>Clears your manual ticks for that workshop. It does <b>not</b> undo configuration you built.</td></tr>
+  <tr><td>Checkbox on the left</td><td>Manual progress tick for reading topics and "Not simulated" hardware power-up steps (Module 1 Steps 1–3). Live-checked workshops verify automatically.</td></tr>
+  <tr><td><b>✓ Verified — <i>detail</i></b> (green)</td><td>The simulator inspected the real configuration database, downloaded controller state, saved graphics, active alarms, and Event Journal and confirmed the step is genuinely complete.</td></tr>
+  <tr><td><b>Not yet — <i>hint</i></b></td><td>Something required by the live check is missing or not downloaded yet. <b>Read the hint text carefully</b> — it tells you the exact parameter, download, or alarm transition needed.</td></tr>
+  <tr><td><b class="ui">Open ↗</b></td><td>Jumps directly to the application used by that step (DeltaV Explorer, Control Studio, DeltaV Operate, Event Journal, Physical Network, or Diagnostics).</td></tr>
+  <tr><td><b class="ui">Reset</b></td><td>Clears manual checkmarks for the current workshop only; it does <b>not</b> erase your configured database. To wipe the entire Class 7009 project back to Module 1 start, use <b class="ui">File ▸ New Course 7009 Project</b>.</td></tr>
 </table>
-<div class="box why"><span class="label">Why it is built this way</span>
-In a real class an instructor walks around and looks at your screen. The verdicts do that job: each step is checked against the object you were supposed to create or change. "I clicked it" is not enough. The module has to be downloaded, the datalink has to point at the right path, and the alarm has to actually trip.</div>
+<div class="box why"><span class="label">Why checks verify live state (not clicks)</span>
+In a classroom lab, an instructor checks your Control Studio wiring, verifies that the module was actually downloaded (not merely edited), opens your picture in Run mode, and tests whether an alarm genuinely trips. BatchLiveTrainer's live checks enforce the exact same discipline: "I changed the number" is not enough if you forgot to save, assign to node, download, or save the `.grf` picture before switching to Run.</div>
 
 <h3 data-toc="Where the DeltaV applications are">Where the DeltaV applications are</h3>
 <table>
-  <tr><th>Application</th><th>How to open it in the trainer</th></tr>
-  <tr><td>FlexLock + DeltaV Logon</td><td>Ribbon <b class="ui">Lock Workstation (FlexLock)</b></td></tr>
-  <tr><td>DeltaV Explorer</td><td>Ribbon <b class="ui">DeltaV Explorer</b>, or <b class="ui">Current display</b> = DeltaV Explorer</td></tr>
-  <tr><td>Control Studio</td><td>Ribbon <b class="ui">Control Studio</b>, or right-click a module in Explorer ▸ <b class="ui">Open ▸ Open with Control Studio</b></td></tr>
-  <tr><td>DeltaV Operate (Run)</td><td>Ribbon <b class="ui">Process</b>, or the Explorer toolbar button <b class="ui">DeltaV Operate (Run)</b></td></tr>
-  <tr><td>DeltaV Operate (Configure)</td><td>Explorer toolbar <b class="ui">DeltaV Operate (Configure)</b>, or <b>Ctrl+W</b> / <b class="ui">WorkSpace ▸ Switch to Configure</b> from Run</td></tr>
-  <tr><td>DeltaV Diagnostics</td><td>Ribbon <b class="ui">Simulated hardware diagnostics</b>, or the Explorer toolbar <b class="ui">Diagnostics</b></td></tr>
-  <tr><td>Simulated field signals (Module 4 TI-101)</td><td><b class="ui">Current display</b> = Physical Network, then expand the channel</td></tr>
-  <tr><td>The simulated process (PLANT_AREA_A and PLANT_AREA_B)</td><td>The home display <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b> (ribbon <b class="ui">Home display</b>): a live DeltaV Operate graphic of each plant area, built from the Module 2 P&amp;IDs. Switch areas with <b class="ui">PLANT_AREA_B ▶</b> / <b class="ui">◀ PLANT_AREA_A</b> or the off-page flags (<b class="ui">To T-201</b>, <b class="ui">From T-101</b>). The <b class="ui">7009-PID01</b> / <b class="ui">7009-PID02</b> button shows the drawing the picture was built from. Click a live data box, valve or pump to open its faceplate. The <b class="ui">Open ↗</b> button on reading steps 7009-2r-1 and 2r-2, and the ⛭ <b class="ui">Process Diagram</b> button in DeltaV Operate, open it too.</td></tr>
+  <tr><th>DeltaV Application</th><th>How to open it in BatchLiveTrainer</th><th>Authentic UI notes</th></tr>
+  <tr><td>FlexLock + DeltaV Logon</td><td>Ribbon <b class="ui">Lock Workstation (FlexLock)</b></td><td>Logs on with <code>admin123</code> / <code>admin123</code>; <b class="ui">Windows Desktop</b> stays blocked until DeltaV Logon succeeds.</td></tr>
+  <tr><td>DeltaV Explorer</td><td>Ribbon <b class="ui">DeltaV Explorer</b>, or <b class="ui">Current display</b> = DeltaV Explorer</td><td>Floating window with System Configuration, Library, Control Strategies, Setup, Physical Network, and Operate launch buttons.</td></tr>
+  <tr><td>Control Studio</td><td>Right-click a module in Explorer ▸ <b class="ui">Open ▸ Open with Control Studio</b></td><td>Uses the DeltaV v15 ribbon interface (`Course7009ControlStudio` / `Course7009AnalogStudio`) for <code>XV-101</code>, <code>LEVEL-101</code>, <code>LI-101</code>, and <code>TI-101</code>.</td></tr>
+  <tr><td>DeltaV Operate (Run)</td><td>Ribbon <b class="ui">Process</b>, or Explorer toolbar <b class="ui">DeltaV Operate (Run)</b></td><td>Opens <code>DeltaV.grf</code> initially; use <b class="ui">Open Main Display</b> (▦) to open <code>Tank101.grf</code> or <code>WorkSpace ▸ Switch to Run</code>.</td></tr>
+  <tr><td>DeltaV Operate (Configure)</td><td>Explorer toolbar <b class="ui">DeltaV Operate (Configure)</b>, or <b>Ctrl+W</b> in Run</td><td>Shows System Tree, Work Area tabs, and floating <b class="ui">DeltaV_ToolBox</b> (Datalink Stamper, Text, Color, Font, Rectangle, Fill/Entry/Visibility Experts).</td></tr>
+  <tr><td>DeltaV Diagnostics</td><td>Explorer toolbar <b class="ui">Diagnostics</b>, or right-click Control Network ▸ <b class="ui">Diagnose</b></td><td>Shows live controller integrity (`GOOD` / `BAD` / `No config`), `DnId` download timestamp, `FreTim`, Cold Restart mode, cards, and CIOC CHARMs.</td></tr>
+  <tr><td>Physical Network (Signal Override)</td><td><b class="ui">Current display</b> = Physical Network</td><td>Expand <code>CTLR ▸ C01 ▸ CH05</code> (or CHARM <code>CHM1-05</code>) to inject simulated signals such as <code>TT-1 = 90 °F</code> in Optional Workshop 4h.</td></tr>
+  <tr><td>Simulated Process Graphic</td><td>Home display <b class="ui">Simulated Process (7009, PLANT_AREA_A &amp; B)</b></td><td>Live plant overview drawn from <code>7009-PID01</code> and <code>7009-PID02</code>. Click any live data box, valve, or pump to open its faceplate; click <b class="ui">7009-PID01</b> / <b class="ui">7009-PID02</b> to view the engineering drawing.</td></tr>
 </table>
 
-<h3 data-toc="Habits that avoid trouble">Habits that avoid trouble</h3>
-<ul>
-  <li><b>Floating windows sit on top.</b> DeltaV Explorer and Control Studio open as floating windows that cover the Workshops page and other displays. Minimize one with the <b class="ui">_</b> button in its title bar. It then appears as a chip in the <i>Minimized windows</i> bar at the bottom left, and clicking the chip or the ribbon button brings it back.</li>
-  <li><b>Autosave runs about every 5 seconds.</b> Wait a few seconds after your last action before closing the trainer.</li>
-  <li><b>Work the modules in order.</b> Each module builds on the previous one. The DSTs from Module 2 are what the modules in Modules 3 and 4 bind to. The Tank101 picture from Module 3 is extended in Module 4. Nothing downloads until the controller from Module 2 is commissioned and downloaded.</li>
-  <li><b>Use the right name for the I/O you configured.</b> If you built both traditional I/O and CHARMs in Module 2, the CHARM tags end in <code>C</code> (<code>LT-1C</code>). Either set works in later modules.</li>
-</ul>
+<h3 data-toc="Habits that avoid trouble">Five habits that prevent almost every mistake</h3>
+<ol>
+  <li><b>Always ask: "Did I Save AND Download?"</b> Saving writes to the ProfessionalPLUS database only. Downloading pushes compiled runtime objects to the controller or workstation. A blue triangle in Explorer or unchanged plant behavior almost always means a missing Download.</li>
+  <li><b>Check On-Line Mode before editing in Control Studio.</b> While a module is in <b class="ui">On-Line Mode</b> (yellow/black ribbon), structure edits and alarm edits are locked. Click <b class="ui">Close On-Line View</b> on the On-Line ribbon tab to return to Edit mode.</li>
+  <li><b>Save `.grf` pictures in Operate (Configure) before switching to Run.</b> Run loads the saved copy of a picture. Use <b class="ui">Save Picture</b> (💾) and <b class="ui">Window ▸ Close All</b> before <b class="ui">WorkSpace ▸ Switch to Run</b>.</li>
+  <li><b>Respect the top-to-bottom dependency order.</b> Module 2 creates the plant areas, controller, and DST names that Modules 3 and 4 bind to. Module 3 creates <code>Tank101.grf</code> and <code>XV-101</code>, which Module 4 extends.</li>
+  <li><b>Manage floating windows with <b class="ui">_</b>.</b> Explorer and Control Studio float over the Workshops page; minimize one with <b class="ui">_</b> and restore it from its chip at the bottom left.</li>
+</ol>

@@ -1,230 +1,227 @@
 <h2 data-toc="Module 3 · Control Modules and Operator Displays">Module 3 · Control Modules and Operator Displays</h2>
 <p class="ref">Course pages 107 to 161 · Trainer workshops: <code>7009-ch3-reading</code>, <code>-xv101</code>, <code>-newpicture</code>, <code>-datalink</code>, <code>-text</code>, <code>-dynamo</code></p>
 
-<h3 data-toc="The big picture">The big picture</h3>
-<p>Module 2 gave the controller names for its I/O. Module 3 builds the two halves of a working loop:</p>
+<h3 data-toc="The big picture">The big picture: closing the loop between controller and screen</h3>
+<p>Module 2 built the controller and named your I/O channels (<code>LSO-1</code>, <code>XV-1</code>). Module 3 connects both halves of a working automated loop:</p>
 <ol>
-  <li>A <b>control module</b> (XV-101) runs in the controller and reads and writes those DSTs.</li>
-  <li>An <b>operator display</b> (Tank101) runs in DeltaV Operate and reads and writes the module's parameters.</li>
+  <li><b>Controller side (<code>XV-101</code> in Control Studio):</b> Reads discrete feedback (<code>LSO-1 → DI1/PV_D</code>), drives the valve command (<code>DO1/SP_D → OUT_D → XV-1</code>), evaluates discrete alarm <code>DISC_ALM</code>, and runs deterministically inside <code>CTLR</code>.</li>
+  <li><b>Operator side (<code>Tank101.grf</code> in DeltaV Operate):</b> Displays live valve status (<code>PV_D</code> + animated <code>Valve12</code> dynamo), gives the operator a safe clickable command target (<code>SP_D</code>), and navigates between Overview, Tank101, and Alarm List.</li>
 </ol>
-<p>The thread connecting them is the <b>parameter path</b>, for example <code>DVSYS.XV-101/DO1/SP_D.F_CV</code>. If you understand that one string, you understand how every value gets from the field to the screen and back:</p>
-<div class="diagram">field switch LSO-1 → DST LSO-1 → XV-101/DI1/IO_IN → DI1/PV_D → datalink DVSYS.XV-101/DI1/PV_D.F_CV on Tank101<br>
-operator click on Tank101 → datalink DVSYS.XV-101/DO1/SP_D.F_CV → DO1/SP_D → DO1/OUT_D → IO_OUT XV-1 → solenoid valve</div>
+<p>What stitches them together cleanly is a single addressing rule — the <b>Parameter Path</b>:</p>
+<div class="diagram">Field → Screen:   Switch LSO-1 ─► C03/CH01 ─► DI1/IO_IN ─► DI1/PV_D ─► Datalink DVSYS.XV-101/DI1/PV_D.F_CV
+Screen → Field:   Operator clicks SP_D ─► DVSYS.XV-101/DO1/SP_D.F_CV ─► DO1/SP_D ─► DO1/OUT_D ─► C04/CH01 (XV-1)</div>
 
-<h3 data-toc="Control module characteristics">Control module characteristics (p 110)</h3>
+<h3 data-toc="Control module characteristics">Control module design principles &amp; execution (pp 110 to 111)</h3>
+<p>Every DeltaV control strategy is organized into <b>Control Modules</b> centered around one piece of process equipment (one valve, one pump, one indicator, or one closed control loop). A Control Module provides:</p>
 <ul>
-  <li><b>Unique name</b>: 16 characters at most, alphanumeric with at least one letter. It is the first part of every parameter path, so it must be unique system-wide.</li>
-  <li><b>Executes control algorithms</b>: function blocks such as AI, DI, DO, AO and PID, wired together.</li>
-  <li><b>Flexible size</b>: one block (LI-101) or a whole loop.</li>
-  <li><b>Independently taken out of service</b>: you can stop one module without touching its neighbours.</li>
-  <li><b>Independent scan rate per module</b>: a fast flow loop can run faster than a slow tank temperature indicator.</li>
-  <li><b>Each block can execute every 1 to 255 module scans</b>, and you can set the <b>block execution order</b>.</li>
-  <li><b>References a primary, a detail and a faceplate display</b>: Operate knows which pictures belong to this module.</li>
+  <li><b>Globally unique tag name</b> (max 16 chars, alphanumeric with at least one letter, <code>$</code>, <code>-</code>, or <code>_</code>): Because every parameter path and alarm starts with the module name, module names must be unique across the whole system.</li>
+  <li><b>Encapsulated equipment container:</b> Holds the function blocks, I/O references, alarm detection, conditionals, and display links (Primary, Detail, Faceplate) for that tag in one place.</li>
+  <li><b>Independent execution rate &amp; OOS control:</b> A fast pressure/flow loop can scan at <code>100 ms</code> while a slow vessel temperature scans at <code>1 s</code>, and you can take <code>XV-101</code> Out Of Service (OOS) for valve maintenance without stopping any other module in <code>CTLR</code>.</li>
+  <li><b>Per-block scan multiplier &amp; execution order (1 to 255 scans):</b> Heavy/slow blocks inside a module can run every <i>N</i> scans, and setting execution order upstream-to-downstream (<code>#1 DI1</code>, <code>#2 DO1</code> or <code>#1 AI → #2 PID → #3 AO</code>) ensures downstream blocks use fresh inputs from the same scan rather than waiting one scan delay!</li>
 </ul>
 <div class="box why"><span class="label">Why "one module per piece of equipment"</span>
-A module bundles everything about one tag: its I/O, its algorithm, its alarms, its displays and its history. That one name is then the unit for downloading, taking out of service, assigning to a controller, securing and alarming. It is the reason XV-101 (the valve) and LI-101 (the level) are separate modules even though they sit on the same tank.</div>
+Modules are DeltaV's unit of downloading, security, faceplate binding, and taking Out Of Service. Combining Tank 101's discharge valve (<code>XV-101</code>) and level indicator (<code>LI-101</code>) into one mega-module would force operators to lose level alarming just to take the valve out for repair, and force engineers to re-download level logic when tuning valve timing.</div>
 
-<h3 data-toc="Module templates">Module templates (p 111)</h3>
-<p>Explorer ▸ <b>Library ▸ Module Templates</b> holds ready-made modules (Monitoring ▸ DISCRETE, ANALOG and others). Dragging one onto an area <b>copies</b> it. You then rename it and adjust it.</p>
-<div class="box why"><span class="label">Why start from a template</span>
-Templates already contain the right blocks, sensible defaults, pre-assigned alarms and display references. Starting from one is faster, and it keeps hundreds of similar tags built the same way. The catch is that you also inherit the template's defaults. Module 4 shows an example: TI-101 inherits an LO_ALM at 0, which fires when the signal is 0. So you must <i>review</i> every copied template, not just rename it.</div>
-
-<h3 data-toc="Control Studio views">Control Studio's five views (pp 112 to 117)</h3>
-<table>
-  <tr><th>View</th><th>What it shows</th><th>You use it to</th></tr>
-  <tr><td>1 Hierarchy</td><td>Tree of the module's blocks and parameters</td><td>Find things in a large module</td></tr>
-  <tr><td>2 Diagram</td><td>Working area with the function block diagram</td><td>Place and wire blocks</td></tr>
-  <tr><td>3 Palette</td><td>Function blocks, parameters and custom blocks</td><td>Drag in new items (IO ▸ Discrete Output; Special Items ▸ Input Parameter)</td></tr>
-  <tr><td>4 Parameter</td><td>Module parameters, or those of the selected block</td><td>Set IO_IN, MODE, scaling, limits</td></tr>
-  <tr><td>5 Alarm</td><td>Predefined and user-created alarms</td><td>Enable alarms, set limits and priorities</td></tr>
-</table>
-<p>The Parameter View can be <b>Filtered by</b> <i>Quick Configuration</i> and <i>Common Configuration</i>. A block has dozens of parameters, and the filter shows only the ones you normally set.</p>
-
-<h3 data-toc="Discrete blocks, MODE and loopback">Discrete blocks, MODE, and why XV-101 works</h3>
+<h3 data-toc="Module templates">Why Module Templates help — and the hidden trap to avoid (p 111)</h3>
+<p>DeltaV ships standard templates in Explorer under <b class="ui">Library ▸ Module Templates ▸ Monitoring</b> (<code>DISCRETE</code>, <code>ANALOG</code>, etc.). Dragging a template onto <b class="ui">PLANT_AREA_A</b> copies pre-wired function blocks, standard parameters, display references, and alarms rather than building from blank every time.</p>
+<div class="box why"><span class="label">Why templates guarantee standardization — AND why you must audit every default</span>
+Templates eliminate subtle variations across hundreds of similar tags. However, <b>a template also carries pre-configured alarm limits, enables, and filters!</b>
 <ul>
-  <li><b>DI1</b> (Discrete Input) reads the channel named in <code>IO_IN</code> (LSO-1, the valve-open switch) into <code>PV_D</code>.</li>
-  <li><b>DO1</b> (Discrete Output) takes its setpoint <code>SP_D</code>, produces <code>OUT_D</code>, and writes it to the channel in <code>IO_OUT</code> (XV-1, the solenoid).</li>
-  <li><b>MODE</b> decides where a block's setpoint comes from. In <b>Cascade (CAS)</b> it comes from another block wired to its CAS_IN input. In <b>Auto</b> it is the value an operator or display writes to SP. Other modes include Manual and Out of Service.</li>
+  <li>In Class 7009, copying <code>DISCRETE</code> gives you <code>DI1</code> with <code>DISC_ALM</code> starting <b>disabled at Limit value 1</b>, and parameter filters starting with only <i>Common configuration</i> ticked (so <code>IO_IN</code> isn't visible until you tick <i>Quick config</i>).</li>
+  <li>Later in Module 4, copying <code>ANALOG</code> for <code>TI-101</code> inherits an active <code>LO_ALM</code> at <code>0</code> — which immediately trips a spurious LOW alarm until reviewed!</li>
 </ul>
-<div class="box why"><span class="label">Why change DO1's MODE target from Cascade to Auto</span>
-A newly dropped DO block expects an upstream block to drive it in Cascade. XV-101 has no upstream block, because the operator drives the valve from Tank101. In Cascade there would be nothing feeding the setpoint, and the operator's writes would not take effect. Auto makes <code>SP_D</code> the operator's command.</div>
-<div class="box why"><span class="label">Why alarm DISC_ALM on a value of 0</span>
-<code>DI1/PV_D</code> is the <i>valve-open</i> feedback. A 0 means the valve is not open, and interlock 02 on the P&amp;ID stops pump MTR-102 when XV-101 is closed. The operator needs to know that, so the alarm is on 0, not 1. The alarm becomes active right after the download because the valve starts closed. It clears (RTN) when you open the valve.</div>
-<div class="box sim"><span class="label">Simulator note</span>The trainer loops XV-1 (DO card 4 channel 1) back to LSO-1, as if the limit switch were really on the valve. That is why setting <code>DO1/SP_D = 1</code> makes <code>DI1/PV_D = 1</code>. A real plant would show a short travel delay, and a stuck valve would show a mismatch.</div>
+Rule: <b>Templates accelerate setup, never replace reviewing Parameter View and Alarm View before download.</b></div>
 
-<h3 data-toc="Assign, properties, save, download, on-line">Assign, properties, save, download, on-line</h3>
+<h3 data-toc="Control Studio views">Control Studio's five views &amp; Parameter Filtering (pp 112 to 117)</h3>
+<table>
+  <tr><th>View in Control Studio</th><th>What lives inside it</th><th>Why engineers rely on it</th></tr>
+  <tr><td>1. <b>Hierarchy View</b></td><td>Tree of module + function blocks + module parameters (<code>CAS_SP</code>)</td><td>Jump cleanly to deep blocks/parameters on crowded loops without hunting visually on the canvas.</td></tr>
+  <tr><td>2. <b>Diagram View</b></td><td>2D canvas showing blocks, pins, order numbers (<code>#1</code>, <code>#2</code>), <code>IO_IN=/IO_OUT=</code> links, live on-line values</td><td>Visualizes signal flow, cascade wires, and live values when in <b class="ui">On-Line</b> mode.</td></tr>
+  <tr><td>3. <b>Palette View</b></td><td>Grouped library of function blocks (IO, Analog Control, Math, etc.) &amp; Special Items</td><td>Drag blocks onto the Diagram View; Class 7009 enables the exact blocks used in the workshops and tooltips the rest.</td></tr>
+  <tr><td>4. <b>Parameter View</b></td><td>Filtered property table (Alphabetic / Categorized) for selected module/block</td><td>Inspect/edit <code>IO_IN</code>, <code>IO_OUT</code>, <code>MODE</code>, <code>PV_SCALE</code>, <code>SP_HI_LIM</code>. Double-click <b class="ui">Filtered by:</b> to toggle the 8 DeltaV filter groups.</td></tr>
+  <tr><td>5. <b>Alarm View</b></td><td>13-column alarm table (Alarm, Word, State, Parameter, Limit value, Enable, Inverted, Priority, %P1/%P2, Classification, Help, Description)</td><td>Configure limits, enable flags, priorities, and custom condition alarms in one spreadsheet-like view.</td></tr>
+</table>
+<div class="box why"><span class="label">Why "Filtered by:" exists (and why a brand-new module looks empty)</span>
+A single DeltaV function block actually owns 50–100+ internal diagnostic, status, bypass, scaling, and mode parameters. Displaying every one simultaneously buries the 3 or 4 settings you configure 99% of the time. Class 7009 matches slide 113: a fresh <code>DISCRETE</code> copy checks only <i>Common configuration</i>, leaving <code>IO_IN</code> hidden until you open <b class="ui">Parameter Filtering</b> and check <i>Quick config</i>.</div>
+
+<h3 data-toc="Discrete blocks, MODE and loopback">DI / DO blocks, MODE targets, &amp; XV-101 design (pp 118 to 123)</h3>
 <ul>
-  <li><b>Assign To Node</b>: a module runs <i>only</i> in the controller it is assigned to. If it is unassigned, a download has nowhere to go. This is also the third licensing condition for its DSTs.</li>
-  <li><b>Properties ▸ Displays ▸ Primary control display</b> = Tank101. When this module alarms, the operator can jump from the alarm or faceplate straight to the picture that shows it. In Module 4 you do the same for LI-101.</li>
-  <li><b>Save</b> writes to the configuration database. <b>Download</b> sends the module to the controller. They are separate steps: a saved change does nothing in the plant until it is downloaded.</li>
-  <li><b>On-Line</b> shows live values read from the controller, and lets you write values, as in Steps 17 and 18.</li>
+  <li><b>DI1 (Discrete Input):</b> Scans the field contact in <code>IO_IN</code> (<code>LSO-1/FIELD_VAL_D</code>) and publishes the process bit <code>PV_D</code> (<code>0</code> = switch open/valve closed, <code>1</code> = switch made/valve open).</li>
+  <li><b>DO1 (Discrete Output):</b> Takes setpoint <code>SP_D</code>, drives <code>OUT_D</code>, and writes it out through <code>IO_OUT</code> (<code>XV-1/OUT_D</code>) to energize or de-energize the solenoid.</li>
+  <li><b>MODE (`Target` vs. `Actual`):</b> Tells the function block <b>who controls its setpoint</b>:
+    <ul>
+      <li><b>Cascade (`CAS`):</b> Setpoint comes from an upstream block wired into <code>CAS_IN</code>.</li>
+      <li><b>Auto (`AUTO`):</b> Setpoint comes from operator/display writes to <code>SP</code> / <code>SP_D</code>.</li>
+      <li><b>Manual (`MAN`):</b> Operator drives block output directly (<code>OUT</code>), bypassing setpoint.</li>
+      <li><b>Out of Service (`OOS`):</b> Halts block execution safely for maintenance.</li>
+    </ul>
+  </li>
+</ul>
+<div class="box why"><span class="label">Why DO1 Target MODE MUST change from Cascade to Auto on XV-101</span>
+A newly dropped Discrete Output block defaults to <code>MODE.TARGET = Cascade</code> because DO blocks commonly sit at the downstream end of a control calculation or Device Control (<code>DC</code>) block wired into <code>CAS_IN</code>. In <code>XV-101</code>, <b>nothing is wired into DO1's CAS_IN</b> — the operator directly commands the valve from <code>Tank101.grf</code>. If you leave DO1 in <i>Cascade</i>, operator writes to <code>SP_D</code> are ignored because the block waits forever for an upstream cascade signal. Changing <i>Target</i> to <b>Auto</b> makes <code>SP_D</code> active!</div>
+<div class="box why"><span class="label">Why DISC_ALM is configured for Value = 0 (and trips right after download)</span>
+Look at P&amp;ID <code>7009-PID01</code>: <code>LSO-1</code> is the <i>valve-open</i> limit switch, and Interlock 02 stops pump <code>MTR-102</code> whenever <code>XV-101</code> is closed. Therefore <b><code>0</code> is the abnormal state operators must be warned about</b>, while <code>1</code> (open) is normal. Because solenoid <code>XV-1</code> starts closed (<code>SP_D = 0 → PV_D = 0</code>), downloading <code>XV-101</code> immediately raises a <code>WARN</code> alarm in the banner until you command <code>SP_D = 1</code> in Step 17!</div>
+<div class="box sim"><span class="label">Simulator tieback note</span>
+In BatchLiveTrainer, DO channel <code>XV-1</code> feeds back immediately to DI channel <code>LSO-1</code> so writing <code>DO1/SP_D = 1</code> drives <code>DI1/PV_D = 1</code> cleanly. On a real physical valve, pneumatic stroke travel takes 1–5 seconds before <code>LSO-1</code> switches state, and a jammed valve triggers a valve-travel alarm.</div>
+
+<h3 data-toc="Assign, properties, save, download, on-line">Assign, Display Properties, Save, Download, &amp; On-Line (pp 122 to 123)</h3>
+<ul>
+  <li><b>Assign To Node (CTLR):</b> Binds <code>XV-101</code> to execute inside controller <code>CTLR</code>. Without node assignment, Control Studio has nowhere to download, and the DST license isn't counted.</li>
+  <li><b>Properties ▸ Displays ▸ Primary control:</b> Sets <code>Tank101</code> as the picture linked to this tag. Clicking <b>Primary</b> on <code>XV-101</code>'s faceplate or jumping from an alarm banner tile opens <code>Tank101.grf</code> automatically.</li>
+  <li><b>Save vs. Download:</b> <b>Save</b> stores your draft inside the ProfessionalPLUS configuration database. <b>Download</b> compiles and sends the module into <code>CTLR</code>. Changes made without downloading never affect the running valve.</li>
+  <li><b>On-Line View:</b> Switches Control Studio from configuration draft values into live read/write telemetry streaming directly from <code>CTLR</code> (title bar changes to <code>[On-Line Mode ] Running</code> and live values render right beside pins).</li>
 </ul>
 
-<h3 data-toc="DeltaV Operate Run vs Configure">DeltaV Operate Run vs Configure (pp 124 to 128)</h3>
-<p><b>Run</b> is the operator environment: view and control. <b>Configure</b> is the graphics editor, with a Work Area, the System Tree (Pictures, Dynamo Sets), DeltaV_Toolbox and Button Bars. <b>Ctrl+W</b> switches between them, as does <b>WorkSpace ▸ Switch to Configure / Run</b>.</p>
+<h3 data-toc="DeltaV Operate Run vs Configure">DeltaV Operate: Run vs. Configure &amp; Templates (pp 124 to 132)</h3>
+<p><b>DeltaV Operate (Configure)</b> is the display engineering studio (System Tree on left, <code>.grf</code> Work Area tabs, floating <code>DeltaV_ToolBox</code>); <b>DeltaV Operate (Run)</b> is the runtime HMI Operators use. Pressing <b>Ctrl+W</b> (or <b class="ui">WorkSpace ▸ Switch to Configure / Run</b>) toggles modes instantaneously.</p>
 <table>
-  <tr><th>New Picture template</th><th>Size</th><th>Aspect</th></tr>
-  <tr><td>main</td><td>1024×768</td><td>4:3</td></tr>
-  <tr><td>Main1280</td><td>1280×1024</td><td>5:4</td></tr>
-  <tr><td>Main1680</td><td>1680×1050</td><td>16:10</td></tr>
-  <tr><td>Main1920</td><td>1920×1080</td><td>16:9</td></tr>
+  <tr><th>New Picture Template</th><th>Dimensions</th><th>Aspect Ratio</th><th>When to choose</th></tr>
+  <tr><td><code>main</code></td><td>1024 × 768</td><td>4:3</td><td>Standard square/legacy operator consoles and trainer default</td></tr>
+  <tr><td><code>Main1280</code></td><td>1280 × 1024</td><td>5:4</td><td>19-inch industrial engineering displays</td></tr>
+  <tr><td><code>Main1680</code></td><td>1680 × 1050</td><td>16:10</td><td>Mid-generation widescreen consoles</td></tr>
+  <tr><td><code>Main1920</code></td><td>1920 × 1080</td><td>16:9</td><td>Modern Full HD widescreen operator monitors</td></tr>
 </table>
-<div class="box why"><span class="label">Why use a template and a theme</span>
-A template sizes the picture for the operator's monitor and pre-places standard objects, such as Previous/Next navigation and placeholder text. <b>Theme Color Sets</b> (Shades of Silver, Light Blue, Dark Blue, Tan, Dark Gray) give colors <i>by purpose</i>: Background, PV Foreground, Data Values, Main Pipe. If every display uses "PV Foreground" for measured values, operators learn one visual language across the whole plant. Low-contrast greys also leave bright color free for abnormal conditions, following high-performance HMI practice.</div>
-<div class="box why"><span class="label">Why Previous/Next navigation</span>
-Operators move through a hierarchy of displays, here Overview (Ovw_ref) → primary display (Tank101) → Alarm List. Wiring the arrows lets them move up and down without hunting through file lists. You wire both directions: Tank101's Previous is Ovw_ref, and Ovw_ref's Next is Tank101.</div>
+<div class="box why"><span class="label">Why Theme Color Sets (and High-Performance grays) beat custom colors</span>
+Picking arbitrary RGB colors causes every engineer's graphic to look different and fills screens with bright greens, blues, and reds that hide real alarms. Selecting semantic roles from a Theme Color Set (<i>Shades of Silver Theme</i> → <code>Background</code>, <code>Data Values</code>, <code>PV Foreground</code>, <code>Title Text</code>, <code>Main Pipe</code>) guarantees that <b>every display in the plant speaks one visual language</b>: muted grays represent normal steady state so saturated yellow/red/purple alarms immediately draw the operator's eye!</div>
+<div class="box why"><span class="label">Why bidirectional Previous / Next navigation matters</span>
+Operators under alarm stress shouldn't hunt through folders. Setting <code>Tank101</code>'s Previous = <code>Ovw_ref.grf</code> and Next = <code>alarmList.grf</code> (and linking <code>Ovw_ref</code>'s Next = <code>Tank101.grf</code>) creates a single-click navigation loop between overview, tank control, and active alarms.</div>
 
-<h3 data-toc="The parameter path">The parameter path (pp 135 to 139)</h3>
-<p class="kv"><code>DataServer.Module/Block/Parameter.Type_Field</code>, for example <code>DVSYS.XV-101/DO1/OUT_D.F_CV</code></p>
+<h3 data-toc="The parameter path">Parameter Path Syntax, Type Prefixes, &amp; Status Fields (pp 135 to 139)</h3>
+<p>Every piece of live data inside DeltaV is uniquely named by: <code>DataServer.Module/Block/Parameter.Type_Field</code> (example: <code>DVSYS.XV-101/DO1/OUT_D.F_CV</code>).</p>
 <table>
-  <tr><th>Part</th><th>Example</th><th>Meaning</th></tr>
-  <tr><td>Data Server</td><td><code>DVSYS</code></td><td>The workstation's real-time data server for DeltaV data</td></tr>
-  <tr><td>Module</td><td><code>XV-101</code></td><td>The control module</td></tr>
-  <tr><td>Block</td><td><code>DO1</code></td><td>Function block in the module. Module-level parameters have no block (<code>LEVEL-101/CAS_SP</code>)</td></tr>
-  <tr><td>Parameter</td><td><code>OUT_D</code></td><td>The value</td></tr>
-  <tr><td>Type</td><td><code>F</code> / <code>A</code></td><td>Floating (a number, the default) or ASCII (text)</td></tr>
-  <tr><td>Field</td><td><code>CV</code> / <code>ST</code></td><td>Current Value, or Status</td></tr>
+  <tr><th>Segment</th><th>Example</th><th>Purpose &amp; Engineering Notes</th></tr>
+  <tr><td><b>Data Server</b></td><td><code>DVSYS</code></td><td>Real-time data server running on the DeltaV workstation providing live controller values.</td></tr>
+  <tr><td><b>Module</b></td><td><code>XV-101</code></td><td>Unique Control Module name.</td></tr>
+  <tr><td><b>Block</b></td><td><code>DO1</code></td><td>Function block inside the module. <i>Omitted for module-level parameters</i> (e.g., <code>DVSYS.LEVEL-101/CAS_SP.F_CV</code> or <code>DVSYS.LI-101/HI_ALM.A_CV</code>).</td></tr>
+  <tr><td><b>Parameter</b></td><td><code>OUT_D</code></td><td>The specific algorithm output, setpoint, measurement, or alarm structure.</td></tr>
+  <tr><td><b>Type Prefix</b></td><td><code>F</code> / <code>A</code></td><td><b><code>F_</code> (Floating / Numeric, default):</b> machine-readable numbers (<code>0</code>, <code>1</code>, <code>16</code>, <code>500.0</code>). <b><code>A_</code> (ASCII / Text):</b> human-readable text (<code>HIGH</code>, <code>LOW</code>, <code>NORMAL</code>, <code>ACTIVE</code>).</td></tr>
+  <tr><td><b>Field</b></td><td><code>CV</code> / <code>ST</code></td><td><b><code>CV</code>:</b> Current Value. <b><code>ST</code>:</b> DeltaV Signal Status carrying quality (Good, Bad, Uncertain, Limited).</td></tr>
 </table>
-<div class="box why"><span class="label">Why F and A both exist</span>
-The same value can be read as a number or as text. <code>LI-101/HI_ALM.F_CV</code> reads <code>16</code>, while <code>HI_ALM.A_CV</code> reads <code>HIGH</code>. A display uses <b>A</b> where people read the value and <b>F</b> where logic or animation needs a number. Module 4 uses both: A_LAALM shows the alarm text, and F_LAALM drives the visibility test. <b>ST</b> carries the value's status (good, bad, uncertain), which matters when you decide whether to trust it.</div>
+<div class="box why"><span class="label">Why BOTH F_ and A_ matter (Module 3 &amp; Module 4)</span>
+Operators want to read text like <code>HIGH</code> or <code>OK</code> on a screen — so alarm text datalinks use <b><code>.A_CV</code></b> or <b><code>.A_LAALM</code></b>. Computers and animation rules need fast numeric comparisons like <code>&gt; 0</code> — so Fill Experts, Visibility Experts, and numeric controls read <b><code>.F_CV</code></b> or <b><code>.F_LAALM</code></b>!</div>
 
-<h3 data-toc="Datalinks and Expression Builder">Datalinks and the Expression Builder (pp 137 to 139)</h3>
+<h3 data-toc="Datalinks and Expression Builder">Datalinks, Expression Builder, &amp; Safety Configuration (pp 137 to 139)</h3>
 <ul>
-  <li><b>Source</b>: the parameter path. The <b>…</b> button opens the <b>Expression Builder</b>. Its tabs are Pictures (not recommended), Globals, Data Servers (for example OPC) and DeltaV (<b>Browse DeltaV Control Parameters</b>).</li>
-  <li><b>Data Entry</b>: <i>None</i> means read-only. <i>In-Place</i> means the operator can click the value and write a new one. <i>Confirm</i> asks "are you sure?" before the write.</li>
-  <li><b>Error Configuration</b>: <i>Use Error Table</i>. The course says <b>never use "Use Current Output"</b>.</li>
-  <li><b>Formatting</b>: type, lines, characters per line, raw format.</li>
+  <li><b>Browse DeltaV Control Parameters (via `…` → `DeltaV` tab):</b> Always browse rather than hand-typing when possible so typos don't create dead <code>????</code> links. Avoid the <i>Pictures</i> tab in Expression Builder (pointing displays at values inside other open pictures breaks whenever that picture is closed!).</li>
+  <li><b>Data Entry Mode:</b> <b>None</b> = read-only indicator (correct for <code>PV</code> / <code>PV_D</code> measurements); <b>In-Place</b> = clickable setpoint input on the graphic (<code>SP_D</code>); optionally pair with <b>Confirm</b> on critical valves/commands to ask "Are you sure?".</li>
+  <li><b>Error Configuration — Critical Safety Rule:</b> Keep <b>Use Error Table</b> (shows clear broken/bad indicator when controller communications drop). <b>NEVER choose "Use Current Output"</b> — freezing the last known good number when a transmitter/network is actually dead tricks an operator into thinking a dangerously rising tank is still steady at 500 gal!</li>
 </ul>
-<div class="box why"><span class="label">Why browse, why None for PV, and why never "Use Current Output"</span>
-<ul>
-  <li><b>Browse</b> rather than type: the browser only offers paths that exist, so you cannot mistype one into a dead link.</li>
-  <li><b>PV with Data Entry None</b>: a PV is a measurement, and writing to it makes no sense. SP is the operator's request, so SP_D is In-Place.</li>
-  <li><b>Error Table</b>: when communication fails or the value goes bad, the datalink shows an obvious error indication.</li>
-  <li><b>"Use Current Output"</b> would freeze the last good number on the screen. The operator would then be looking at a value that looks normal but is no longer live. That is a real safety hazard.</li>
-</ul></div>
 
-<h3 data-toc="Text and dynamos">Text and dynamos (pp 144 to 155)</h3>
-<p><b>Text</b> objects are static labels. You change them in three ways: the <b>Property Window</b> Caption, the <b>Text Caption Editor</b> (Read Caption ▸ edit ▸ Write Caption, which is handy for going through many labels), and <b>Font</b>, either from the right-click menu or the Toolbox Font button.</p>
-<p>A <b>dynamo</b> is a saved group of graphic objects representing equipment (pump, valve, transmitter), often with animation already built in. Dynamos are stored in <b>dynamo sets</b> (.fds). Sets with built-in dynamics usually carry the <b>Anim</b> suffix (PumpsAnim). The others have specific purposes: frsModules for module templates, frsModules_HighPerf for ISA high-performance graphics, frsValves_Xmit, frsSIS and so on.</p>
-<div class="box why"><span class="label">Why dynamos</span>
-Building the same valve symbol, with its colors and animation, on every display is slow and drifts over time. A dynamo is built once, tested once and reused everywhere, so every valve in the plant looks and behaves the same. The idea is the same as module templates, applied to graphics.</div>
+<h3 data-toc="Text and dynamos">Text Objects &amp; Reusable Dynamos (pp 144 to 155)</h3>
+<p>Static text can be modified three ways: directly via the <b class="ui">Property Window</b> (single object edits), the <b class="ui">Text Caption Editor</b> (<b class="ui">Read Caption → edit → Write Caption</b> — fast when updating dozens of labels cleanly without re-clicking properties), or <b class="ui">Font...</b> / Toolbox <b class="ui">Font</b>.</p>
+<p>A <b>Dynamo</b> is a pre-built reusable equipment symbol stored inside a Dynamo Set (<code>.fds</code>). Animated sets carry the <b>Anim</b> suffix (<code>PumpsAnim</code>); specialized sets include <code>frsModules</code>, <code>frsModules_HighPerf</code> (ISA high-performance gray/low-clutter graphics), <code>frsModules_Theme</code>, <code>frsFncblk</code>, <code>frsSIS</code>, <code>frsSFCandPhases</code>, and <code>frsValves_Xmit</code> (plus <code>Valves2</code> &amp; <code>Tanks1</code> used in our workshops).</p>
+<div class="box why"><span class="label">Why Dynamos enforce plant-wide consistency</span>
+Just as <i>Module Templates</i> standardize controller algorithms, <i>Dynamo Sets</i> standardize HMI equipment symbols. Instead of hand-drawing valve triangles on 50 displays (where half rotate clockwise and half color green vs red differently), you drop one proven Dynamo bound to the module tag.</div>
 
 <h3 data-toc="Module 3 key terms">Key terms</h3>
-<p><b>Control module</b>: the unit of control logic for one tag. <b>Function block</b>: a standard algorithm (DI, DO, AI, AO, PID). <b>MODE</b>: the source of a block's setpoint (CAS, AUTO, MAN, OOS). <b>Primary control display</b>: the picture linked to a module. <b>Run / Configure</b>: the operator and editor environments. <b>Parameter path</b>: Server.Module/Block/Param.Type_Field. <b>Datalink</b>: a live value on a picture. <b>In-Place</b>: a writable datalink. <b>Dynamo / dynamo set</b>: a reusable graphic, and the library it is stored in.</p>
+<p><b>Control Module:</b> self-contained control logic + alarms + display references for one piece of equipment. <b>Function Block:</b> standard reusable block inside a module (DI, DO, AI, AO, PID). <b>MODE (`CAS` / `AUTO` / `MAN` / `OOS`):</b> controls what feeds a block's setpoint/output. <b>Primary Control Display:</b> operator picture opened automatically from a tag's alarm or faceplate. <b>Parameter Path:</b> <code>DVSYS.Module/Block/Param.Type_Field</code>. <b>Datalink:</b> live read or writable link stamped onto a picture. <b>Dynamo:</b> reusable pre-built equipment symbol stored in a <code>.fds</code> set.</p>
 
 <h3 data-toc="Workshop: Creating Module XV-101">Workshop: Creating Module XV-101 (pp 118 to 123)</h3>
+<p>Goal: create composite discrete valve module <code>XV-101</code> reading limit switch <code>LSO-1</code> and commanding solenoid <code>XV-1</code>, alarm when closed (0), download to <code>CTLR</code>, and verify closed-loop response on-line.</p>
 <ol class="steps">
-  <li><span class="sid">7009-3a-1</span>In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Library ▸ ModuleTemplates ▸ Monitoring</b> and click <b class="ui">Monitoring</b>. This step has no live check, so tick it yourself.</li>
-  <li><span class="sid">7009-3a-2</span>Expand <b class="ui">Control Strategies</b>, then drag <b class="ui">DISCRETE</b> onto <b class="ui">PLANT_AREA_A</b>.
-    <span class="expect">"DISCRETE copied to PLANT_AREA_A".</span></li>
-  <li><span class="sid">7009-3a-3</span>Right-click the new <b class="ui">DISCRETE</b> ▸ <b class="ui">Rename</b>, type <code>XV-101</code> in the inline <b class="ui">Module name</b> box, and press <b>Enter</b>.</li>
-  <li><span class="sid">7009-3a-4</span>Right-click <b class="ui">XV-101</b> ▸ <b class="ui">Open ▸ Open with Control Studio</b>.</li>
-  <li><span class="sid">7009-3a-5</span>Control Studio opens like slide 113: in the Parameter View only <b class="ui">Common configuration</b> is ticked in <b class="ui">Filtered by</b>, so the list is empty. Double-click the <b class="ui">Filtered by</b> row. In <b class="ui">Parameter Filtering</b> tick <b class="ui">Quick config</b> (keep Common configuration) and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-7</span>Click the <b class="ui">DI1</b> block, then double-click <b class="ui">IO_IN</b>. In <b class="ui">IO_IN Properties</b> click <b class="ui">Browse...</b>, double-click <code>LSO-1</code> (Look in = All Device Tags), double-click <code>FIELD_VAL_D</code>, and click <b class="ui">OK</b>. If you used CHARMs, pick <code>LSO-1C</code>.
-    <span class="expect">Under DI1 the diagram shows IO_IN=CTLR/IO1/C03/CH01/FIELD_VAL_D and IO_IN=LSO-1/FIELD_VAL_D.</span></li>
-  <li><span class="sid">7009-3a-8</span>In the <b class="ui">Alarm View</b> at the bottom, the DISC_ALM row starts with Limit value 1 and Enable False. Set <b class="ui">Enable</b> = <code>True</code> and <b class="ui">Limit value</b> = <code>0</code>.</li>
-  <li><span class="sid">7009-3a-9</span>Drag <b class="ui">Discrete Output</b> from the palette's IO group onto the diagram.
-    <span class="expect">A DO1 block (#2) appears under DI1.</span></li>
+  <li><span class="sid">7009-3a-1</span>In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Library ▸ Module Templates ▸ Monitoring</b> and click <b class="ui">Monitoring</b> (tick step manually).</li>
+  <li><span class="sid">7009-3a-2</span>Expand <b class="ui">Control Strategies</b> so <code>PLANT_AREA_A</code> is visible, then drag <b class="ui">DISCRETE</b> onto <b class="ui">PLANT_AREA_A</b>.
+    <span class="expect"><code>DISCRETE</code> appears inside <code>PLANT_AREA_A</code>.</span></li>
+  <li><span class="sid">7009-3a-3</span>Right-click <b class="ui">DISCRETE ▸ Rename</b>, type <code>XV-101</code>, and press <b>Enter</b>.</li>
+  <li><span class="sid">7009-3a-4</span>Right-click <b class="ui">XV-101 ▸ Open ▸ Open with Control Studio</b> (cascading submenu).</li>
+  <li><span class="sid">7009-3a-5</span>Notice only <i>Common configuration</i> is ticked in Parameter View, hiding <code>IO_IN</code> (slide 113 behavior). Double-click the <b class="ui">Filtered by:</b> row (Steps 5–6), tick <b class="ui">Quick config</b> (keeping <i>Common configuration</i> ticked), and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-7</span>Click the <b class="ui">DI1</b> block, then double-click <b class="ui">IO_IN</b> in Parameter View. Click <b class="ui">Browse...</b> (Look in = <i>All Device Tags</i>), double-click <code>LSO-1</code> (or <code>LSO-1C</code>), double-click <code>FIELD_VAL_D</code>, and click <b class="ui">OK</b>.
+    <span class="expect">Diagram shows <code>IO_IN=CTLR/IO1/C03/CH01/FIELD_VAL_D</code> and <code>IO_IN=LSO-1/FIELD_VAL_D</code> beneath DI1.</span></li>
+  <li><span class="sid">7009-3a-8</span>In <b class="ui">Alarm View</b> at the bottom, locate <code>DISC_ALM</code> (starts disabled at Limit value 1). Set <b class="ui">Enable</b> = <code>True</code> and <b class="ui">Limit value</b> = <code>0</code> (press Enter or click out).</li>
+  <li><span class="sid">7009-3a-9</span>In the right-hand Palette under <b class="ui">IO</b>, drag <b class="ui">Discrete Output</b> onto the diagram canvas.
+    <span class="expect">A <code>DO1</code> block (<code>#2</code>) appears beneath DI1.</span></li>
   <li><span class="sid">7009-3a-10</span>Click <b class="ui">DO1</b>, double-click <b class="ui">IO_OUT</b>, click <b class="ui">Browse...</b>, double-click <code>XV-1</code> (or <code>XV-1C</code>) then <code>OUT_D</code>, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-11</span>With DO1 selected, double-click <b class="ui">MODE</b>. In <b class="ui">MODE Properties</b> change <b class="ui">Target</b> from Cascade to <b>Auto</b> and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-12</span>Click <b class="ui">Assign To Node</b>, select <b class="ui">CTLR</b>, and click <b class="ui">OK</b>.
-    <span class="expect">The status bar shows "Assigned to: CTLR".</span></li>
-  <li><span class="sid">7009-3a-13</span>Click <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> tab, type <code>Tank101</code> in <b class="ui">Primary control</b>, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-14</span>Click <b class="ui">Save</b> (the floppy disk in the quick access toolbar at the top left).</li>
-  <li><span class="sid">7009-3a-15</span>Click <b class="ui">Download</b> and answer <b class="ui">Yes</b> in <b class="ui">Confirm Download</b>. (If you skipped Save, Control Studio asks to save first.)
-    <span class="expect">Downloading Selected Objects ends with "Complete". An XV-101 alarm is active, because the valve is closed (PV_D = 0).</span> Click <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-3a-11</span>With <b class="ui">DO1</b> still selected, double-click <b class="ui">MODE</b>. In <b class="ui">MODE Properties</b> switch <b class="ui">Target</b> from <i>Cascade</i> to <b>Auto</b> and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-12</span>On the Home ribbon click <b class="ui">Assign To Node</b>, choose <b class="ui">CTLR</b>, and click <b class="ui">OK</b>.
+    <span class="expect">Blue bottom status bar reads <code>Assigned to: CTLR</code>.</span></li>
+  <li><span class="sid">7009-3a-13</span>Click <b class="ui">Properties ▸ Displays</b> tab, enter <code>Tank101</code> in <b class="ui">Primary control</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-14</span>Click <b class="ui">Save</b> (💾 in the quick access toolbar at top left).</li>
+  <li><span class="sid">7009-3a-15</span>Click <b class="ui">Download</b> on Home ribbon, click <b class="ui">Yes</b> on <b class="ui">Confirm Download</b> (if prompted to save first, click <b class="ui">Yes</b>), wait for <i>Download complete</i>, and click <b class="ui">Close</b>.
+    <span class="expect">An <code>XV-101 DISCRETE</code> WARN alarm appears immediately in the bottom alarm banner because the valve starts closed (<code>PV_D = 0</code>).</span></li>
   <li><span class="sid">7009-3a-16</span>Click <b class="ui">On-Line</b> (Home ▸ Diagram Mode).
-    <span class="expect">The title changes to [PLANT_AREA_A/XV-101 [On-Line Mode ] Running] and the On-Line tab opens.</span></li>
-  <li><span class="sid">7009-3a-17</span>Click <b class="ui">DO1</b>, double-click <b class="ui">SP_D</b>, choose <code>1 (On)</code>, and click <b class="ui">OK</b>. Then click <b class="ui">DI1</b>.
-    <span class="expect">PV_D = 1, the values beside the block pins show 1, and the alarm returns to normal (RTN).</span></li>
+    <span class="expect">Title changes to <code>[PLANT_AREA_A/XV-101 [On-Line Mode ] Running] - Control Studio</code> and live pin values render beside DI1/DO1.</span></li>
+  <li><span class="sid">7009-3a-17</span>Click <b class="ui">DO1</b>, double-click <b class="ui">SP_D</b> in Parameter View (Steps 17–18), pick <code>1 (On)</code>, click <b class="ui">OK</b>, then click <b class="ui">DI1</b> to confirm.
+    <span class="expect"><code>DO1/OUT_D</code> and <code>DI1/PV_D</code> both flip to <code>1</code>, and <code>DISC_ALM</code> returns to normal (<code>RTN</code>).</span></li>
 </ol>
 <div class="box stuck"><span class="label">If you get stuck</span>
 <ul>
-  <li><b>IO_IN or IO_OUT does not appear in the Parameter View</b>: Quick config is not ticked in Filtered by. <b>Your tag is missing in Browse</b>: go back to Module 2: the channel must have the tag <i>and</i> be enabled. A wrong tag (for example a DI channel for IO_OUT) is refused in a message box.</li>
-  <li><b>SP_D = 1 but PV_D stays 0</b>: check that DO1 MODE is Auto, and that the module was downloaded <i>after</i> your last change. Save alone does not update the controller.</li>
-  <li><b>The Explorer or Studio window covers the Workshops page</b>: minimise it with <b>_</b>.</li>
+  <li><b><code>IO_IN</code> / <code>IO_OUT</code> missing in Parameter View:</b> Double-click <b class="ui">Filtered by:</b> and ensure <i>Quick config</i> is checked.</li>
+  <li><b><code>LSO-1</code> / <code>XV-1</code> missing in Browse:</b> Return to Module 2 Explorer and verify the channel has both the exact Device Tag <i>and</i> <b class="ui">Enabled</b> checked. Choosing an opposite signal type (e.g., DI for <code>IO_OUT</code>) pops a Windows error box refusing the bad binding.</li>
+  <li><b>Writing <code>SP_D = 1</code> doesn't move <code>PV_D</code>:</b> Confirm <code>DO1 MODE Target</code> = <b>Auto</b> (not Cascade!) AND you clicked <b class="ui">Download</b> after making changes.</li>
 </ul></div>
 
 <h3 data-toc="Workshop: Creating a New Picture">Workshop: Creating a New Picture (pp 129 to 132)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-3b-1</span>Click the ribbon <b class="ui">DeltaV Explorer</b>, then the Explorer toolbar button <b class="ui">DeltaV Operate (Run)</b>.
-    <span class="expect">Operate (Run) opens with DeltaV.grf.</span></li>
-  <li><span class="sid">7009-3b-2</span>Press <b>Ctrl+W</b>, or use <b class="ui">WorkSpace ▸ Switch to Configure</b>.
-    <span class="expect">The title reads "DeltaV Operate (Configure)".</span></li>
-  <li><span class="sid">7009-3b-3</span>Click <b class="ui">New Picture</b> (🗋). Type <b class="ui">Picture Name</b> <code>Tank101</code>, choose <b class="ui">Template</b> <code>main</code>, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3b-4</span>Open <b class="ui">Edit ▸ Picture...</b>. Keep Color Set = <i>Shades of Silver Theme</i>, click <b class="ui">Background</b>, then <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3b-5</span>Click the word <b>Template</b> in the middle of the picture and press <b>Delete</b>.</li>
-  <li><span class="sid">7009-3b-6</span>Double-click the <b class="ui">◀ Previous Picture</b> arrow at the top-left. Use <b class="ui">…</b> to set Previous = <code>Ovw_ref.grf</code> and Next = <code>alarmList.grf</code>, or type them, then click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3b-7</span>Click <b class="ui">Save Picture</b> (💾), or use <b class="ui">File ▸ Save</b>.
-    <span class="expect">"Tank101.grf saved".</span></li>
+  <li><span class="sid">7009-3b-1</span>On Explorer's toolbar click <b class="ui">DeltaV Operate (Run)</b>.
+    <span class="expect">Operate opens in Run mode displaying <code>DeltaV.grf</code>.</span></li>
+  <li><span class="sid">7009-3b-2</span>Press <b>Ctrl+W</b> (or <b class="ui">WorkSpace ▸ Switch to Configure</b>) to switch into the display builder.</li>
+  <li><span class="sid">7009-3b-3</span>Click <b class="ui">New Picture</b> (🗋 on Button Bar/ToolBox), enter <b class="ui">Picture Name</b> = <code>Tank101</code>, choose Template = <code>main</code> (or <code>Main1920</code>), and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3b-4</span>Open <b class="ui">Edit ▸ Picture...</b>, select Color Set = <i>Shades of Silver Theme</i>, click <b class="ui">Background</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3b-5</span>Click the centered placeholder word <b>Template</b> on the canvas and press <b>Delete</b>.</li>
+  <li><span class="sid">7009-3b-6</span>Double-click the top-left <b>◀ ▶</b> navigation buttons, set <b class="ui">Previous Picture Name</b> = <code>Ovw_ref.grf</code> and <b class="ui">Next Picture name</b> = <code>alarmList.grf</code> (via <b>…</b> or typing), and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3b-7</span>Click <b class="ui">Save Picture</b> (💾) or <b class="ui">File ▸ Save</b>.
+    <span class="expect">Status bar reports <code>Tank101.grf saved</code>.</span></li>
 </ol>
 
 <h3 data-toc="Workshop: Adding a Datalink">Workshop: Adding a Datalink (pp 140 to 143)</h3>
-<p><i>To reopen Tank101 later</i>: click the Explorer toolbar <b class="ui">DeltaV Operate (Configure)</b>, then in the System Tree click <b>+</b> next to <b class="ui">Pictures</b> and double-click <b class="ui">Tank101</b>.</p>
+<p><i>Reopening Tank101 later:</i> In Operate (Configure), click <b>+</b> next to <b class="ui">Pictures</b> in System Tree and double-click <b class="ui">Tank101</b>.</p>
 <ol class="steps">
-  <li><span class="sid">7009-3c-1</span>Click <b class="ui">Datalink Stamper</b> ("ABC 100") on DeltaV_ToolBox.</li>
-  <li><span class="sid">7009-3c-2</span>Click <b class="ui">…</b> next to Source.
-    <span class="expect">The Expression Builder opens.</span></li>
-  <li><span class="sid">7009-3c-3</span>Open the <b class="ui">DeltaV</b> tab and click <b class="ui">Browse DeltaV Control Parameters</b>.</li>
-  <li><span class="sid">7009-3c-4</span>Set <b class="ui">Look in</b> = PLANT_AREA_A. Double-click <b class="ui">XV-101</b>, then <b class="ui">DO1</b>, then click <b class="ui">SP_D</b>. Click <b class="ui">OK</b> twice.
-    <span class="expect">Source shows <code>DVSYS.XV-101/DO1/SP_D.F_CV</code>.</span> Set <b class="ui">Data Entry Type</b> = <b>In-Place</b> and click <b class="ui">OK</b>, then click in the <b>upper-left area</b> of the picture to place the datalink.</li>
-  <li><span class="sid">7009-3c-5</span>Repeat for <code>XV-101/DI1/PV_D</code> with Data Entry left at <b>None</b>. Place it just below the first one.</li>
-  <li><span class="sid">7009-3c-6</span>Select the SP_D datalink ▸ <b class="ui">View ▸ Color Selections...</b> ▸ <b class="ui">Data Values</b>. Select the PV_D datalink ▸ Toolbox <b class="ui">Color</b> (🎨) ▸ <b class="ui">PV Foreground</b>. Then <b class="ui">Save Picture</b>.</li>
+  <li><span class="sid">7009-3c-1</span>Click <b class="ui">Datalink Stamper</b> (<code>ABC 100</code>) on <code>DeltaV_ToolBox</code>.</li>
+  <li><span class="sid">7009-3c-2</span>Click the ellipsis <b class="ui">…</b> button next to Source to launch <b class="ui">Expression Builder</b>.</li>
+  <li><span class="sid">7009-3c-3</span>Switch to the <b class="ui">DeltaV</b> tab and click <b class="ui">Browse DeltaV Control Parameters</b>.</li>
+  <li><span class="sid">7009-3c-4</span>Set <b class="ui">Look in</b> = <code>PLANT_AREA_A</code>, double-click <code>XV-101</code> ▸ <code>DO1</code> ▸ <code>SP_D</code> ▸ <b class="ui">OK</b> (Steps 4–7). Set <b class="ui">Data Entry Type</b> = <b>In-Place</b>, click <b class="ui">OK</b>, and click in the upper-left area of <code>Tank101</code> to stamp the datalink (<code>DVSYS.XV-101/DO1/SP_D.F_CV</code>).</li>
+  <li><span class="sid">7009-3c-5</span>Repeat to stamp <code>DVSYS.XV-101/DI1/PV_D.F_CV</code> right below it with Data Entry left at <b>None</b>.</li>
+  <li><span class="sid">7009-3c-6</span>Select the <code>SP_D</code> datalink ▸ <b class="ui">View ▸ Color Selections...</b> ▸ <b class="ui">Theme Data Values</b>; select the <code>PV_D</code> datalink ▸ Toolbox <b class="ui">Color</b> (🎨) ▸ <b class="ui">Theme PV Foreground</b>. Save the picture (💾).</li>
 </ol>
-<div class="box stuck"><span class="label">If you get stuck</span>You can type <code>DVSYS.XV-101/DO1/SP_D.F_CV</code> straight into Source instead of browsing. If XV-101 does not appear under PLANT_AREA_A in the browser, it was not saved (Workshop 3a, Step 14).</div>
+<div class="box stuck"><span class="label">If you get stuck</span>If <code>XV-101</code> does not appear in the parameter browser under <code>PLANT_AREA_A</code>, return to Control Studio and click <b class="ui">Save</b> (💾) on <code>XV-101</code>.</div>
 
 <h3 data-toc="Workshop: Creating Text">Workshop: Creating Text (pp 147 to 152)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-3d-1</span>Click <b class="ui">Text</b> ("A"), click to the left of the SP_D datalink, type <code>SP</code> and press <b>Enter</b>. Do the same for <code>PV</code> next to PV_D.</li>
-  <li><span class="sid">7009-3d-2</span>Select a text object ▸ Toolbox <b class="ui">Color</b> ▸ <b class="ui">Title Text</b>. You can also use <b class="ui">View ▸ Color Selections...</b>.</li>
-  <li><span class="sid">7009-3d-3</span>Select <code>SP</code> ▸ <b class="ui">View ▸ Property Window</b> (or right-click ▸ <b class="ui">Property Window...</b>). Type a new <b class="ui">Caption</b>, such as <code>SP_D Command</code>, and press <b>Enter</b>.</li>
-  <li><span class="sid">7009-3d-4</span>Select <code>PV</code> ▸ <b class="ui">Text Caption Editor</b> (✎). Click <b class="ui">Read Caption</b>, edit the text (for example <code>PV_D Feedback</code>), click <b class="ui">Write Caption</b>, then <b class="ui">Close</b>.</li>
-  <li><span class="sid">7009-3d-5</span>Right-click a text object ▸ <b class="ui">Font...</b>, change the font (for example Arial, Bold, 16), and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3d-6</span>Select a text object ▸ Toolbox <b class="ui">Font</b> ("F"), change it, and click <b class="ui">OK</b>. You can also set FontSize in the Property Window. Then <b class="ui">Save Picture</b>.</li>
+  <li><span class="sid">7009-3d-1</span>Click <b class="ui">Text</b> (<b class="ui">A</b>) on ToolBox, click left of <code>SP_D</code>, type <code>SP</code>, press <b>Enter</b>; place <code>PV</code> left of <code>PV_D</code>.</li>
+  <li><span class="sid">7009-3d-2</span>Select a text label ▸ Toolbox <b class="ui">Color</b> (🎨) ▸ <b class="ui">Theme Title Text</b>.</li>
+  <li><span class="sid">7009-3d-3</span>Select <code>SP</code> ▸ <b class="ui">View ▸ Property Window</b> (or right-click ▸ <b class="ui">Property Window...</b>), edit <b class="ui">Caption</b> (e.g., <code>XV-101 SP_D:</code>), and press <b>Enter</b>.</li>
+  <li><span class="sid">7009-3d-4</span>Select <code>PV</code> ▸ click <b class="ui">Text Caption Editor</b> (✎) on ToolBox (Steps 4–5), click <b class="ui">Read Caption</b>, edit text (e.g., <code>XV-101 PV_D:</code>), click <b class="ui">Write Caption</b>, then <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-3d-5</span>Right-click a text object ▸ <b class="ui">Font...</b>, change font settings (e.g., Arial Bold 16), and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3d-6</span>Select the other text object ▸ click ToolBox <b class="ui">Font</b> (<b class="ui">F</b>), set font/size, click <b class="ui">OK</b>, then <b class="ui">Save Picture</b>.</li>
 </ol>
-<div class="box sim"><span class="label">Fixed in this version</span>Earlier, if you edited a Caption in the Property Window and then clicked a <i>different</i> text object, the old caption could be copied onto the new one. That is now fixed: an edit always goes to the object you typed it for. If an older build does it, press <b>Tab</b> or close the Property Window before selecting another object.</div>
 
 <h3 data-toc="Workshop: Adding a Dynamo">Workshop: Adding a Dynamo (pp 156 to 161)</h3>
 <ol class="steps">
-  <li><span class="sid">7009-3e-1</span>In the System Tree click <b>+</b> next to <b class="ui">Dynamo Sets</b> and double-click <b class="ui">Valves2</b>.
-    <span class="expect">Valves2.fds opens.</span></li>
-  <li><span class="sid">7009-3e-2</span>Click <b>+</b> next to <b class="ui">Valves2</b> and drag <b class="ui">Valve12</b> onto Tank101.
-    <span class="expect">The journal shows "Dynamo Valve12 added (animated by XV-101)".</span></li>
-  <li><span class="sid">7009-3e-3</span>Click <b class="ui">Save Picture</b>, then <b class="ui">File ▸ Close</b>.</li>
-  <li><span class="sid">7009-3e-4</span>Double-click <b class="ui">Ovw_ref</b> under Pictures, then double-click its <b class="ui">▶ Next Picture</b> arrow. Set Next = <code>Tank101.grf</code>, click <b class="ui">OK</b>, then <b class="ui">Save Picture</b>.</li>
-  <li><span class="sid">7009-3e-5</span>Choose <b class="ui">Window ▸ Close All</b>, then <b class="ui">WorkSpace ▸ Switch to Run</b>.</li>
-  <li><span class="sid">7009-3e-6</span>Click <b class="ui">Open Main Display</b> (▦), choose <b class="ui">Tank101</b>, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3e-7</span>Click the SP_D value. It is a button labelled "Enter XV-101/DO1/SP_D". In <b class="ui">Multiple-Item Select</b> pick <b class="ui">Discrete command</b> = <b>NORMAL</b> (this is 0) and click <b class="ui">Apply Command</b>. Do it again with <b>ACTIVE</b> (this is 1).
-    <span class="expect">PV_D follows SP_D each time.</span></li>
-  <li><span class="sid">7009-3e-8</span>With SP_D = NORMAL (0), watch the alarm banner.
-    <span class="expect">An "XV-101 DISCRETE" alarm appears, and returns to normal when you set ACTIVE.</span></li>
-  <li><span class="sid">7009-3e-9</span>Click <b class="ui">◀ Previous Picture</b>, which opens Ovw_ref. Then click the Tank101.grf tab ▸ <b class="ui">▶ Next Picture</b>, which opens the Alarm List.</li>
+  <li><span class="sid">7009-3e-1</span>In System Tree expand <b>+</b> next to <b class="ui">Dynamo Sets</b> and double-click <b class="ui">Valves2</b> to open <code>Valves2.fds</code>.</li>
+  <li><span class="sid">7009-3e-2</span>Expand <b class="ui">Valves2</b> in System Tree (or drag directly from <code>Valves2.fds</code>) and drag <b class="ui">Valve12</b> onto <code>Tank101</code>.
+    <span class="expect">Status/Journal logs <code>Dynamo Valve12 added (animated by XV-101)</code>.</span></li>
+  <li><span class="sid">7009-3e-3</span>Click <b class="ui">Save Picture</b>, then close <code>Tank101</code> with <b class="ui">File ▸ Close</b> (Steps 3–4).</li>
+  <li><span class="sid">7009-3e-4</span>Double-click <b class="ui">Pictures ▸ Ovw_ref</b>, double-click its <b>◀ ▶</b> arrows, set <b class="ui">Next Picture name</b> = <code>Tank101.grf</code>, click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b> (Steps 5–6).</li>
+  <li><span class="sid">7009-3e-5</span>Select <b class="ui">Window ▸ Close All</b>, then <b class="ui">WorkSpace ▸ Switch to Run</b> (Steps 7–8).</li>
+  <li><span class="sid">7009-3e-6</span>Click <b class="ui">Open Main Display</b> (▦ on Run button bar), choose <b class="ui">TANK101</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3e-7</span>Click the <code>SP_D</code> button (labelled <i>Enter XV-101/DO1/SP_D</i>). Choose <b class="ui">Discrete command</b> = <b>NORMAL</b> (0 = closed) ▸ <b class="ui">Apply Command</b>, then open it again and choose <b>ACTIVE</b> (1 = open) ▸ <b class="ui">Apply Command</b>.
+    <span class="expect"><code>PV_D</code> tracks <code>SP_D</code> (0 and 1) and the <code>Valve12</code> dynamo changes state.</span></li>
+  <li><span class="sid">7009-3e-8</span>Set <code>SP_D</code> back to <b>NORMAL</b> (0) and inspect the Alarm Banner / Alarm List.
+    <span class="expect">An <code>XV-101 DISCRETE</code> WARN alarm goes active on the banner; commanding <b>ACTIVE</b> (1) returns it to normal (<code>RTN</code>).</span></li>
+  <li><span class="sid">7009-3e-9</span>Test <b class="ui">◀ Previous Picture</b> (jumps to <code>Ovw_ref</code>, whose <b>▶ Next</b> returns to <code>Tank101</code>) and <b class="ui">▶ Next Picture</b> (jumps to <code>alarmList</code>).</li>
 </ol>
 <div class="box stuck"><span class="label">If you get stuck</span>
 <ul>
-  <li><b>"Enter 1 or 0" but the dialog shows NORMAL and ACTIVE</b>: the dialog uses the discrete state names. <b>NORMAL = 0</b> (valve closed) and <b>ACTIVE = 1</b> (valve open).</li>
-  <li><b>Run still shows the old picture</b>: you switched to Run without saving. Go back to Configure (Ctrl+W), Save, Close All, and switch again.</li>
-  <li><b>Next from Ovw_ref goes nowhere</b>: Ovw_ref was not saved after Step 4.</li>
+  <li><b>Run shows old Tank101 or doesn't open Tank101 from Ovw_ref:</b> Always click <b class="ui">Save Picture</b> on both <code>Tank101</code> and <code>Ovw_ref</code> before <b class="ui">Switch to Run</b>.</li>
+  <li><b>Entry shows NORMAL / ACTIVE instead of 0 / 1:</b> <code>NORMAL</code> = 0 (closed/de-energized), <code>ACTIVE</code> = 1 (open/energized).</li>
 </ul></div>
 
 <h3 data-toc="Module 3 self-check">Self-check</h3>
 <div class="qa"><ol>
-  <li>Break down <code>DVSYS.LEVEL-101/CAS_SP.F_CV</code>. Why is there no block part?</li>
-  <li>Why must DO1's MODE be Auto for XV-101?</li>
-  <li>Why does XV-101 alarm as soon as it is downloaded?</li>
-  <li>You saved a module change, but the controller behaves the same as before. What did you forget?</li>
-  <li>Why does PV_D have Data Entry None while SP_D is In-Place?</li>
-  <li>Why is "Use Current Output" forbidden?</li>
-  <li>What is the purpose of the Primary control display property?</li>
-  <li>What do theme colors such as "PV Foreground" give you that picking any blue would not?</li>
+  <li>Why should an engineer avoid creating one giant control module holding every pump, valve, and transmitter on Tank 101?</li>
+  <li>Why do newly copied templates require auditing Parameter Filtering and Alarm View?</li>
+  <li>Why must <code>XV-101/DO1</code> have <code>MODE Target = Auto</code> while <code>LEVEL-101/AO1</code> keeps <code>Cascade</code>?</li>
+  <li>Why is <code>XV-101/DISC_ALM</code> triggered when <code>DI1/PV_D = 0</code> instead of <code>1</code>?</li>
+  <li>What is the difference between clicking <b class="ui">Save</b> and <b class="ui">Download</b> in Control Studio?</li>
+  <li>Break down every part of <code>DVSYS.XV-101/DI1/PV_D.F_CV</code>. Why would an operator graphic choose <code>A_CV</code> vs <code>F_CV</code>?</li>
+  <li>Why does the course warn you NEVER to pick <i>"Use Current Output"</i> for datalink Error Configuration?</li>
 </ol></div>
 <div class="answers"><b>Answers</b><ol>
-  <li>Server DVSYS, module LEVEL-101, parameter CAS_SP, type Floating, field Current Value. CAS_SP is a module-level parameter, not a function block parameter.</li>
-  <li>There is no upstream block to drive it in Cascade. In Auto, the operator's SP_D is the command.</li>
-  <li>The alarm is on PV_D = 0 (valve not open), and the valve starts closed.</li>
-  <li>The download. Save only updates the configuration database.</li>
-  <li>PV is a measurement, so it is read-only. SP is the operator's request.</li>
-  <li>It would freeze a stale value on screen when communication fails, which hides the failure from the operator.</li>
-  <li>It links a module to its display, so operators can jump from the module's alarm or faceplate to the right picture.</li>
-  <li>Consistency by meaning across every display and theme, so operators learn one visual language.</li>
+  <li>A module is DeltaV's unit of downloading, security, and Out-Of-Service maintenance; one module per piece of equipment keeps faults and maintenance isolated.</li>
+  <li>Templates ship with safe/generic defaults (like only <i>Common configuration</i> filtered in, or disabled/zero alarms like TI-101 LO_ALM=0) that must be adapted to the real equipment.</li>
+  <li><code>XV-101 DO1</code> has no upstream block driving <code>CAS_IN</code>, so Auto lets operators write <code>SP_D</code>; <code>LEVEL-101 AO1</code> has <code>CAS_SP</code> wired into <code>CAS_IN</code>, so Cascade passes <code>CAS_SP</code> through.</li>
+  <li><code>LSO-1</code> proves the valve is open (1); a 0 means closed, which trips pump protection interlock 02 (shutting down <code>MTR-102</code>) — making 0 the abnormal condition operators must see.</li>
+  <li>Save commits to the ProfessionalPLUS database only; Download compiles and pushes the runnable module into the controller.</li>
+  <li>Server <code>DVSYS</code>, module <code>XV-101</code>, block <code>DI1</code>, parameter <code>PV_D</code>, numeric type <code>F</code>, field <code>Current Value</code>. Use <code>A_</code> for human-readable words (HIGH/NORMAL) and <code>F_</code> for numeric calculations/animations.</li>
+  <li>It freezes the last good value during communication loss, hiding dead instruments or failed networks behind an innocent-looking steady reading.</li>
 </ol></div>
