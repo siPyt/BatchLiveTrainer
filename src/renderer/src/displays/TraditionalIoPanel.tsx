@@ -79,11 +79,12 @@ function TraditionalChannelEditor({ card, channel }: {
   const isInput = card.type === 'DI' || card.type === 'AI'
   const sources = traditionalChannels(hardware).filter(item =>
     item.card.type === (card.type === 'AI' ? 'AO' : 'DO') && item.channel.dst)
+  const fmtSig = (v: number | undefined): string => (v === undefined ? '' : Number.isFinite(v) ? String(Number(v.toFixed(2))) : String(v))
   return (
     <details className="traditional-channel">
       <summary>
         <span>CH{channel.channel}: <b>{channel.dst || '(unnamed)'}</b></span>
-        <span>{channel.enabled ? 'Enabled' : 'Disabled'} · {bad ? 'Bad' : 'Good'} · Signal {channel.value}
+        <span>{channel.enabled ? 'Enabled' : 'Disabled'} · {bad ? 'Bad' : 'Good'} · Signal {fmtSig(channel.value)}
           {card.type === 'AO' || (card.type === 'AI' && channel.tiebackDst) ? ' %' :
             card.type === 'AI' ? ' (engineering)' : ''}</span>
       </summary>
@@ -129,7 +130,7 @@ function TraditionalChannelEditor({ card, channel }: {
             step="any" min={0} value={filter} onChange={e => setFilter(e.target.value)} /></label>
           <button className="tbtn sm" onClick={() => configureFilter(card.id, channel.channel,
             filter.trim() ? Number(filter) : NaN)}>Configure Input Filter</button>
-          <span>Deployed: {channel.filterSeconds ?? 0}s; sampled signal: {channel.filteredValue ?? channel.value}
+          <span>Deployed: {channel.filterSeconds ?? 0}s; sampled signal: {fmtSig(channel.filteredValue ?? channel.value)}
             {channel.configuredFilterSeconds !== undefined && channel.configuredFilterSeconds !== (channel.filterSeconds ?? 0) ?
               ' — transfer required' : ''}</span>
         </div>}
