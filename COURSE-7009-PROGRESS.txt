@@ -9,6 +9,8 @@ Date       : 2026-11-30
 This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3 and 4,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
+>>> NEXT AI: START AT SECTION 10, "MODULE 3 HANDOFF - RESUME HERE" (2026-12-11). <<<
+
 
 1. REPOSITORY & LOCAL ENVIRONMENT SET-UP
 ----------------------------------------
@@ -185,6 +187,8 @@ Implemented features & workshops:
     Main Display`, toggling `XV-101/DO1/SP_D` (`0` / `1`) in Run so `DI1/PV_D` matches and `XV-101` alarms when `PV =
     0`, and testing `Previous` (`Ovw_ref`) & `Next` (`alarmList`) navigation.
 - All 43 Module 3 live checks verified step-by-step in unit tests and live Electron UI (`100%`).
+- 2026-12-11: the student asked for authentic DeltaV screens in Module 3 (like Module 2, section 8). In progress, no
+  code changed yet: plan, slide-by-slide reference and verification recipe are in section 10 "MODULE 3 HANDOFF".
 
 
 6. MODULE 4 - Configuring DeltaV Alarms (PDF pp. 162 - 224)  [implemented in commit bf19f29 "class7009fifth"]
@@ -310,8 +314,10 @@ DV-09 keep their own dialogs (`ControllerDialogHost` and `Course7009M2DialogHost
   all 8 traditional channels, CIOC + 10 CHARMs (C-suffixed tags), CIOC on Assigned I/O, Download ▸ Control Network,
   Diagnostics - all 19 Module 2 steps "✓ Verified"; each screen compared with its slide.
 - Not built (yet): Channel type offers only the base type (no HART / pulse variants), the I/O Configuration
-  application (slide 89 "can also"), most non-General tabs are informational, Download Status ▸ Update / Show Details and
-  the download subsets are greyed.
+  application (slide 89 "can also"), the Advanced / Alarms and Displays / CHARMs IO / CHARM tabs are informational (the
+  controller's General and Controller tabs work), Download Status ▸ Update / Show Details and the download subsets are
+  greyed. All are Module 2 slides (pp 87 - 99) that no Module 2 - 4 workshop step uses (the p 91 table uses only the
+  base channel types). Exception: Module 5 needs Download ▸ Changed Setup Data on the controller (see section 10).
 
 
 9. TEST & VERIFICATION SUMMARY
@@ -333,11 +339,189 @@ DV-09 keep their own dialogs (`ControllerDialogHost` and `Course7009M2DialogHost
 -------------------------------
 - Completed through the end of **Module 4 (`7009 · Ch 4 Configuring DeltaV Alarms`, PDF p. 224)**, verified in the UI,
   with the study guide covering Modules 1 - 4. Module 2 now uses the authentic DeltaV screens of its slides (section 8).
+- CURRENT FOCUS (student, 2026-12-11): only the workshop walk-throughs of Modules 2 and 3 - every workshop done the way
+  the course says, on authentic DeltaV screens, verified in the trainer. Module 2: done (section 8, committed by the
+  student as 85a9f6d "module 2"). Module 3: in progress - RESUME WITH THE HANDOFF BELOW. The Module 5 notes at the end
+  are parked until the student moves on.
+
+>>> MODULE 3 HANDOFF - RESUME HERE (written 2026-12-11 at a clean stopping point) <<<
+
+A. STATE
+- No Module 3 code has been changed yet: the working tree differs from 85a9f6d only in this file. The research for the
+  authentic screens is finished (D below), so the next step is writing code (C below).
+- All 5 Module 3 workshops already work end to end (the 43 checks of `engine/course7009Ch3Checks.ts` pass in
+  `tests/course7009-ch3.test.cjs` and XV-101 was walked in the UI on 2026-12-11: DO1/SP_D = 1 -> DI1/PV_D = 1), but the
+  XV-101 screens are NOT DeltaV: `displays/Dv09ControlStudio.tsx` (shared with DV-09) has one Home tab (Download, Assign
+  To Node, Properties, On-Line, Edit), a "Filtered by" text box whose dialog offers 3 made-up groups, <select> boxes for
+  IO_IN / IO_OUT / MODE target / SP_D, a 4-item IO palette, a 6-column alarm table and generic dialogs.
+- The Operate workshops (New Picture, Datalink, Text, Dynamo: `displays/OperateDv09.tsx`, `engine/dv09Operate.ts`)
+  have not been compared with slides 127 - 159 yet (only the New Picture dialog was looked at - close to slides 127/130).
+
+B. RULES
+- Class 7009 only: branch on `useUi(s => s.course) === '7009'`. Do not change Class 7016 (student: "just ignore 7016");
+  DV-09 keeps `Dv09ControlStudio.tsx` and its dialogs unchanged.
+- Keep the engine and the check semantics; the new screens call the existing `engine/dv09Cm.ts` API (E below). Reuse the
+  Module 2 Win10 pieces (`components/W10Dialogs.tsx`: W10MessageBox, W10ErrorBox, W10PickDialog, BrowseDeviceTagDialog;
+  `.w10-*` CSS in `styles.css`) and `ContextMenu` with `submenu` items from `components/LibraryExplorer.tsx`.
+- `fail()` in dv09Cm.ts, `store.bindDiscreteDst` and `store.configureDiscreteAlarm` call `window.alert` on errors:
+  validate in the dialog first (`discreteBindingError` / `compositeDoBindingError` in `engine/traditionalIo.ts`) and show
+  a `W10ErrorBox`, so no browser alert ever appears.
+
+C. TO DO, IN ORDER
+1. New `src/renderer/src/displays/Course7009ControlStudio.tsx` for the DISCRETE-template module (XV-101), routed in
+   `ControlStudioDisplay` (`displays/ControlStudioDisplay.tsx` ~line 54) when the course is 7009 and
+   `useDv09Cm.getState().cms[tag].template === 'DISCRETE'`, before the `Dv09ControlStudio` fallback (loop modules of
+   Module 4 keep `Dv09LoopStudio`). It must call `studioOpened(tag)` on mount, `studioOnline(tag)` when going on-line and
+   `studioBlockSelected(tag, block)` for block clicks on-line - the checks read those Event Journal lines. Build the
+   screens / dialogs of D1 - D9.
+2. Engine, 7009 only (`createFromTemplate` in dv09Cm.ts already detects 7009 by `hardware.ciocs`):
+   * the copy's Parameter View filter starts with Common configuration only (slide 113), not empty; check 3a-5 still
+     needs Quick + Common, so Steps 5 - 6 stay a real action;
+   * the copy's DISC_ALM starts disabled with Limit value 1 (slide 113 Alarm View); check 3a-8 needs enabled + alarm on
+     0. `tests/course7009-ch3/ch4` pass `enabled` explicitly (`setDiscreteAlarm('XV-101', false, true)`); re-run every
+     test in case something else relied on enabled-by-default;
+   * `setFilters` keeps only `DV09_FILTER_GROUPS` ('Quick Configuration', 'Common Configuration', 'All Parameters'):
+     add a 7009 list for the 8 real boxes (Quick config -> 'Quick Configuration', User-defined 1, User-defined 2,
+     Common configuration -> 'Common Configuration', Advanced configuration, I/O References, Connectors, On-line) and
+     leave the DV-09 constant and dialog alone;
+   * add focused tests in `tests/course7009-ch3.test.cjs` for each changed engine behaviour.
+3. Explorer Step 4: the module right-click menu shows "Open ▸" as a flat heading (`displays/ExplorerDisplay.tsx`
+   ~lines 735 and 767); in 7009 make it a cascading Open ▸ Open with Control Studio, like the Module 2 menus.
+4. Walk Workshops 2 - 5 in DeltaV Operate against slides 127 - 159 (D10) and fix the visible gaps, 7009 only.
+5. Confirm all 43 Module 3 steps show "✓ Verified" in Course 7009 Workshops; run `npm run typecheck`,
+   `npm run test:7009`, `npm run test:dv09` and `npm test` (only the 2 known failures of section 9). Then update section
+   5 (Module 3), add a session section like section 8, update sections 9 and 10, the step texts / notes in
+   `engine/course7009Ch3Workshops.ts` and `studyguide7009/source/30-module3.html`, and run `npm run guide:7009`.
+
+D. WHAT THE REAL SCREENS LOOK LIKE
+   Slide n = PDF page n of `source_pdfs\deltaV\pdf reference\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate
+   (2).pdf`. Slides 113 and 135 hold full-resolution (about 1620 x 919) Control Studio screenshots: extract them with
+   pymupdf (`page.get_image_info(xrefs=True)`, largest image, `doc.extract_image(xref)`) to see every detail.
+D1. Window (slide 113, Edit mode). Title "[PLANT_AREA_A/XV-101] - Control Studio" (the template itself shows
+    "[Library/ModuleTemplates/Monitoring/DISCRETE] - Control Studio"). Quick access toolbar inside the title bar: app
+    icon, Save, Undo ▾, Redo ▾, a few greyed icons, customize ▾. Tabs File (blue) | Home | Diagram | View, "?" far
+    right. Home groups: Clipboard (Paste, Cut, Copy) | Module (Download, Assign To Node, History Collection, History
+    Recorder, Properties) | Insert (Module Parameter, Custom, Text Box, State Item, Step Action, Phase Parameter, Batch
+    Parameter) | Alarms (Alarm, Alarm Groups Configuration, Alarm Groups Assignment References) | Algorithm (Edit Object,
+    Drill Down, Back Out) | Diagram Mode (On-Line, Debug, Edit - Edit highlighted) | Class (Configure, Named Set) |
+    Advanced (Tune with Insight, Predict, Neural). Most glyphs exist in `components/StudioRibbonIcons.tsx`; `Btn`,
+    `Group`, `Stack` are exported by `ControlStudioDisplay.tsx`. Commands no step needs: greyed with a tooltip saying why.
+D2. Layout: left column = Hierarchy View on top (tree pane with the module + a contents pane listing DI1 / DO1 with
+    block icons) and Parameter View under it; centre = Diagram View; right = Palette; Alarm View across the bottom under
+    Diagram + Palette; blue status bar "Press F1 for Help." left and "Assigned to: <unassigned>   100%   - --|-- +" right
+    ("Assigned to: CTLR" once assigned).
+D3. Diagram (slides 113, 121, 135): centred text "Discrete Input monitoring module with alarm"; each block has its type
+    above it ("DI" / "DO"), a title row with the name (DI1 / DO1) and a dark-blue block icon at the right, connector
+    squares with pin names (DI1: SIMULATE_IN_D left, OUT_D right; DO1: CAS_IN_D left, BKCAL_OUT_D and OUT_D right), and
+    "#1" / "#2" right-aligned in the bottom row; a selected block gets black square handles on its corners. The
+    template has a "Configuration Tips:" text box under DI1 (select DI1 and set filtering to just "Quick Config";
+    configure the Device Signal Tag for IO_IN; DISC_LIM is the alarm state 1 or 0 for PV_D; IO_OPTS may invert the
+    input; enable / modify the priority of DISC_ALM from the Alarms view; module properties: description up to 24
+    characters and the primary control display name without extension; History Collection). Slide 135 (finished
+    XV-101) has DO1 under DI1 and two lines of I/O text under each block once configured: "IO_IN=CTLR/IO1/C03/CH01/
+    FIELD_VAL_D" + "IO_IN=LSO-1/FIELD_VAL_D" and "IO_OUT=CTLR/IO1/C04/CH01/OUT_D" + "IO_OUT=XV-1/OUT_D"; on-line the
+    live values (0 / 1) are printed beside the output pins.
+D4. Palette (113): accordion categories Advanced Control, Advanced Functions, Analog Control, Energy_Metering, IO,
+    Logical, Math, Special Items, Timer Counter; IO open as large icons: Alarm Detection, Analog Input, Analog Output,
+    Discrete Input, Discrete Output, Fieldbus Multiple Dis..., Fieldbus Multipl..., Fieldbus Multiplexed ... (x2), H1
+    Carrier Multiple Dis..., H1 Carrier Multiple..., Pulse Input, Smart HART Discrete Input, Smart HART Discrete O...
+    Step 9 drags Discrete Output (adds DO1 #2, engine `addBlock(tag, 'DO')`); refuse other drops with a message box.
+D5. Parameter View: "Filtered by:" then 3 small boxes (user groups), a gap, 5 boxes (system groups); tabs Alphabetic |
+    Categorized; Edit-mode columns Parameter | Default; module selected with only Common configuration ticked = empty
+    list. Double-clicking the "Filtered by" row (Step 5) opens "Parameter Filtering" (`DeltaV-Configuration.pdf` PDF
+    p 28): User group Quick config / User-defined 1 / User-defined 2; System group Common configuration / Advanced
+    configuration / I/O References / Connectors / On-line; buttons OK, Cancel, Select All. On-line (slide 135) only the
+    On-line box is ticked and the columns are Parameter | On-line value | On Line Status Value; module-level rows
+    ABNORM_ACTIVE False, BAD_ACTIVE False, BLOCK_ERR, EXEC_TIME 16, MCOMMAND In Service, MERROR, MSTATE In Service,
+    MSTATUS, ONTIME True, VERSION 1. Block parameters (`979586779-Emerson-DeltaV-Function-Block-Reference.pdf`, Discrete
+    Input / Discrete Output): DI ABNORM_ACTIVE, BAD_ACTIVE, BAD_MASK, BLOCK_ERR, DISC_ACT, DISC_LIM, FIELD_VAL_D,
+    INSPECT_ACT, IO_IN, IO_OPTS, MODE, OUT_D, PV_D, PV_FTIME, SIMULATE_D, SIMULATE_IN_D, STATUS_OPTS, STDEV, STDEV_CAP,
+    STDEV_TIME; DO ABNORM_ACTIVE, BAD_ACTIVE, BAD_MASK, BKCAL_OUT_D, BLOCK_ERR, CAS_IN_D, INSPECT_ACT, IO_OPTS, IO_OUT,
+    IO_READBACK, MODE, OUT_D, PV_D, RCAS_IN_D, RCAS_OUT_D, READBACK_D, SIMULATE_D, SP_D. Suggested Quick config: DI1
+    IO_IN, DISC_LIM, IO_OPTS; DO1 IO_OUT, IO_READBACK, IO_OPTS, MODE (MODE also under Common configuration).
+D6. Parameter properties (double-click a parameter), real layouts on slides 269 ("MODE Properties") and 245 ("SP_D
+    Properties"): greyed Parameter name [MODE], Parameter type [Mode ▾], Parameter category [Operating ▾],
+    ☐ Restore parameter value after restart; OK, Cancel, Help, Filter... stacked at the top right; a "Properties" group
+    at the bottom. MODE: sub-group "Permitted Modes" with Out of service, Manual, Auto (left) and Cascade, Remote
+    Cascade, Remote Out (right); "Normal mode:" combo next to a greyed "Actual mode:" box; "Target:" combo. Step 11 =
+    Target Cascade -> Auto (`setModeTarget(tag, 'AUTO')`). DO1 defaults: permitted OOS, Man, Auto, Cas; Normal Cascade;
+    Target Cascade.
+D7. IO_IN / IO_OUT (Steps 7 and 10). `DeltaV-Configuration.pdf` PDF pp 290 - 291: "Double-click the IO_IN parameter.
+    To select a device tag, click Browse ... Double-click the Device Tag ... Double-click the parameter." So:
+    "IO_IN Properties" (same left column; its type is an input / output hardware reference per the Function Block
+    Reference - no slide shows the exact wording) with a path box + Browse... in the Properties group -> "Browse"
+    (Look in [All Device Tags ▾], list Object Name | Object Type, OK / Cancel / Help) -> double-click LSO-1 -> its
+    parameters -> double-click FIELD_VAL_D -> path "LSO-1/FIELD_VAL_D" (DO1: XV-1 -> OUT_D -> "XV-1/OUT_D"). The engine
+    takes the DST: `setIoDst(tag, 'LSO-1', 'DI')`, `setIoDst(tag, 'XV-1', 'DO')`. When the student did the CHARM DST
+    workshop instead, the tags are LSO-1C / XV-1C; the checks accept the base name plus a suffix.
+D8. Alarm View (113 / 135): columns Alarm | Word | State | Parameter | Limit value | Enable | Inverted | Priority |
+    %P1 parameter | %P2 parameter | Functional Classification | Alarm Help | Alarm Description; template row DISC_ALM |
+    CFN | (blank) | DI1/DISC_ACT | 1 | False | False | WARNING | DI1/DISC_LIM | (blank) | Not classified | False.
+    Step 8 = Enable True and Limit value 0 (alarm on 0 = DI1 DISC_LIM 0; `setDiscreteAlarm(tag, false, true)`). On-line
+    (135) the row has a bell icon, State Active, Limit 0, Enable True. No slide shows the editing: use in-cell editing
+    and right-click > Properties (General: name, type, priority, parameter; Advanced: enabled, inverted); slide 172
+    (Module 4) also shows the block right-click > Assign Alarm.
+D9. Module commands. Assign To Node (Step 12): pick the controller CTLR (`assignToNode`). Properties (Step 13): module
+    properties with tabs General | Execution | Displays | Tools (slide 169); Displays tab Primary control = Tank101
+    (`setPrimaryDisplay`). Save (Step 14): quick-access floppy (`saveModule`). Download (Step 15; no slide - reuse the
+    Module 2 Confirm / Downloading look; `downloadModule` needs saved + assigned + controller up). On-Line (Step 16,
+    slide 135): title "[PLANT_AREA_A/XV-101 [On-Line Mode ] Running] - Control Studio", tabs File | On-Line | Home |
+    Diagram | View; On-Line tab groups Value (Set Value, Trend) | Advanced (Tune with Insight, MPC Operate, Neural;
+    greyed) | Close (Close On-Line View, Debug). Step 17: click DO1, double-click SP_D, set 1 (`writeSpD(tag, 1)`); no
+    slide shows that dialog - model it on the SP_D Properties box with a value field (`ParamPropertiesDialog` in
+    `displays/EmStudio.tsx` is this repo's similar on-line "Set Value..." box). Step 18: DI1 PV_D becomes 1 (XV-1 ->
+    LSO-1 closed loop in `traditionalIo.ts`).
+D10. Operate slides for Workshops 2 - 5: 127 / 130 New Picture (Picture Name, Template list, OK / Cancel / Help at the
+    right); 131 / 134 Color Selection (Property combo, Color Set combo, Color | Name tabs, Customize Color, New Color
+    Set, Close, Help); 132 Previous / Next Picture (Picture Name [ ][...] and a disabled Tag Group Name [ ][?], OK /
+    Cancel); 137 Datalink (Source [...], Data Entry Type / Confirm, Error Configuration "Use Error Table", Formatting Raw
+    Format, Alpha-Numeric, Justify, Lines, Chars/Line); 138 - 139 Expression Builder (tabs FIX Database, Pictures,
+    Globals, Data Servers, Alarm Counters, DeltaV; Browse DeltaV Control Parameters; OK, Cancel, Help, Mathematical
+    Functions >>); 145 View menu + Property Window; 146 / 150 Text Caption Editor (Read Caption, Write Caption, Cancel);
+    151 right-click menu + Font dialog; 152 toolbox Font button; 157 Dynamo Sets > Valves2 (Valve1 - Valve17) and
+    Valves2.fds; 159 Open Main Display -> Tank101.
+
+E. ENGINE FACTS (`engine/dv09Cm.ts`, `engine/course7009Ch3Checks.ts`)
+- API: createFromTemplate (wrapped by `dv09Loops.createFromTemplate`, called from ExplorerDisplay ~line 395), addBlock,
+  setFilters, setIoDst, setModeTarget, setDiscreteAlarm(tag, onValue, enabled), setPrimaryDisplay, assignToNode,
+  saveModule, downloadModule, writeSpD, cmDirty, cmNeedsDownload, studioOpened / studioOnline / studioBlockSelected.
+- Checks 3a-2 ... 3a-17 need: a DISCRETE copy in PLANT_AREA_A; XV-101 with template DISCRETE; Event Journal "Control
+  Studio opened"; filters with Quick + Common Configuration; IO_IN base LSO-1; alarmOnValue false and the HI alarm
+  enabled; a DO block + hasDoBlock; IO_OUT base XV-1; doModeTarget AUTO; assigned to the trackDownload controller;
+  primaryDisplay Tank101; a saved signature holding all of these; a deployed signature equal to the current one plus
+  "Module downloaded to"; "On-Line view selected in Control Studio" after the download; "XV-101/DO1/SP_D set to 1",
+  then DI1/PV_D 1.
+
+F. HOW TO VERIFY IN THE BROWSER (worked on 2026-12-11)
+- `npx vite --config bl-preview.vite.config.mjs` (port 5199, in the repo); pick Class 7009; File ▾ > New Course 7009
+  Project (DV_School) > Start over. Module 2 prerequisites in seconds from the page (devtools / Playwright evaluate):
+    const { useStore } = await import('/src/engine/store.ts'); const m2 = await import('/src/engine/course7009M2.ts')
+    const S = useStore.getState; S().createArea('PLANT_AREA_A'); S().createArea('PLANT_AREA_B')
+    m2.assignWorkstationArea('PLANT_AREA_A')
+    S().commissionControllerWithProperties('CTLR-02F896', { name: 'CTLR', description: 'Course 7009 controller',
+      area: 'AREA_A', hardwareAlarms: true, networkRedundant: true, timeSyncIntegrity: false, redundant: false })
+    m2.autoSense7009Controller('CTLR')
+    S().configureTraditionalChannel('CTLR/C01', 1, { dst: 'LT-1', enabled: true })   // and C01 CH2 FT-2,
+      C02 LY-1 / FY-2, C03 LSO-1 / XI-2, C04 XV-1 / ZX-2
+    m2.downloadControlNetwork(true)
+  Plain '/src/...' imports share the app's state only right after a full page reload; otherwise import the exact URL
+  listed by `performance.getEntriesByType('resource')`.
+- Script drag and drop: dispatch dragstart on the source and dragenter / dragover / drop on the target with one shared
+  `new DataTransfer()`. Context menus: dispatch `contextmenu` on the row (menus close on scroll - scroll first).
+- If Vite HMR loops (LibraryExplorer <-> BatchExplorer) or serves a stale file, stop and restart the server.
+
+>>> END OF MODULE 3 HANDOFF <<<
+
 - Next module in `828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
   * **Module 5 - Cold Restart (starts on PDF p. 225)**: objectives Define Cold Restart and the Restore Parameter Value
     after Restart option; `Workshop - Controller Cold Restart`. CTLR > Properties > Controller tab: Always Disabled /
     Always Enabled (maximum time) / Enabled Within A Time Limit (Days 0-30, Hours 0-23, Minutes 0-59); a UPS is
     recommended between AC distribution and the System Power Supply.
+  * Workshop pp 233 - 236: Step 1 set Cold Restart to 5 minutes (Controller tab, already works); Step 2 "Download the
+    Changed Setup Data for the controller(s)" = right-click CTLR > Download ▸ Changed Setup Data, which is still greyed
+    in the 7009 menu (`download7009Items` in `components/LibraryExplorer.tsx`) - build it for Module 5. Steps 3 / 8 remove
+    and restore power; Steps 4 - 7 Restore parameter values after restart on LEVEL-101 and CAS_SP. Module 7 (p 284)
+    also mentions Download ▸ Controller Cold Restart Memory after an upload.
   * When Module 5 is done: add `studyguide7009/source/50-module5.html` and run `npm run guide:7009`.
 
 
