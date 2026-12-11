@@ -255,7 +255,7 @@ export function discreteEntryError(el: PicElement, modules: Record<string, AnyMo
 // --- course dynamo library (DV09-031/051/062) ------------------------------
 // Isolated, opt-in custom-picture objects. They never replace the approved plant mechanical symbols.
 
-export type DynamoSetName = 'VALVE12' | 'VALVE14' | 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1'
+export type DynamoSetName = 'VALVE12' | 'VALVE14' | 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1' | 'DYN_SFC'
 
 export interface DynamoSetInfo {
   label: string
@@ -273,7 +273,8 @@ export const DYNAMO_SETS: Record<DynamoSetName, DynamoSetInfo> = {
   VALVE17: { label: 'Valve17', width: 72, height: 56, modules: ['VALVE', 'PID', 'DO'], defaults: ['#ffffff', '#ffe000'], hint: 'On/off valve; follows open feedback (VALVE), the discrete output state (DO) or applied output (PID)' },
   PUMPS_ANIM: { label: 'PumpsAnim', width: 72, height: 72, modules: ['MOTOR'], defaults: ['#ffffff', '#ffe000'], hint: 'Pump; impeller turns while the motor feedback is running' },
   PIPES_ANIM: { label: 'PipesAnim', width: 160, height: 16, modules: ['MOTOR', 'VALVE'], defaults: ['#ffffff', '#ffe000'], hint: 'Pipe segment; flow marks move while the motor runs or the valve is open' },
-  VALVE_HORIZONTAL_CONTROL_D1: { label: 'ValveHorizontalControlD1', width: 96, height: 64, modules: ['PID', 'AO'], defaults: ['#ffffff', '#ffe000'], hint: 'Horizontal control valve; position bar shows applied OUT' }
+  VALVE_HORIZONTAL_CONTROL_D1: { label: 'ValveHorizontalControlD1', width: 96, height: 64, modules: ['PID', 'AO'], defaults: ['#ffffff', '#ffe000'], hint: 'Horizontal control valve; position bar shows applied OUT' },
+  DYN_SFC: { label: 'dynSFC_', width: 196, height: 112, modules: [], defaults: ['#dfe3ea', '#dfe3ea'], hint: 'SFC status dynamo (frsSFCandPhases.fds); displays SFC STATE, Active Steps, Time, and Active Transitions' }
 }
 
 export function dynamoSize(set: DynamoSetName): { width: number; height: number } {

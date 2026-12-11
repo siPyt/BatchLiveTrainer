@@ -44,6 +44,8 @@ import { Dv09NewModuleDialog, Dv09OperateButtons } from '../components/Dv09Modul
 import { DownloadDialog as Dv09DownloadDialog } from './Dv09ControlStudio'
 import { DownloadFlow as Course7009DownloadFlow } from './Course7009ControlStudio'
 import { Course7009IoLicenseDemandDialog, Course7009UploadDialog } from './Course7009PidStudio'
+import { Course7009SfcDownloadFlow } from './Course7009SfcStudio'
+import { assignSfcToNode7009 } from '../engine/course7009M8'
 import { Dv09UploadDialog } from './Dv09UploadDialog'
 import { uploadDifferences } from '../engine/dv09Loops'
 import { SYSTEM_ID_KEY_NUMBER } from '../engine/licensing'
@@ -184,6 +186,7 @@ export function ExplorerDisplay(): JSX.Element {
   const [dv09Upload, setDv09Upload] = useState<string | null>(null)
   const [licenseDemand7009, setLicenseDemand7009] = useState(false)
   const [systemId7009, setSystemId7009] = useState(false)
+  const [sfcDownload7009, setSfcDownload7009] = useState<string | null>(null)
   const batchContained = useBatch(s => s.contained)
   const batchCellMembers = useBatch(s => s.cellMembers)
   const emCms = useEm(s => s.cmInstances)
@@ -688,6 +691,7 @@ export function ExplorerDisplay(): JSX.Element {
         ? <Course7009UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />
         : <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />)}
       {licenseDemand7009 && <Course7009IoLicenseDemandDialog onClose={() => setLicenseDemand7009(false)} />}
+      {sfcDownload7009 && <Course7009SfcDownloadFlow name={sfcDownload7009} onClose={() => setSfcDownload7009(null)} />}
       {systemId7009 && (
         <W10MessageBox
           title="DeltaV System ID"
@@ -733,8 +737,37 @@ export function ExplorerDisplay(): JSX.Element {
             disabled: libraryAssignments[menu.target] ? undefined : 'Assign the module to a controller first' }] },
           ...(modules[menu.target]?.type === 'PID' ? [{ label: 'Upload', onClick: () => setDv09Upload(menu.target) }] : [])
         ] }} />}
+      {menu && course === '7009' && menu.kind === 'sfc' && sfcs[menu.target] && (
+        <ContextMenu
+          onClose={() => setMenu(null)}
+          menu={{
+            x: menu.x,
+            y: menu.y,
+            label: menu.target,
+            items: [
+              { label: 'Open', submenu: [{ label: 'Open with Control Studio', onClick: () => openSfc(menu.target) }] },
+              {
+                label: 'Assign to',
+                submenu: Object.values(hardwareControllers).filter(c => c.commissioned).map(c => ({
+                  label: c.tag,
+                  onClick: () => { const e = assignSfcToNode7009(menu.target, c.tag); if (e) setMenuError(e) }
+                })),
+                disabled: Object.values(hardwareControllers).some(c => c.commissioned) ? undefined : 'Commission a controller first'
+              },
+              {
+                label: 'Download',
+                submenu: [{
+                  label: 'Control Module...',
+                  onClick: () => setSfcDownload7009(menu.target),
+                  disabled: (sfcLifecycles[menu.target]?.draft.controllerTag || libraryAssignments[menu.target]) ? undefined : 'Assign the SFC to a controller first'
+                }]
+              }
+            ]
+          }}
+        />
+      )}
       {menuError && <W10ErrorBox error={menuError} onClose={() => setMenuError(null)} />}
-      {menu && !(course === '7009' && ((menu.kind === 'module' && dv09Cms[menu.target]) || menu.kind === 'licenses7009')) && (
+      {menu && !(course === '7009' && ((menu.kind === 'module' && dv09Cms[menu.target]) || (menu.kind === 'sfc' && sfcs[menu.target]) || menu.kind === 'licenses7009')) && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {menu.kind === 'namedSets' ? (
             <>

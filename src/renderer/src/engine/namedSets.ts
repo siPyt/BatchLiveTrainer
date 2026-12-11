@@ -26,8 +26,9 @@ export function namedSetTargetKey(target: NamedSetTarget): string {
 }
 
 export function namedSetError(definition: NamedSetDefinition, allowEmpty = false): string | null {
-  // This built-in phase set predates the user-defined 16-character tag limit.
-  if ((!isValidDeltaVTag(definition.name) && definition.name !== '$phase_restart_types') || definition.name !== definition.name.trim()) {
+  // Built-in DeltaV phase & SFC system sets predate the user-defined 16-character tag limit.
+  const builtinSystemSet = ['$phase_restart_types', '$sfc_initial_states', '$sfc_commands', '$sfc_states'].includes(definition.name)
+  if ((!isValidDeltaVTag(definition.name) && !builtinSystemSet) || definition.name !== definition.name.trim()) {
     return 'Named Set name must use the supported 1-16-character module-name syntax; case is preserved'
   }
   if (!allowEmpty && !definition.entries.length) return `Named Set ${definition.name} requires at least one entry`

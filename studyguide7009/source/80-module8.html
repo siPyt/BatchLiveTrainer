@@ -1,0 +1,232 @@
+<h2 data-toc="Module 8 · Sequential Function Charts (SFCs)">Module 8 · Sequential Function Charts (SFCs)</h2>
+<p class="ref">Course pages 295 to 331 · Trainer workshops: <code>7009-ch8-reading</code> (<code>7009-8r-1..4</code>), <code>7009-ch8-startup</code> (<code>7009-8a-paths</code>, <code>7009-8a-1..14</code>), <code>7009-ch8-shutdown</code> (<code>7009-8b-1..10</code>), <code>7009-ch8-opt-messages</code> (<code>7009-8c-1..3</code>), <code>7009-ch8-opt-resetlock</code> (<code>7009-8d-1</code>), <code>7009-ch8-opt-alarm</code> (<code>7009-8e-1</code>)</p>
+
+<h3 data-toc="The big picture: automating Tank 101 startup and shutdown">The big picture: why Sequential Function Charts complement Function Block Diagrams</h3>
+<p>Function Block Diagrams (FBDs)—like <code>XV-101</code>, <code>LEVEL-101</code>, <code>LI-101</code>, <code>MTR-102</code>, and <code>FIC-102</code>—execute <b>every single scan</b> from top to bottom to maintain continuous regulation and safety interlocks. Starting up or shutting down Tank 101, however, is a <b>time- and event-driven procedure</b> where order matters:</p>
+<ol>
+  <li>You cannot start discharge pump <code>MTR-102</code> before Tank 101 holds liquid (<code>CND2: LI-101 &lt; 50 gal</code> trips after 4 s) or while block valve <code>XV-101</code> is closed (<code>CND1: XV-101/DI1/PV_D = 0</code> trips immediately and latches <code>LOCKED</code>).</li>
+  <li>You should not dead-head <code>MTR-102</code> against a shut control valve <code>FY-2</code>; placing <code>FIC-102</code> into <code>AUTO</code> at <code>50 GPM</code> opens the discharge path first so flow establishes smoothly the instant the pump starts.</li>
+  <li>Conversely, during shutdown you stop pump <code>MTR-102</code> <i>first</i> and wait for confirmed <code>STOPPED</code> feedback before closing <code>XV-101</code> and driving <code>FIC-102</code> to <code>MAN / 0%</code>.</li>
+</ol>
+<p>Instead of forcing an operator to click five faceplates in exact sequence on every shift, DeltaV lets you create a control module whose <b>Algorithm type</b> is <b>Sequential Function Chart (SFC)</b> (IEC 61131-3). In Module 8 you build two terminating SFC control modules—<code>STARTUP_T101</code> and <code>SHUTDOWN_T101</code>—and wire them to operator command datalinks and live <code>dynSFC_</code> status dynamos on <code>Tank101.grf</code>.</p>
+
+<div class="diagram">STARTUP_T101                                       SHUTDOWN_T101
+╔═══════════════════╗ (Initial Step)               ╔═══════════════════╗ (Initial Step)
+║   SET_TNK_LEVEL   ║ LEVEL-101/CAS_SP := 500      ║     STOP_PUMP     ║ MTR-102/DC1/SP_D := STOP
+╚═════════╤═════════╝                              ╚═════════╤═════════╝
+          ┼  T1: LI-101/AI1/PV &gt; 495                         ┼  T1: MTR-102/DC1/PV_D = STOPPED
+┌─────────┴─────────┐                              ┌─────────┴─────────┐
+│   OPEN_BLK_VLV    │ XV-101/DO1/SP_D := 1         │   CLOSE_BLK_VLV   │ XV-101/DO1/SP_D := 0
+└─────────┬─────────┘                              └─────────┬─────────┘
+          ┼  T2: XV-101/DI1/PV_D = 1                         ┼  T2: XV-101/DI1/PV_D = 0
+┌─────────┴─────────┐                              ┌─────────┴─────────┐
+│   SET_FLOW_RATE   │ FIC-102 MODE:=AUTO, SP:=50   │  CLOSE_FLOW_VLV   │ FIC-102 MODE:=MAN, OUT:=0
+└─────────┬─────────┘ (+ Opt 2: MTR-102 RESET_D:=1)└─────────┬─────────┘
+          ┼  T3: FIC-102/PID1/OUT &gt; 30                       ┼  T3: FIC-102/PID1/OUT &lt;= 1
+┌─────────┴─────────┐                              ══════════╧══════════ (Termination)
+│    START_PUMP     │ MTR-102/DC1/SP_D := START
+└─────────┬─────────┘
+          ┼  T4: MTR-102/DC1/PV_D = RUNNING
+══════════╧══════════ (Termination → STATE = Sequence Completed)</div>
+
+<h3 data-toc="SFC building blocks: Steps, Actions, Transitions, and Terminations">SFC building blocks: Steps, Actions, Transitions, and Terminations (pp 298 to 302 · <code>7009-8r-1</code>)</h3>
+<p>When you open an SFC control module in Control Studio, the right-hand palette displays <b>All SFC Items</b> and the bottom pane becomes <b>Action View</b>:</p>
+<ul>
+  <li><b>Step (<code>S1, S2…</code>):</b> represents a distinct state of the procedure. The first step added has a double border (Initial Step). Clicking a step displays its configured actions in <b>Action View</b> below the diagram and its built-in step parameters (such as step timer <code>T</code> / <code>STEP_T</code>) in <b>Parameter View</b>.</li>
+  <li><b>Action (<code>A1, A2…</code>):</b> an instruction attached to a step (created via <b class="ui">Action View ▸ right-click ▸ Add…</b> or <b class="ui">Home ▸ Step Action</b>). Multiple actions on the same step execute in order within the same controller scan according to their <b>Qualifier</b>.</li>
+  <li><b>Transition (<code>T1, T2…</code>):</b> a horizontal crossbar separating steps. An active step evaluates its outgoing transition condition every scan; until that Boolean expression evaluates to <code>TRUE</code>, the SFC remains in the step. Once <code>TRUE</code>, the current step deactivates and the downstream step activates.</li>
+  <li><b>Termination:</b> double horizontal bar marking the end of a one-shot sequence. Reaching a Termination sets the SFC's <code>STATE</code> parameter to <code>Sequence Completed</code> (instead of looping forever back to Step 1).</li>
+</ul>
+
+<h3 data-toc="Action Types and Non-Stored vs Stored Action Qualifiers">Step Action Types and Action Qualifiers (pp 303 to 307 · <code>7009-8r-2</code>)</h3>
+<p>Every SFC action has one of three <b>Action Types</b> (p 303):</p>
+<table>
+  <tr><th>Action Type</th><th>Syntax Example</th><th>What it does</th></tr>
+  <tr><td><b>Assignment</b></td><td><code>'//FIC-102/PID1/SP.CV' := 50</code></td><td>Evaluates a right-hand expression and writes it into the left-hand parameter (<code>:=</code>). Most common type in process sequences.</td></tr>
+  <tr><td><b>Boolean</b></td><td><code>'VALVE_CMD.CV'</code></td><td>Drives a Boolean parameter <code>TRUE</code> while the action is active and <b>automatically resets it to <code>FALSE</code></b> when the action deactivates!</td></tr>
+  <tr><td><b>Non-Boolean</b></td><td><code>'TIMECHK'</code></td><td>Executes an embedded Function Block (such as an <code>ALARM</code> timer block inside the SFC, used in Optional Workshop 3) only while the action is active.</td></tr>
+</table>
+
+<p>An action's <b>Qualifier</b> controls <i>when</i> and <i>for how long</i> the action runs relative to its step:</p>
+<table>
+  <tr><th>Group</th><th>Code &amp; Name</th><th>Execution timing &amp; engineering use case</th></tr>
+  <tr><td rowspan="5"><b>Non-Stored</b><br />(end with the step)</td><td><code>N</code> — Non-Stored</td><td>Executes <b>every scan</b> while the step is active; stops when the step deactivates.</td></tr>
+  <tr><td><code>P</code> — Pulse</td><td>Executes <b>exactly once</b> on the single scan when the step first becomes active. <b>Best practice for setpoint/mode/command writes</b> so the operator is not fought on subsequent scans!</td></tr>
+  <tr><td><code>D</code> — Delayed</td><td>Waits a configured delay time <i>t</i> after step entry; if the step is still active, executes every scan until step exit.</td></tr>
+  <tr><td><code>L</code> — Time Limited</td><td>Executes immediately upon step entry for at most duration <i>t</i> (or until step exit, whichever comes first).</td></tr>
+  <tr><td><code>R</code> — Reset</td><td>Cancels/terminates a previously latched <b>Stored</b> action (matched by action name).</td></tr>
+  <tr><td rowspan="4"><b>Stored</b><br />(continue across steps until <code>R</code> or Termination)</td><td><code>S</code> — Set (Stored)</td><td>Starts immediately on step entry and <b>keeps executing across subsequent steps</b> until explicitly ended by an <code>R</code> Reset action (or sequence completion). Ideal for multi-step execution timers!</td></tr>
+  <tr><td><code>SD</code> — Stored &amp; Delayed</td><td>Starts timer <i>t</i> on step entry; even if the SFC moves to later steps before <i>t</i> expires, the action still activates once <i>t</i> elapses and stays latched until <code>R</code>.</td></tr>
+  <tr><td><code>DS</code> — Delayed &amp; Stored</td><td>Waits <i>t</i> while the step stays active (aborts if the step exits early!); once <i>t</i> elapses while still in the step, latches as Stored until <code>R</code>.</td></tr>
+  <tr><td><code>SL</code> — Stored &amp; Time Limited</td><td>Starts immediately on step entry and runs for fixed duration <i>t</i> even if the SFC advances to subsequent steps early (unless stopped sooner by <code>R</code>).</td></tr>
+</table>
+<div class="box why"><span class="label">Why Workshop 1 uses Pulse (P) instead of Non-Stored (N) for Assignments</span>
+Suppose Step 3 writes <code>'//FIC-102/PID1/SP.CV' := 50</code>. With <code>P</code> (Pulse), the SFC writes <code>50 GPM</code> once on step entry; if an operator needs to trim flow to <code>45 GPM</code> a second later, the SFC does not overwrite them. With <code>N</code> (Non-Stored), the SFC hammers <code>50 GPM</code> on every controller scan for as long as Step 3 is active, fighting any manual intervention! Reserve <code>N</code> or <code>S</code> for continuous calculations, Boolean holds, or Non-Boolean function blocks like <code>TIMECHK</code>.</div>
+
+<h3 data-toc="Transitions, Selective Branching, and Parallel Branching">Transitions, Selective Branching, and Parallel Branching (pp 308 to 310 · <code>7009-8r-3</code>)</h3>
+<p>Charts branch and rejoin using two distinct structures—never mix their convergence bars:</p>
+<ul>
+  <li><b>Selective Divergence &amp; Convergence (single horizontal line):</b> <i>"OR"</i> branching. One active step faces two or more outgoing transitions (e.g., <code>T1A</code> vs <code>T1B</code>). DeltaV evaluates transitions left-to-right; <b>only the single first true branch activates</b>. Branches rejoin above a single horizontal line as soon as whichever branch ran finishes.</li>
+  <li><b>Parallel Divergence &amp; Convergence (double horizontal line <code>═</code>):</b> <i>"AND"</i> concurrency. One transition sits <i>above</i> the double bar; when it becomes <code>TRUE</code>, <b>all parallel legs activate simultaneously</b> and execute independently. At the bottom double bar (synchronization join), a single transition sits <i>below</i> the double bar: <b>every parallel leg must reach the join</b> before that transition is evaluated to advance!</li>
+</ul>
+
+<h3 data-toc="Built-in SFC Parameters: INITIAL_STATE, COMMAND, and STATE">Built-in SFC Parameters &amp; why INITIAL_STATE = Sequence Idle is critical (pp 311 to 315 · <code>7009-8r-4</code>)</h3>
+<p>Every terminating DeltaV SFC control module comes with three built-in Named Set parameters:</p>
+<table>
+  <tr><th>Parameter</th><th>System Named Set</th><th>Filter Group</th><th>States &amp; Purpose</th></tr>
+  <tr><td><code>INITIAL_STATE</code></td><td><code>$sfc_initial_states</code></td><td><b>Advanced Configuration</b></td><td><code>Sequence Idle (0)</code> | <code>Sequence Active (1, default!)</code>. Determines what the SFC does the instant it is downloaded or after a controller restart.</td></tr>
+  <tr><td><code>COMMAND</code></td><td><code>$sfc_commands</code></td><td>Common Configuration / On-line</td><td><code>Reset Sequence (0)</code> | <code>Start Sequence (1)</code> | <code>Stop Sequence (2)</code>. Written <b>online</b> by the operator (e.g., Multi-Item Select datalink on <code>Tank101</code>).</td></tr>
+  <tr><td><code>STATE</code></td><td><code>$sfc_states</code></td><td>Common Configuration / On-line</td><td><code>Sequence Idle (0)</code> | <code>Sequence Active (1)</code> | <code>Sequence Stopped (2)</code> | <code>Sequence Completed (3)</code> | <code>Sequence Blocked (4)</code>. Read-only live status displayed by <code>frsSFCandPhases ▸ dynSFC_</code>.</td></tr>
+</table>
+<div class="box why"><span class="label">Safety hazard if you forget Step 5 &amp; Step 6 (INITIAL_STATE)</span>
+By default, a newly created SFC has <code>INITIAL_STATE = Sequence Active</code>—and because <code>INITIAL_STATE</code> belongs to the <b>Advanced Configuration</b> filter category, you don't even see it in Parameter View until you open <b class="ui">Filtered by:</b> and tick <b class="ui">Advanced configuration</b>! If you downloaded <code>STARTUP_T101</code> or <code>SHUTDOWN_T101</code> with <code>INITIAL_STATE = Sequence Active</code>, the sequence would <b>immediately fire in the live plant the moment Download finishes</b>—opening valves or shutting down pumps without an operator command! Changing <code>INITIAL_STATE</code> to <code>Sequence Idle</code> ensures the downloaded SFC sits safely in <code>Sequence Idle</code> until an operator explicitly commands <code>Start Sequence</code>. Furthermore, once a terminating SFC reaches <code>Sequence Completed</code>, you return it to <code>Sequence Idle</code> by writing <code>Reset Sequence</code> to <code>COMMAND</code> (writing <code>Start Sequence</code> directly from <code>Sequence Completed</code> also restarts it).</div>
+
+<h3 data-toc="Workshop 1 – Creating STARTUP_T101: exact step-by-step actions">Workshop 1 – Creating STARTUP_T101 (pp 316 to 324) — exact step-by-step actions</h3>
+<p>Prerequisite: Modules 2–7 completed (<code>XV-101</code>, <code>LEVEL-101</code>, <code>LI-101</code>, <code>MTR-102</code>, and <code>FIC-102</code> downloaded to <code>CTLR</code>; <code>Tank101.grf</code> saved).</p>
+
+<ol class="steps">
+  <li><b>Parameter Paths table (<code>7009-8a-paths</code>, p 317) — Reference all 9 Tank101 startup paths:</b>
+    <br />Your <code>STARTUP_T101</code> expressions in Step 4 will reference:
+    <ul>
+      <li>Tank level command &amp; feedback: <code>'//LEVEL-101/CAS_SP.CV'</code> and <code>'//LI-101/AI1/PV.CV'</code></li>
+      <li>Block valve command &amp; feedback: <code>'//XV-101/DO1/SP_D.CV'</code> and <code>'//XV-101/DI1/PV_D.CV'</code></li>
+      <li>Flow controller mode, setpoint &amp; valve output: <code>'//FIC-102/PID1/MODE.TARGET'</code>, <code>'//FIC-102/PID1/SP.CV'</code>, and <code>'//FIC-102/PID1/OUT.CV'</code></li>
+      <li>Pump command &amp; feedback: <code>'//MTR-102/DC1/SP_D.CV'</code> and <code>'//MTR-102/DC1/PV_D.CV'</code></li>
+    </ul>
+  </li>
+
+  <li><b>Step 1 (<code>7009-8a-1</code>) — Create SFC Control Module <code>STARTUP_T101</code>:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Control Strategies</b>, right-click <b class="ui">PLANT_AREA_A ▸ New ▸ Control Module…</b>.
+    <br />In the <b class="ui">New</b> dialog (Slide 319): type <b class="ui">Object name</b> = <code>STARTUP_T101</code>, keep <b class="ui">Create New</b> selected, change <b class="ui">Algorithm type</b> from <i>Function Block Diagram</i> to <b class="ui">Sequential Function Chart</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 2 (<code>7009-8a-2</code>) — Open <code>STARTUP_T101</code> in Control Studio:</b>
+    <br />In the right-hand contents pane of <code>PLANT_AREA_A</code>, right-click <b class="ui">STARTUP_T101 ▸ Open ▸ Open in Control Studio</b>.</li>
+
+  <li><b>Step 3 (<code>7009-8a-3</code>) — Add 4 Steps, Transitions, and a Termination from <i>All SFC Items</i>:</b>
+    <br />In the <b class="ui">All SFC Items</b> palette on the right, double-click (or drag onto the diagram) <b class="ui">Step</b> <b>four times</b> to create <code>S1</code> through <code>S4</code> (each automatically includes its transition crossbar), then double-click <b class="ui">Termination</b> once so the sequence terminates after the fourth step.
+    <br />Rename the four steps cleanly (<b class="ui">Hierarchy View</b> ▸ select step ▸ <b class="ui">Settings ▸ Rename</b>, or right-click step ▸ <b class="ui">Rename…</b>):
+    <code>S1</code> → <code>SET_TNK_LEVEL</code>, <code>S2</code> → <code>OPEN_BLK_VLV</code>, <code>S3</code> → <code>SET_FLOW_RATE</code>, <code>S4</code> → <code>START_PUMP</code>.</li>
+
+  <li><b>Step 4 (<code>7009-8a-4</code>) — Configure Step Actions (Pulse <code>P</code>) and Transition Conditions:</b>
+    <br />For each step, select the step, click <b class="ui">Home ▸ Step Action</b> (or right-click <b class="ui">Action View ▸ Add…</b>), set <b class="ui">Type</b> = <code>Assignment</code> and <b class="ui">Qualifier</b> = <code>P Pulse</code>, enter the action expression (using <b class="ui">Expression Assistant</b> or typing directly), and click <b class="ui">OK</b>. Then double-click that step's <b class="ui">Transition</b> crossbar (<code>+</code>), enter its <b class="ui">Transition Condition</b>, click <b class="ui">Validate Condition</b> (<i>"Condition is valid."</i>), and click <b class="ui">OK</b>:
+    <table>
+      <tr><th>Step Name</th><th>Action Expression(s) (<code>Type: Assignment, Qualifier: P Pulse</code>)</th><th>Transition Condition</th></tr>
+      <tr><td><code>SET_TNK_LEVEL</code></td><td><code>'//LEVEL-101/CAS_SP.CV' := 500</code></td><td><code>'//LI-101/AI1/PV.CV' &gt; 495</code></td></tr>
+      <tr><td><code>OPEN_BLK_VLV</code></td><td><code>'//XV-101/DO1/SP_D.CV' := 1</code></td><td><code>'//XV-101/DI1/PV_D.CV' = 1</code></td></tr>
+      <tr><td><code>SET_FLOW_RATE</code></td><td>Action 1: <code>'//FIC-102/PID1/MODE.TARGET' := AUTO</code><br />Action 2: <code>'//FIC-102/PID1/SP.CV' := 50</code></td><td><code>'//FIC-102/PID1/OUT.CV' &gt; 30</code></td></tr>
+      <tr><td><code>START_PUMP</code></td><td><code>'//MTR-102/DC1/SP_D.CV' := 'mtr2-sp:START'</code></td><td><code>'//MTR-102/DC1/PV_D.CV' = 'mtr2-pv:RUNNING'</code></td></tr>
+    </table>
+  </li>
+
+  <li><b>Step 5 (<code>7009-8a-5</code>) — Enable <i>Advanced configuration</i> in Parameter Filtering:</b>
+    <br />Click <code>STARTUP_T101</code> at the top of <b class="ui">Hierarchy View</b> so module-level parameters appear in <b class="ui">Parameter View</b>. Double-click the <b class="ui">Filtered by:</b> bar at the top of Parameter View, tick <b class="ui">Advanced configuration</b> (leaving <b class="ui">Common configuration</b> ticked), and click <b class="ui">OK</b>. <code>INITIAL_STATE</code> now appears in the parameter table!</li>
+
+  <li><b>Step 6 (<code>7009-8a-6</code>) — Change <code>INITIAL_STATE</code> to <code>Sequence Idle</code>:</b>
+    <br />Double-click <code>INITIAL_STATE</code> in Parameter View. In <b class="ui">INITIAL_STATE Properties</b> (<code>Named set: $sfc_initial_states</code>), change <b class="ui">Named state</b> from <i>Sequence Active</i> to <b class="ui">Sequence Idle</b> and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 7 (<code>7009-8a-7</code>) — Assign <code>STARTUP_T101</code> to your controller:</b>
+    <br />On the <b class="ui">Home</b> ribbon click <b class="ui">Assign To Node</b>, select <code>CTLR</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 8–9 (<code>7009-8a-9</code>, <code>7009-8a-8</code>) — Check algorithm, Save, and Download:</b>
+    <br />Switch to the <b class="ui">View</b> ribbon tab and click <b class="ui">Check</b>—confirm <i>"0 error(s), 0 warning(s)"</i> and click <b class="ui">OK</b>. Click <b class="ui">Save</b> (<code>💾</code>) on the Quick Access Toolbar, then switch to <b class="ui">Home ▸ Download</b>, click <b class="ui">Yes</b> to confirm, and click <b class="ui">Close</b> when <i>Download complete</i> appears. Notice in On-Line view that <code>STATE</code> remains <code>Sequence Idle</code>!</li>
+
+  <li><b>Step 10 (<code>7009-8a-10</code>) — Add <code>STARTUP_T101/COMMAND.A_CV</code> with Multi-Item Select to <code>Tank101</code>:</b>
+    <br />Open <b class="ui">DeltaV Operate (Configure)</b> and open <code>Tank101</code>. Click <b class="ui">Datalink</b> (<code>ABC 100</code>), enter <b class="ui">Source</b> = <code>DVSYS.STARTUP_T101/COMMAND.A_CV</code>, click <b class="ui">OK</b>, and click on the upper-right of <code>Tank101</code> to place it. With that datalink selected, click <b class="ui">Data Entry Expert</b> (<code>⌨</code>) on the toolbox—it opens on the <b class="ui">Multi-Item Select</b> tab (<i>Get Named Set at Runtime</i>; clicking <b class="ui">Get Names</b> previews <code>Reset Sequence, Start Sequence, Stop Sequence</code>). Click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 11 (<code>7009-8a-11</code>) — Add <code>frsSFCandPhases ▸ dynSFC_</code> and Save <code>Tank101</code>:</b>
+    <br />In the System Tree expand <b class="ui">THISNODE ▸ Dynamo Sets ▸ frsSFCandPhases</b>. Drag <b class="ui">dynSFC_</b> onto <code>Tank101</code> just below your <code>COMMAND</code> datalink. In <b class="ui">Dynamo Properties</b> replace <code>MODULE</code> with <code>STARTUP_T101</code> and click <b class="ui">OK</b>. Click <b class="ui">Save</b> (<code>💾</code>).</li>
+
+  <li><b>Steps 12–13 (<code>7009-8a-13</code>) — Shut down Tank 101 manually and run <code>STARTUP_T101</code> in Run mode:</b>
+    <br />Switch to <b class="ui">DeltaV Operate (Run)</b>. Ensure Tank 101 starts shut down (<code>MTR-102</code> stopped, <code>XV-101</code> closed, <code>LEVEL-101/CAS_SP = 0</code>, <code>FIC-102</code> in <code>MAN</code> at <code>0%</code>). Click the <code>STARTUP_T101/COMMAND</code> datalink, choose <b class="ui">Start Sequence</b>, and click <b class="ui">Apply Value</b>.
+    <br /><i>Note on MTR-102's lock:</i> Because closing <code>XV-101</code> tripped <code>MTR-102</code>'s <code>CND1</code> with <i>Reset required</i> enabled, once <code>STARTUP_T101</code> opens <code>XV-101</code> and fills Tank 101 past 50 gal, open <code>MTR-102</code>'s faceplate and click <b class="ui">Reset</b> if <code>MTR-102</code> is locked—then watch <code>START_PUMP</code> start <code>MTR-102</code> and <code>dynSFC_</code> advance to <b>Sequence Completed</b>! (Optional Workshop 2 automates this reset!)</li>
+
+  <li><b>Step 14 (<code>7009-8a-14</code>) — Reset <code>STARTUP_T101</code> back to <code>Sequence Idle</code>:</b>
+    <br />Click the <code>STARTUP_T101/COMMAND</code> datalink on <code>Tank101</code>, choose <b class="ui">Reset Sequence</b>, and click <b class="ui">Apply Value</b>. Confirm <code>dynSFC_</code> changes from <code>Sequence Completed</code> to <code>Sequence Idle</code>.</li>
+</ol>
+
+<h3 data-toc="Workshop 2 – Create SHUTDOWN_T101: exact step-by-step actions">Workshop 2 – Create SHUTDOWN_T101 (pp 325 to 327) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Step 1 (<code>7009-8b-1</code>) — Create SFC Control Module <code>SHUTDOWN_T101</code>:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> right-click <b class="ui">PLANT_AREA_A ▸ New ▸ Control Module…</b>, set <b class="ui">Algorithm type</b> = <b class="ui">Sequential Function Chart</b>, type <b class="ui">Object name</b> = <code>SHUTDOWN_T101</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 2 (<code>7009-8b-2</code>) — Open <code>SHUTDOWN_T101</code> in Control Studio:</b>
+    <br />Right-click <b class="ui">SHUTDOWN_T101 ▸ Open ▸ Open in Control Studio</b>.</li>
+
+  <li><b>Step 3 (<code>7009-8b-3</code>) — Configure Shutdown Steps, Transitions, and Termination (or Import Solution):</b>
+    <br />Add 3 Steps + 1 Termination from <b class="ui">All SFC Items</b> (or use the Slide 326 hint <b class="ui">File ▸ Import Solution ▸ SHUTDOWN_T101.fhx ▸ Import</b>):
+    <table>
+      <tr><th>Step Name</th><th>Action Expression(s) (<code>Qualifier: P Pulse</code>)</th><th>Transition Condition</th></tr>
+      <tr><td><code>STOP_PUMP</code></td><td><code>'//MTR-102/DC1/SP_D.CV' := 'mtr2-sp:STOP'</code></td><td><code>'//MTR-102/DC1/PV_D.CV' = 'mtr2-pv:STOPPED'</code></td></tr>
+      <tr><td><code>CLOSE_BLK_VLV</code></td><td><code>'//XV-101/DO1/SP_D.CV' := 0</code></td><td><code>'//XV-101/DI1/PV_D.CV' = 0</code></td></tr>
+      <tr><td><code>CLOSE_FLOW_VLV</code></td><td>Action 1: <code>'//FIC-102/PID1/MODE.TARGET' := MAN</code><br />Action 2: <code>'//FIC-102/PID1/OUT.CV' := 0</code></td><td><code>'//FIC-102/PID1/OUT.CV' &lt;= 1</code> → <b>Termination</b></td></tr>
+    </table>
+  </li>
+
+  <li><b>Step 4 (<code>7009-8b-4</code>) — Set <code>INITIAL_STATE = Sequence Idle</code>:</b>
+    <br />Double-click <b class="ui">Filtered by:</b> in Parameter View, tick <b class="ui">Advanced configuration</b>, click <b class="ui">OK</b>. Double-click <code>INITIAL_STATE</code>, choose <b class="ui">Sequence Idle</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 5–6 (<code>7009-8b-5</code>, <code>7009-8b-6</code>) — Assign, Save, and Download <code>SHUTDOWN_T101</code>:</b>
+    <br />Click <b class="ui">Home ▸ Assign To Node</b> → <code>CTLR</code> → <b class="ui">OK</b>. Click <b class="ui">Save</b> (<code>💾</code>), then <b class="ui">Home ▸ Download ▸ Yes ▸ Close</b>.</li>
+
+  <li><b>Steps 7–8 (<code>7009-8b-7</code>, <code>7009-8b-8</code>) — Add <code>SHUTDOWN_T101</code> Command &amp; Dynamo to <code>Tank101</code>:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> on <code>Tank101</code>, click <b class="ui">Datalink</b>, enter <b class="ui">Source</b> = <code>DVSYS.SHUTDOWN_T101/COMMAND.A_CV</code>, click <b class="ui">OK</b>, place it below <code>STARTUP_T101</code>'s dynamo, open <b class="ui">Data Entry Expert</b> (<code>⌨</code>) on <b class="ui">Multi-Item Select</b>, and click <b class="ui">OK</b>.
+    <br />Drag <b class="ui">dynSFC_</b> from <b class="ui">Dynamo Sets ▸ frsSFCandPhases</b> onto <code>Tank101</code>, set <b class="ui">MODULE</b> = <code>SHUTDOWN_T101</code>, click <b class="ui">OK</b>, and click <b class="ui">Save</b> (<code>💾</code>).</li>
+
+  <li><b>Steps 9–10 (<code>7009-8b-9</code>, <code>7009-8b-10</code>) — Test automated Startup followed by automated Shutdown in Run:</b>
+    <br />Switch to <b class="ui">Run</b>. If Tank 101 is shut down, set <code>STARTUP_T101/COMMAND</code> to <b class="ui">Start Sequence</b> and wait for <code>Sequence Completed</code>. Then click <code>SHUTDOWN_T101/COMMAND</code>, select <b class="ui">Start Sequence</b>, click <b class="ui">Apply Value</b>, and verify <code>MTR-102</code> stops, <code>XV-101</code> closes, <code>FIC-102</code> goes to <code>MAN / 0%</code>, and <code>SHUTDOWN_T101</code> reaches <code>Sequence Completed</code>!</li>
+</ol>
+
+<h3 data-toc="Optional Workshops 1, 2 &amp; 3: Messages, Lock Reset, and Execution Alarm">Optional Workshops 1, 2 &amp; 3 (pp 328 to 330) — exact step-by-step actions</h3>
+
+<h4>Optional Workshop 1 – Create Messages (p 328)</h4>
+<ol class="steps">
+  <li><b>Hint 1 (<code>7009-8c-1</code>) — Create Named Set <code>NS-T101</code>:</b>
+    <br />In <b class="ui">DeltaV Explorer ▸ System Configuration ▸ Setup ▸ Named Sets</b>, create a new Named Set named <code>NS-T101</code> with at least 3 operator status entries (e.g., <code>0: Idle</code>, <code>1: Filling Tank101</code>, <code>2: Opening XV-101</code>, <code>3: Setting Flow 50 GPM</code>, <code>4: Starting MTR-102</code>).</li>
+  <li><b>Hint 2 (<code>7009-8c-2</code>) — Add SFC parameter <code>MESSAGE</code>:</b>
+    <br />Open <code>STARTUP_T101</code> in Control Studio (<b class="ui">Home ▸ Edit</b>), click <b class="ui">Home ▸ Module Parameter</b> (or right-click Parameter View ▸ <b class="ui">Add…</b>), enter <b class="ui">Parameter name</b> = <code>MESSAGE</code>, <b class="ui">Parameter type</b> = <code>Named Set</code>, <b class="ui">Named set</b> = <code>NS-T101</code>, <b class="ui">Named state</b> = <code>Idle</code>, and click <b class="ui">OK</b>.</li>
+  <li><b>Hints 3–4 (<code>7009-8c-3</code>) — Update <code>MESSAGE</code> in step actions, Download, and display on <code>Tank101</code>:</b>
+    <br />Select <code>SET_TNK_LEVEL</code>, click <b class="ui">Step Action</b>, set <b class="ui">Qualifier</b> = <code>P Pulse</code>, enter <code>'MESSAGE.CV' := 'NS-T101:Filling Tank101'</code> (and corresponding messages on subsequent steps), click <b class="ui">OK</b>, then <b class="ui">Save</b> and <b class="ui">Download</b>. In <b class="ui">DeltaV Operate (Configure)</b> stamp datalink <code>DVSYS.STARTUP_T101/MESSAGE.A_CV</code> on <code>Tank101</code> and click <b class="ui">Save</b> (<code>💾</code>).</li>
+</ol>
+
+<h4>Optional Workshop 2 – Reset MTR-102’s Lock (p 329)</h4>
+<ol class="steps">
+  <li><b>Automate <code>RESET_D</code> (<code>7009-8d-1</code>):</b>
+    <br />Whenever <code>SHUTDOWN_T101</code> closes <code>XV-101</code>, <code>MTR-102</code>'s <code>CND1</code> trips and latches <code>MTR-102</code> into <code>LOCKED</code> because <i>Reset required</i> is checked. Open <code>STARTUP_T101</code> in Control Studio (<b class="ui">Edit</b> mode), select step <code>SET_FLOW_RATE</code> (where Tank 101 is already &gt; 495 gal and <code>XV-101</code> is already confirmed open, so both <code>CND1</code> and <code>CND2</code> are clear!), click <b class="ui">Step Action</b>, set <b class="ui">Qualifier</b> = <code>P Pulse</code>, enter <code>'//MTR-102/DC1/RESET_D.CV' := 1</code>, click <b class="ui">OK</b>, then <b class="ui">Save</b> and <b class="ui">Download</b>. Now <code>STARTUP_T101</code> automatically clears <code>MTR-102</code>'s lock and starts the pump hands-free!</li>
+</ol>
+
+<h4>Optional Workshop 3 – Add Execution Time Alarm (p 330)</h4>
+<ol class="steps">
+  <li><b>Hints 1–4 (<code>7009-8e-1</code>) — Alarm Type + ALARM Function Block + SFC Alarm + Stored Non-Boolean Action:</b>
+    <br />In Control Studio (<b class="ui">Edit</b> mode) on <code>STARTUP_T101</code>, click <b class="ui">Home ▸ Alarm</b>:
+    <ol>
+      <li>Click <b class="ui">Add Alarm Type…</b>, enter <b class="ui">Name</b> = <code>SFC_TIMEOUT</code>, <b class="ui">Description</b> = <code>Sequence time exceeded</code>, <b class="ui">Priority</b> = <code>WARNING</code>, and click <b class="ui">OK</b>.</li>
+      <li>Click <b class="ui">Add Function Block…</b>, enter <b class="ui">Name</b> = <code>TIMECHK</code>, <b class="ui">Comparison</b> = <code>&gt;</code>, <b class="ui">Threshold seconds</b> = <code>30</code>, and click <b class="ui">OK</b>.</li>
+      <li>Click <b class="ui">Add SFC Alarm…</b>, enter <b class="ui">Name</b> = <code>EXEC_ALM</code>, select <b class="ui">Alarm Type</b> = <code>SFC_TIMEOUT</code> and <b class="ui">Function Block</b> = <code>TIMECHK</code>, keep <b class="ui">Enabled</b> ticked, click <b class="ui">OK</b>, and click <b class="ui">Close</b>.</li>
+      <li>Select Step 1 (<code>SET_TNK_LEVEL</code>), click <b class="ui">Step Action</b>, change <b class="ui">Type</b> to <b class="ui">Non-Boolean</b>, change <b class="ui">Qualifier</b> to <b class="ui">S Set (Stored)</b> (so <code>TIMECHK</code> measures cumulative elapsed time across <i>all</i> startup steps!), enter <b class="ui">Action name</b> = <code>A_TIMER</code> and <b class="ui">Action expression</b> = <code>'TIMECHK'</code>, and click <b class="ui">OK</b>.</li>
+      <li>Click <b class="ui">Save</b> (<code>💾</code>) and <b class="ui">Home ▸ Download ▸ Yes ▸ Close</b>.</li>
+    </ol>
+  </li>
+</ol>
+
+<div class="box stuck"><span class="label">If you get stuck in Module 8</span>
+<ul>
+  <li><b><code>INITIAL_STATE</code> is missing from Parameter View:</b> First click the root SFC name (<code>STARTUP_T101</code>) at the top of Hierarchy View (not a step!), then double-click <b class="ui">Filtered by:</b> and check <b class="ui">Advanced configuration</b>.</li>
+  <li><b><code>STARTUP_T101</code> stalls at <code>START_PUMP</code> waiting for <code>MTR-102</code> to run:</b> Closing <code>XV-101</code> latched <code>MTR-102</code> into <code>LOCKED</code>. Open <code>MTR-102</code>'s faceplate and click <b class="ui">Reset</b> (or complete Optional Workshop 2 to add <code>'//MTR-102/DC1/RESET_D.CV' := 1</code> to <code>SET_FLOW_RATE</code>!).</li>
+  <li><b><code>7009-8a-14</code> stays "Not yet" after <code>STARTUP_T101</code> completes:</b> Step 14 checks that you explicitly wrote <code>Reset Sequence</code> to <code>STARTUP_T101/COMMAND</code> <i>after</i> <code>STARTUP_T101</code> reached <code>Sequence Completed</code>.</li>
+</ul></div>
+
+<h3 data-toc="Module 8 self-check questions &amp; worked answers">Self-check questions &amp; worked answers</h3>
+<ol>
+  <li><b>What are the three Step Action Types in a DeltaV SFC, and how does a Boolean action behave when its step deactivates?</b>
+    <br /><i>Answer:</i> <b>Assignment</b> (writes <code>expr := target</code>), <b>Boolean</b> (sets a Boolean parameter <code>TRUE</code> while active and automatically resets it to <code>FALSE</code> when the action ends), and <b>Non-Boolean</b> (executes an embedded Function Block while active).</li>
+  <li><b>What is the difference between Non-Stored (<code>N</code>), Pulse (<code>P</code>), and Set/Stored (<code>S</code>) action qualifiers?</b>
+    <br /><i>Answer:</i> <code>P</code> executes once on step entry; <code>N</code> executes every scan while the step is active and stops on step exit; <code>S</code> latches on step entry and keeps executing across subsequent steps until an <code>R</code> (Reset) action or sequence termination.</li>
+  <li><b>How do <code>SD</code> (Stored &amp; Delayed) and <code>DS</code> (Delayed &amp; Stored) differ if the step transitions early before delay time <i>t</i> expires?</b>
+    <br /><i>Answer:</i> <code>SD</code> latches the timer immediately on step entry, so the action <b>still activates</b> after <i>t</i> seconds in a later step; <code>DS</code> only latches <i>after</i> <i>t</i> seconds elapse while still inside the originating step, so leaving the step early cancels <code>DS</code>.</li>
+  <li><b>How do Selective Divergence and Parallel Divergence differ visually and in execution?</b>
+    <br /><i>Answer:</i> Selective Divergence uses a <b>single horizontal line</b> with one transition per branch and executes only the single first true branch (left-to-right); Parallel Divergence uses a <b>double horizontal bar</b> with one shared transition above it, activating all legs concurrently and waiting at a bottom double bar until every leg finishes.</li>
+  <li><b>Why must you change <code>INITIAL_STATE</code> from its default <code>Sequence Active</code> to <code>Sequence Idle</code> before downloading <code>STARTUP_T101</code> or <code>SHUTDOWN_T101</code>?</b>
+    <br /><i>Answer:</i> With <code>Sequence Active</code>, downloading the SFC (or restarting the controller) immediately begins executing Step 1 in the live plant without operator request. <code>Sequence Idle</code> holds the SFC idle until an operator sets <code>COMMAND = Start Sequence</code>.</li>
+  <li><b>Why should <code>'//MTR-102/DC1/RESET_D.CV' := 1</code> be placed in <code>SET_FLOW_RATE</code> (or after <code>OPEN_BLK_VLV</code>) rather than in Step 1 (<code>SET_TNK_LEVEL</code>)?</b>
+    <br /><i>Answer:</i> In Step 1, Tank 101 level is still below 50 gal and <code>XV-101</code> is still closed (`CND1 = 1`), so pulsing <code>RESET_D</code> in Step 1 cannot clear an active interlock! By Step 3 (<code>SET_FLOW_RATE</code>), level is &gt; 495 gal and <code>XV-101</code> is confirmed open, so pulsing <code>RESET_D</code> cleanly clears the latch right before <code>START_PUMP</code>.</li>
+</ol>

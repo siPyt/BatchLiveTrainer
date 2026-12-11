@@ -1,6 +1,7 @@
 import type { PlantState, AnyModule, PidModule, ControlMode, PidTargetMode } from './types'
 import { isPidTargetMode, PID_ACTUAL_MODES, pidExecutionBad, pidTargetAllowed } from './pidModes'
 import { readAnalogSignal } from './analogStrategy'
+import { executeStandaloneAo } from './standaloneAo'
 import { booleanParameterReferenceError, cloneSfcParameters, namedParameterReferenceError, placeholderStepViews, type SfcExpressionContext, type SfcParameters, type SfcStepView } from './sfcParameters'
 import type { NamedSetDefinition } from './namedSets'
 import { executeSfcBlock, syncSfcBlockActivation, type SfcBlockConfiguration, type SfcBlockState } from './sfcBlocks'
@@ -42,6 +43,7 @@ export type SfcAction = ActionBase &
     | { kind: 'mode'; tag: string; mode: PidTargetMode }
     | { kind: 'sp'; tag: string; value: number; /** Numeric expression evaluated on every execution; `value` is its unused placeholder. */ expression?: string }
     | { kind: 'out'; tag: string; value: number; expression?: string }
+    | { kind: 'aoParam'; tag: string; parameter: string; value: number }
     | { kind: 'motor'; tag: string; run: boolean }
     | { kind: 'deviceReset'; tag: string; reset: boolean }
     | { kind: 'valve'; tag: string; open: boolean }
@@ -132,7 +134,7 @@ export function actionIdentity(action: SfcAction): string {
 }
 
 function actionOutput(action: SfcAction): string {
-  return `${action.tag}/${action.kind === 'namedSet' || action.kind === 'boolean' ? action.parameter : action.kind === 'block' ? action.block : action.kind}`
+  return `${action.tag}/${action.kind === 'namedSet' || action.kind === 'boolean' || action.kind === 'aoParam' ? action.parameter : action.kind === 'block' ? action.block : action.kind}`
 }
 
 export function syncSfcBooleanActions(sfc: SfcDef): void {
@@ -373,6 +375,8 @@ export function describeAction(a: SfcAction, module?: AnyModule): string {
       return `${q}^/${a.tag}/${block}/SP.CV := ${a.expression ?? a.value}`
     case 'out':
       return `${q}^/${a.tag}/${block}/OUT.CV := ${a.expression ?? a.value}`
+    case 'aoParam':
+      return `${q}^/${a.tag}/${a.parameter}.CV := ${a.value}`
     case 'motor':
       return `${q}^/${a.tag}/DC1/OUT_D.CV := ${a.run ? 1 : 0} (${a.run ? 'START' : 'STOP'})`
     case 'deviceReset':
@@ -462,6 +466,10 @@ export function applyAction(m: AnyModule, a: SfcAction): void {
       m.mode = a.mode
     } else if (a.kind === 'sp' && Number.isFinite(a.value)) m.sp = clamp(a.value, m.spLow, m.spHigh)
     else if (a.kind === 'out' && m.mode === 'MAN' && Number.isFinite(a.value)) m.manualOutput = clamp(a.value, 0, 100)
+    else if (a.kind === 'aoParam' && Object.hasOwn(m.parameters, a.parameter) && Number.isFinite(a.value)) {
+      m.parameters = { ...m.parameters, [a.parameter]: { ...m.parameters[a.parameter], value: a.value } }
+      executeStandaloneAo(m, false)
+    }
     return
   }
   if ((a.kind === 'mode' || a.kind === 'sp' || a.kind === 'out') && m.type === 'PID') {
@@ -485,6 +493,8 @@ export function applyAction(m: AnyModule, a: SfcAction): void {
     m.commandedOpen = a.open
   } else if (a.kind === 'do' && m.type === 'DO' && m.mode !== 'OOS') {
     m.commanded = a.on
+  } else if (a.kind === 'do' && m.type === 'DI' && m.hasDoBlock && m.mode !== 'OOS' && m.doModeTarget !== 'CAS' && m.doModeTarget !== 'OOS') {
+    m.doCommanded = a.on
   }
 }
 
@@ -812,8 +822,14 @@ export function sfcStepsError(steps: SfcStep[], modules: Record<string, AnyModul
           if (module.type !== 'MOTOR' && module.type !== 'VALVE' || typeof action.reset !== 'boolean') {
             return 'Device reset requires a motor/valve and Boolean reset request'
           }
+        } else if (action.kind === 'aoParam') {
+          if (module.type !== 'AO' || !Object.hasOwn(module.parameters, action.parameter) || !Number.isFinite(action.value)) {
+            return `AO parameter action requires an existing Floating Point parameter on ${action.tag}`
+          }
+        } else if (action.kind === 'do') {
+          if (module.type !== 'DO' && !(module.type === 'DI' && module.hasDoBlock)) return 'Action/module type mismatch'
         } else {
-          const required = action.kind === 'motor' ? 'MOTOR' : action.kind === 'valve' ? 'VALVE' : action.kind === 'do' ? 'DO' : null
+          const required = action.kind === 'motor' ? 'MOTOR' : action.kind === 'valve' ? 'VALVE' : null
           if (required ? module.type !== required : module.type !== 'PID' && module.type !== 'AO') return 'Action/module type mismatch'
         }
         if ((action.kind === 'sp' || action.kind === 'out') && action.expression !== undefined) {

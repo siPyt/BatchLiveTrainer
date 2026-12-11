@@ -254,16 +254,21 @@ function pathKind(module: AnyModule, parameter: string): Pick<Compiled, 'kind' |
       return null
     case 'AI':
       return parameter === 'AI1/PV.CV' ? { kind: 'number' } : null
-    case 'AO':
+    case 'AO': {
+      const aoParam = parameter.replace(/\.CV$/i, '')
+      if (!parameter.includes('/') && Object.hasOwn(module.parameters, aoParam)) return { kind: 'number' }
       if (parameter === 'AO1/PV.CV' || parameter === 'AO1/SP.CV' || parameter === 'AO1/OUT.CV') return { kind: 'number' }
       if (parameter === 'AO1/MODE.ACTUAL') return { kind: 'mode', modeSet: 'actual' }
       if (parameter === 'AO1/MODE.TARGET') return { kind: 'mode', modeSet: 'target' }
       return null
+    }
     case 'MOTOR':
     case 'VALVE':
       return parameter === 'DC1/PV_D.CV' || parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV' ? { kind: 'boolean' } : null
     case 'DI':
-      return parameter === 'DI1/PV_D.CV' ? { kind: 'boolean' } : null
+      if (parameter === 'DI1/PV_D.CV') return { kind: 'boolean' }
+      if (module.hasDoBlock && (parameter === 'DO1/SP_D.CV' || parameter === 'DO1/PV_D.CV')) return { kind: 'boolean' }
+      return null
     case 'DO':
       return parameter === 'DO1/SP_D.CV' ? { kind: 'boolean' } : null
     default:
@@ -282,16 +287,21 @@ function readPath(state: PlantState, tag: string, parameter: string): Value {
       return parameter === 'PID1/MODE.ACTUAL' ? module.actualMode : module.mode
     case 'AI':
       return finite(module.pv, module.pvBad)
-    case 'AO':
+    case 'AO': {
+      const aoParam = parameter.replace(/\.CV$/i, '')
+      if (!parameter.includes('/') && Object.hasOwn(module.parameters, aoParam)) return finite(module.parameters[aoParam].value, false)
       if (parameter === 'AO1/PV.CV') return finite(module.pv, module.bad || module.actualMode === 'OOS')
       if (parameter === 'AO1/SP.CV') return finite(module.sp, false)
       if (parameter === 'AO1/OUT.CV') { const out = readAnalogSignal({ tag, parameter: 'OUT' }, state.modules); return finite(out.value, out.bad) }
       return parameter === 'AO1/MODE.ACTUAL' ? module.actualMode : module.mode
+    }
     case 'MOTOR':
       return parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV' ? module.commanded : module.ioInputBad || module.ioOutputBad ? null : module.running
     case 'VALVE':
       return parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV' ? module.commandedOpen : module.ioInputBad || module.ioOutputBad ? null : module.open
     case 'DI':
+      if (module.hasDoBlock && parameter === 'DO1/SP_D.CV') return !!module.doCommanded
+      if (module.hasDoBlock && parameter === 'DO1/PV_D.CV') return module.doIoBad ? null : !!module.doState
       return module.ioBad || module.mode === 'OOS' ? null : module.state
     case 'DO':
       return module.commanded

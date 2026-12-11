@@ -12,6 +12,7 @@ import { usePictures } from './pictureStore'
 import { useDv09Ops } from './dv09Settings'
 import { useFlowColors } from './flowColorStore'
 import { useAlarmHelp } from './course7009AlarmHelp'
+import { useCourse7009Sfc } from './course7009M8'
 
 // BatchLiveTrainer keeps the student's Course 7016 DV_School database between sessions: the configuration
 // built in Chapters 1-5 (classes, modules, unit/phase/EM configuration, assignments, downloads) and the
@@ -32,7 +33,7 @@ export const saveKeyFor = (c: ProjectCourse): string => (c === 'DV-09' ? DV09_SA
 const isOperateProject = (c: ProjectCourse): boolean => c === 'DV-09' || c === '7009'
 
 type Store = { getState: () => object; setState: (partial: Record<string, unknown>) => void }
-const getStores = (): Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 'historian' | 'campaigns' | 'dv09cm' | 'pictures' | 'dv09ops' | 'dv09flow' | 'alarmHelp', Store> => ({
+const getStores = (): Record<'main' | 'library' | 'batch' | 'em' | 'executive' | 'vc' | 'historian' | 'campaigns' | 'dv09cm' | 'pictures' | 'dv09ops' | 'dv09flow' | 'alarmHelp' | 'sfc7009', Store> => ({
   main: useStore as unknown as Store,
   library: useLibrary as unknown as Store,
   batch: useBatch as unknown as Store,
@@ -45,7 +46,8 @@ const getStores = (): Record<'main' | 'library' | 'batch' | 'em' | 'executive' |
   pictures: usePictures as unknown as Store,
   dv09ops: useDv09Ops as unknown as Store,
   dv09flow: useFlowColors as unknown as Store,
-  alarmHelp: useAlarmHelp as unknown as Store
+  alarmHelp: useAlarmHelp as unknown as Store,
+  sfc7009: useCourse7009Sfc as unknown as Store
 })
 
 export interface CourseSave { version: number; savedAt: number; stores: Record<string, Record<string, unknown>> }
@@ -61,7 +63,7 @@ function dataOf(state: object): Record<string, unknown> {
 
 export function courseSnapshot(): CourseSave {
   // The operator pictures of the DV-09 / 7009 projects (workshop pictures) are part of their databases; the 7016 save is unchanged.
-  const entries = Object.entries(getStores()).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow' && k !== 'alarmHelp') || isOperateProject(activeProject))
+  const entries = Object.entries(getStores()).filter(([k]) => (k !== 'pictures' && k !== 'dv09ops' && k !== 'dv09flow' && k !== 'alarmHelp' && k !== 'sfc7009') || isOperateProject(activeProject))
   const stores = Object.fromEntries(entries.map(([k, s]) => [k, dataOf(s.getState())]))
   if (isOperateProject(activeProject)) stores.security = securityData()
   return { version: VERSION, savedAt: Date.now(), stores }

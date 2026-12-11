@@ -77,6 +77,14 @@ export function parseSfcAssignment(text: string, modules: Record<string, AnyModu
     }
     return { value: { kind, tag, value: numeric } }
   }
+  if (module.type === 'AO') {
+    const aoParam = parameter.replace(/\.CV$/i, '')
+    if (!parameter.includes('/') && Object.hasOwn(module.parameters, aoParam)) {
+      const numeric = numericLiteral(value)
+      if (!Number.isFinite(numeric)) return { error: 'Assignment requires a finite numeric literal' }
+      return { value: { kind: 'aoParam', tag, parameter: aoParam, value: numeric } }
+    }
+  }
   const discrete = discreteValue(value, context)
   if (discrete.error !== undefined) return { error: discrete.error }
   const on = discrete.value === '1'
@@ -86,7 +94,7 @@ export function parseSfcAssignment(text: string, modules: Record<string, AnyModu
   // The device command is DC1/SP_D (a Named Set state such as 'mtr2-sp:START' or 0/1); OUT_D stays accepted.
   if (module.type === 'MOTOR' && (parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV')) return { value: { kind: 'motor', tag, run: on } }
   if (module.type === 'VALVE' && (parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV')) return { value: { kind: 'valve', tag, open: on } }
-  if (module.type === 'DO' && parameter === 'DO1/SP_D.CV') return { value: { kind: 'do', tag, on } }
+  if ((module.type === 'DO' || (module.type === 'DI' && !!module.hasDoBlock)) && parameter === 'DO1/SP_D.CV') return { value: { kind: 'do', tag, on } }
   return { error: `Unsupported assignment path ${tag}/${parameter}; use a supported module path or configured Named Set expression` }
 }
 
@@ -149,7 +157,7 @@ function parseSimpleCondition(text: string, modules: Record<string, AnyModule>, 
   const numeric = numericLiteral(value)
   if (!Number.isFinite(numeric) || !['>', '<', '>=', '<='].includes(match[2])) return { error: 'Unsupported comparison or nonfinite value' }
   const op = match[2] as CompareOp
-  if ((module.type === 'PID' || module.type === 'AI') && parameter === 'AI1/PV.CV' ||
+  if (((module.type === 'PID' || module.type === 'AI') && (parameter === 'AI1/PV.CV' || (module.type === 'PID' && parameter === 'PID1/PV.CV'))) ||
     module.type === 'AO' && parameter === 'AO1/PV.CV') return { value: { kind: 'pv', tag, op, value: numeric } }
   if (module.type === 'PID' && parameter === 'PID1/OUT.CV' ||
     module.type === 'AO' && parameter === 'AO1/OUT.CV') return { value: { kind: 'out', tag, op, value: numeric } }
@@ -177,6 +185,7 @@ export function assignmentExpression(action: SfcAction, module?: AnyModule): str
   if (action.kind === 'block') return `'${action.block}'`
   if (action.kind === 'boolean') return `'${action.parameter}.CV'`
   if (action.kind === 'namedSet') return `'${action.parameter}' := '${action.namedSet}:${action.entry}'`
+  if (action.kind === 'aoParam') return `'^/${action.tag}/${action.parameter}.CV' := ${action.value}`
   const block = module?.type === 'AO' ? 'AO1' : 'PID1'
   if (action.kind === 'mode') return `'^/${action.tag}/${block}/MODE.TARGET' := ${action.mode}`
   if (action.kind === 'sp' || action.kind === 'out') return `'^/${action.tag}/${block}/${action.kind.toUpperCase()}.CV' := ${action.expression ?? action.value}`

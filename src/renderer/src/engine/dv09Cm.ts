@@ -52,7 +52,7 @@ export const DV09_FILTER_GROUPS = ['Quick Configuration', 'Common Configuration'
  *  User-defined 2; System group: Common configuration, Advanced configuration, I/O References, Connectors, On-line. */
 export const COURSE7009_FILTER_GROUPS = ['Quick Configuration', 'User-defined 1', 'User-defined 2', 'Common Configuration',
   'Advanced Configuration', 'I/O References', 'Connectors', 'On-line'] as const
-const ALL_FILTER_GROUPS: readonly string[] = [...COURSE7009_FILTER_GROUPS, 'All Parameters']
+export const ALL_FILTER_GROUPS: readonly string[] = [...COURSE7009_FILTER_GROUPS, 'All Parameters']
 /** Course 7009 is the course whose database has an Electronic Marshalling CIOC (install7009Project). */
 const isCourse7009Db = (): boolean => Object.keys(useStore.getState().hardware.ciocs ?? {}).length > 0
 export const DV09_DISCRETE_TEMPLATE = 'DISCRETE'

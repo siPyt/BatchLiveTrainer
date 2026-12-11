@@ -21,6 +21,7 @@ export type EntrySpec =
   | { kind: 'numeric'; low: number; high: number; fetchLimits: boolean; confirm?: boolean }
   | { kind: 'multi'; labels?: [string, string] }
   | { kind: 'mode' }
+  | { kind: 'named' }
   | { kind: 'ramp'; rate: number }
 
 /** Data Entry Expert (Numeric/Alpha, Ramp and Multi-Item Select tabs). Returns an error text or null. */
@@ -30,6 +31,7 @@ export function setDataEntry(pic: string, id: string, spec: EntrySpec): string |
   const entry: NonNullable<PicElement['entry']> =
     spec.kind === 'numeric' ? { method: 'NUMERIC', fetchLimits: spec.fetchLimits, low: spec.low, high: spec.high, ...(spec.confirm ? { confirm: true } : {}) } :
     spec.kind === 'multi' ? { method: 'DISCRETE', ...(spec.labels ? { labels: spec.labels } : {}) } :
+    spec.kind === 'named' ? { method: 'NAMED_SET' } :
     spec.kind === 'mode' ? { method: 'PID_MODE' } : { method: 'RAMP', rate: spec.rate }
   if (!store().configureDynamics(pic, id, { entry })) return 'The Data Entry Expert settings were not applied (see the Event Journal)'
   log(pic, `Data Entry Expert applied to ${el.tag}/${el.path}: ${JSON.stringify(entry)}`)

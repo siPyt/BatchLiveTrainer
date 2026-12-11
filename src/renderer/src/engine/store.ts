@@ -683,7 +683,11 @@ export const useStore = create<StoreState>((set, get) => ({
         journal(name, { id: `${name}-complete-${s.time}`, time: s.time, category: 'BATCH', tag: name, user: 'SYSTEM', description: 'SFC complete' })
       }
     }
-    const sfcs = { ...s.sfcs, ...executedSfcs, ...paused }
+    const sfcs: Record<string, SfcDef> = { ...s.sfcs, ...executedSfcs, ...paused }
+    for (const [name, sfc] of Object.entries(sfcs)) {
+      const synced = syncSfcSystemState(sfc)
+      if (synced !== sfc) sfcs[name] = synced
+    }
     let photoPlant = s.photoPlant
     if (photoPlant) {
       for (const tank of PHOTO_TANKS) {
@@ -3973,11 +3977,43 @@ export const useStore = create<StoreState>((set, get) => ({
       return rejectSfc(get, name, 'Value is not a visible/selectable matching state in workstation and controller setup; transfer Changed Setup Data')
     }
     const entry = `${parameter} := ${binding.namedSet}:${selected.name} (${value})`
-    set(s => ({ sfcs: { ...s.sfcs, [name]: { ...runtime,
-      parameters: { ...runtime.parameters, [parameter]: { ...binding, value } } } },
-      sfcLifecycle: s.sfcLifecycle[name] ? { ...s.sfcLifecycle, [name]: { ...s.sfcLifecycle[name], history: [...(s.sfcLifecycle[name].history ?? []), entry].slice(-400) } } : s.sfcLifecycle,
+    let updatedRuntime: SfcDef = {
+      ...runtime,
+      parameters: { ...runtime.parameters, [parameter]: { ...binding, value } }
+    }
+    let extraStepJournal: string | null = null
+    if (parameter === 'COMMAND' && binding.namedSet === '$sfc_commands') {
+      if (value === 1 && (runtime.status === 'READY' || runtime.status === 'HELD') && runtime.steps.length > 0) {
+        const fromReady = runtime.status === 'READY'
+        updatedRuntime = syncSfcSystemState({
+          ...updatedRuntime,
+          status: 'RUNNING',
+          ...(fromReady ? { active: 0, elapsed: 0, actionStates: {}, activeSteps: undefined, joinArrivals: undefined, blockStates: {} } : {})
+        })
+        if (fromReady && runtime.steps[0]) extraStepJournal = `SFC step ${runtime.steps[0].name} active`
+      } else if (value === 2 && runtime.status === 'RUNNING') {
+        updatedRuntime = syncSfcSystemState({ ...updatedRuntime, status: 'HELD' })
+      } else if (value === 0) {
+        const resetParams = resetSfcBooleanActions(updatedRuntime) ?? updatedRuntime.parameters
+        updatedRuntime = syncSfcSystemState({
+          ...updatedRuntime,
+          parameters: { ...resetParams, [parameter]: { ...binding, value: 0 } },
+          status: 'READY',
+          active: 0,
+          elapsed: 0,
+          actionStates: {},
+          activeSteps: undefined,
+          joinArrivals: undefined,
+          blockStates: {}
+        })
+      }
+    }
+    const historyAdd = extraStepJournal ? [entry, extraStepJournal] : [entry]
+    set(s => ({ sfcs: { ...s.sfcs, [name]: updatedRuntime },
+      sfcLifecycle: s.sfcLifecycle[name] ? { ...s.sfcLifecycle, [name]: { ...s.sfcLifecycle[name], history: [...(s.sfcLifecycle[name].history ?? []), ...historyAdd].slice(-400) } } : s.sfcLifecycle,
       rev: s.rev + 1 }))
     get().logEvent('OPERATOR', name, entry)
+    if (extraStepJournal) get().logEvent('BATCH', name, extraStepJournal)
     return true
   },
 
@@ -4084,7 +4120,7 @@ export const useStore = create<StoreState>((set, get) => ({
         { ...sfc, parameters: resetSfcBooleanActions(sfc), status: 'RUNNING', active: 0, elapsed: 0, actionStates: {}, activeSteps: undefined, joinArrivals: undefined, blockStates: {} } : { ...sfc, status: 'RUNNING' }
       else if (cmd === 'hold') next = { ...sfc, status: sfc.status === 'RUNNING' ? 'HELD' : sfc.status }
       else if (cmd === 'reset') next = { ...sfc, parameters: resetSfcBooleanActions(sfc), status: 'READY', active: 0, elapsed: 0, actionStates: {}, activeSteps: undefined, joinArrivals: undefined, blockStates: {} }
-      return { sfcs: { ...s.sfcs, [name]: next }, rev: s.rev + 1 }
+      return { sfcs: { ...s.sfcs, [name]: syncSfcSystemState(next) }, rev: s.rev + 1 }
     })
     get().logEvent('BATCH', name, `SFC command: ${cmd}`)
   },
@@ -4233,4 +4269,12 @@ function gateSignature(
 /** Slots occupied by H1 cards (a redundant card also holds its partner slot). */
 function h1Slots(hw: HardwareState): { controllerTag: string; slots: number[] }[] {
   return Object.values(hw.h1Cards ?? {}).map(card => ({ controllerTag: card.controllerTag, slots: card.partnerSlot ? [card.slot, card.partnerSlot] : [card.slot] }))
+}
+
+function syncSfcSystemState(sfc: SfcDef): SfcDef {
+  const st = sfc.parameters?.STATE
+  if (!st || st.type !== 'NAMED_SET' || st.namedSet !== '$sfc_states') return sfc
+  const want = sfc.status === 'RUNNING' ? 1 : sfc.status === 'HELD' ? 2 : sfc.status === 'COMPLETE' ? 3 : 0
+  if (st.value === want) return sfc
+  return { ...sfc, parameters: { ...sfc.parameters, STATE: { ...st, value: want } } }
 }

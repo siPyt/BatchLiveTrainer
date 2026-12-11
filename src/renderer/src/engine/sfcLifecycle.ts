@@ -165,6 +165,7 @@ function action(value: unknown): value is SfcAction {
   if (value.kind === 'sp' || value.kind === 'out') {
     return typeof value.value === 'number' && (value.expression === undefined || typeof value.expression === 'string' && value.expression.length <= 500)
   }
+  if (value.kind === 'aoParam') return typeof value.parameter === 'string' && typeof value.value === 'number'
   if (value.kind === 'namedSet') return ['parameter', 'namedSet', 'entry'].every(key => typeof value[key] === 'string')
   if (value.kind === 'boolean') return typeof value.parameter === 'string'
   if (value.kind === 'block') return typeof value.block === 'string'

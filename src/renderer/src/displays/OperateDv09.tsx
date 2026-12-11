@@ -65,9 +65,9 @@ const THEME_COLOR_SETS: Record<string, { name: string; color: string }[]> = {
   ]
 }
 const MODELED_VALVES2 = new Set(['Valve12', 'Valve14', 'Valve17'])
-const DYNAMO_SET_NAMES = ['frsModules', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks1', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
-/** The dynamos of the sets the chapters 4-6 workshops use (name in the set -> what is dropped on the picture). */
-const SET_ITEMS: Record<string, string[]> = { frsModules: FRS_ITEMS, Tanks: ['Tank'], Tanks1: ['Tank1'], PumpsAnim: ['PumpAnimC1'], ValvesAnim: ['ValveHorizontalControlD1'], PipesAnim: ['PipeAnimH'] }
+const DYNAMO_SET_NAMES = ['frsModules', 'frsSFCandPhases', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks1', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
+/** The dynamos of the sets the chapters 4-8 workshops use (name in the set -> what is dropped on the picture). */
+const SET_ITEMS: Record<string, string[]> = { frsModules: ['DL_PMP_HLR_', 'PID_LOOP_1_'], frsSFCandPhases: ['dynSFC_'], Tanks: ['Tank'], Tanks1: ['Tank1'], PumpsAnim: ['PumpAnimC1'], ValvesAnim: ['ValveHorizontalControlD1'], PipesAnim: ['PipeAnimH'] }
 const VALVES2 = Array.from({ length: 17 }, (_, i) => `Valve${i + 1}`)
 const DND_DYNAMO = 'application/x-dv09-dynamo'
 
@@ -100,7 +100,7 @@ export function OperateDv09(): JSX.Element {
   const [tool, setTool] = useState<Tool>(null)
   const [showProps, setShowProps] = useState(false)
   const [captionEditor, setCaptionEditor] = useState(false)
-  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1' | 'PumpsAnim'>(null)
+  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases'>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
   const [message, setMessage] = useState('')
@@ -310,6 +310,16 @@ export function OperateDv09(): JSX.Element {
                 </div>
               </div>
             </div>}
+            {dynamoWindow === 'frsSFCandPhases' && configure && <div className="dv09-fds" aria-label="frsSFCandPhases.fds">
+              <div className="dv09-fds-title">frsSFCandPhases.fds</div>
+              <div className="dv09-fds-body">
+                <div className="dv09-fds-item modeled" draggable title="Drag onto the picture"
+                  onDragStart={e => { e.dataTransfer.setData(DND_DYNAMO, 'dynSFC_'); e.dataTransfer.effectAllowed = 'copy' }}>
+                  <span aria-hidden style={{ display: 'inline-block', width: 26, height: 22, border: '1px solid #4a5d70', background: '#dfe3ea', fontSize: 9, lineHeight: '20px', textAlign: 'center', fontWeight: 700 }}>SFC</span>
+                  <span>dynSFC_</span>
+                </div>
+              </div>
+            </div>}
             {pic && active ? <PictureWindow key={active} name={active} pic={pic} configure={configure} selEl={selEl} setSelEl={setSelEl} tool={tool}
               onStamp={stampAt} onTextDone={(x, y, text) => { const e = addText(active, x, y, text); setMessage(e ?? `Text "${text}" added`); setTool(null); if (!e) { const els = usePictures.getState().pictures[active].elements; setSelEl(els[els.length - 1].id) } }}
               onTextCancel={() => setTool(null)}
@@ -430,7 +440,7 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
 
 function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet, onEditFlowTable }: {
   pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void
-  onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim') => void
+  onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases') => void
   onEditFlowTable: (tableName?: string) => void
 }): JSX.Element {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ ROOT: true })
@@ -454,7 +464,7 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
   if (expanded.ROOT) {
     rows.push(node('DYN', 1, 'Dynamo Sets', { children: true }))
     if (expanded.DYN) for (const set of DYNAMO_SET_NAMES) {
-      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' || set === 'Tanks1' || set === 'PumpsAnim' ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
+      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' || set === 'Tanks1' || set === 'PumpsAnim' || set === 'frsSFCandPhases' ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
       if (set in SET_ITEMS && expanded[`DYN:${set}`]) for (const v of SET_ITEMS[set]) rows.push(node(`DYN:${set}:${v}`, 3, v, { drag: v, data: `dynamo:${v}` }))
       if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: MODELED_VALVES2.has(v) ? v : undefined, data: `dynamo:${v}` }))
     }

@@ -93,7 +93,8 @@ const ENTRY_TABS = ['Numeric/Alpha', 'Slider', 'PushButton', 'Ramp', 'Multi-Item
 /** Data Entry Expert (pp 4-16, 4-17): Entry Method tabs Numeric/Alpha, Slider, PushButton, Ramp and Multi-Item Select. */
 function DataEntryExpert({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
   const path = (el.path ?? '').toUpperCase()
-  const first = /MODE\.A_TARGET$/.test(path) || /^(DC1|DO1)\/SP_D/.test(path) ? 'Multi-Item Select' : /PID1\/OUT$/.test(path) ? 'Ramp' : 'Numeric/Alpha'
+  const isSfcNamed = !!useStore.getState().sfcs[el.tag ?? '']
+  const first = isSfcNamed || /MODE\.A_TARGET$/.test(path) || /^(DC1|DO1)\/SP_D/.test(path) ? 'Multi-Item Select' : /PID1\/OUT$/.test(path) ? 'Ramp' : 'Numeric/Alpha'
   const [tab, setTab] = useState<typeof ENTRY_TABS[number]>(first)
   const [caption, setCaption] = useState(el.tag ?? '')
   const [method, setMethod] = useState<'numeric' | 'alpha'>('numeric')
@@ -103,10 +104,18 @@ function DataEntryExpert({ pic, el, onClose, onMessage }: { pic: string; el: Pic
   const [fetch, setFetch] = useState(entry?.fetchLimits ?? true)
   const [confirm, setConfirm] = useState(!!el.entry?.confirm)
   const [rate, setRate] = useState(String(el.entry?.method === 'RAMP' ? el.entry.rate : 5))
+  const [runtimeNamedSet, setRuntimeNamedSet] = useState(true)
   const [names, setNames] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const getNames = (): void => {
-    const m = useStore.getState().modules[el.tag ?? '']
+    const s = useStore.getState()
+    if (isSfcNamed) {
+      const param = s.sfcLifecycle[el.tag ?? '']?.draft.parameters?.[path] ?? s.sfcs[el.tag ?? '']?.parameters?.[path]
+      const setDef = param?.type === 'NAMED_SET' ? s.namedSets.configured[param.namedSet] : undefined
+      setNames(setDef ? setDef.entries.filter(e => e.visible && e.userSelectable).map(e => e.name) : [])
+      return
+    }
+    const m = s.modules[el.tag ?? '']
     setNames(/MODE\.A_TARGET$/.test(path) ? (m?.type === 'PID' ? (m.permittedModes ?? ['MAN', 'AUTO', 'CAS']) : []) : m?.type === 'MOTOR' ? ['STOP', 'START'] : m?.type === 'VALVE' ? ['CLOSE', 'OPEN'] : ['0', '1'])
   }
   const ok = (): void => {
@@ -117,7 +126,9 @@ function DataEntryExpert({ pic, el, onClose, onMessage }: { pic: string; el: Pic
       if (!fetch && (!Number.isFinite(lo) || !Number.isFinite(hi))) { setError('The limits must be numbers'); return }
       spec = { kind: 'numeric', low: lo, high: hi, fetchLimits: fetch, confirm }
     } else if (tab === 'Ramp') spec = { kind: 'ramp', rate: Number(rate) }
-    else if (tab === 'Multi-Item Select') spec = /MODE\.A_TARGET$/.test(path) ? { kind: 'mode' } : { kind: 'multi', labels: names.length === 2 ? [names[0], names[1]] : undefined }
+    else if (tab === 'Multi-Item Select') {
+      spec = isSfcNamed ? { kind: 'named' } : /MODE\.A_TARGET$/.test(path) ? { kind: 'mode' } : { kind: 'multi', labels: names.length === 2 ? [names[0], names[1]] : undefined }
+    }
     else { setError(`The ${tab} entry method is not modeled in this simulator`); return }
     const e = setDataEntry(pic, el.id, spec)
     if (e) setError(e); else { onMessage(`Data Entry Expert applied to ${el.tag}/${el.path}`); onClose() }
@@ -138,8 +149,15 @@ function DataEntryExpert({ pic, el, onClose, onMessage }: { pic: string; el: Pic
         </div>}
         {tab === 'Ramp' && <div className="dv09-entry-pane"><label>Ramp rate (% per second):<input aria-label="Ramp rate" value={rate} onChange={e => setRate(e.target.value)} /></label></div>}
         {tab === 'Multi-Item Select' && <div className="dv09-entry-pane">
-          <p className="exp-hint">Click Get Names to list the items of the parameter (the named set of the device, or the permitted modes of the block).</p>
-          <button className="tbtn sm" aria-label="Get names" onClick={getNames}>Get names</button>
+          {isSfcNamed && <>
+            <label className="lib-dlg-check">
+              <input type="checkbox" aria-label="Get Named Set at Runtime" checked={runtimeNamedSet} onChange={e => setRuntimeNamedSet(e.target.checked)} />
+              {' '}Get Named Set at Runtime
+            </label>
+            {runtimeNamedSet && <p className="exp-hint" style={{ color: '#c68a00', fontWeight: 600 }}>Named Set will be displayed at runtime.</p>}
+          </>}
+          <p className="exp-hint">Click Get Names to list the items of the parameter (the named set of the device/SFC, or the permitted modes of the block).</p>
+          <button className="tbtn sm" aria-label="Get names" disabled={isSfcNamed && runtimeNamedSet} onClick={getNames}>Get names</button>
           <ul aria-label="Items" className="dv09-list">{names.map(n => <li key={n}>{n}</li>)}</ul>
         </div>}
         {(tab === 'Slider' || tab === 'PushButton') && <div className="dv09-entry-pane"><p className="exp-hint">The {tab} entry method is not modeled in this simulator.</p></div>}

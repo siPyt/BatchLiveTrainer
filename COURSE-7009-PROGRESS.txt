@@ -6,10 +6,10 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5, 6 and 7,
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5, 6, 7 and 8,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 7 FINISHED, READY FOR MODULE 8. <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 8 FINISHED, READY FOR MODULE 9. <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -634,10 +634,58 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
     Modules 1 to 7.pdf`.
 
 
+8H. 2026-12-11 SESSION - MODULE 8 SEQUENTIAL FUNCTION CHARTS (course slides 295 - 331)
+--------------------------------------------------------------------------------------
+- Goal: implement Class 7009 Module 8 ("Sequential Function Charts (SFCs)" — `Workshop – Creating STARTUP_T101`, pp. 316 -
+  324, `Workshop – Create SHUTDOWN_T101`, pp. 325 - 327, plus Optional Workshops 1-3: `Create Messages`, `Reset MTR-102's
+  Lock`, and `Add Alarm`, pp. 328 - 330) gated cleanly to Class `7009` with zero browser alerts.
+- Engine (`src/renderer/src/engine/`):
+  * `course7009M8.ts` (NEW): `SFC_SYSTEM_NAMED_SETS` (`$sfc_initial_states`, `$sfc_commands`, `$sfc_states`),
+    `ensureSfcSystemNamedSets7009`, `useCourse7009Sfc` (`filtersBySfc` defaulting to `['Common Configuration']`, persisted
+    in `courseSave.ts`), `createSfc7009` (Slide 319 `New > Control Module > Sequential Function Chart`),
+    `setSfcFilters7009`, `setSfcInitialState7009`, `assignSfcToNode7009`, `saveSfc7009`, `downloadSfc7009` (honors
+    `INITIAL_STATE = Sequence Idle` vs `Sequence Active`), `importStudentSolutionSfc7009` (Slide 326
+    `7009_Start\Student_Solutions` hint), and `addDynSfc7009` (`frsSFCandPhases > dynSFC_`).
+  * `namedSets.ts`, `sfc.ts`, `sfcLifecycle.ts`, `sfcExpressions.ts`, `sfcLogic.ts`, `dv09SfcPaths.ts`, `store.ts`:
+    allowed built-in system Named Set names `$sfc_initial_states`, `$sfc_commands`, `$sfc_states`; added `aoParam` action
+    kind (`'//LEVEL-101/CAS_SP.CV' := 500`), composite `XV-101` `DO1/SP_D.CV` support, `PID1/PV.CV` condition support,
+    `syncSfcSystemState` (`$sfc_states` `STATE` 0..3), and online `$sfc_commands` `COMMAND` execution (`Start Sequence`,
+    `Stop Sequence`, `Reset Sequence`).
+  * `pictureObjects.ts`, `pictureDynamics.ts`, `components/CourseDynamos.tsx`, `displays/DisplayBuilder.tsx`: added
+    `'DYN_SFC'` (`frsSFCandPhases > dynSFC_`, Slides 315 & 324) rendering SFC name, live `STATE` text, and `Active Steps |
+    Time | Active T...` table.
+  * `course7009Ch8Workshops.ts` & `course7009Ch8Checks.ts` (NEW): registered in `course7009Registry.ts` as chapter 8
+    (`7009-ch8-reading`, `7009-ch8-startup` 14 live checks, `7009-ch8-shutdown` 10 live checks, and Optional Workshops 1-3
+    5 live checks = 29 live checks).
+- UI (`src/renderer/src/`):
+  * `components/Dv09ModuleUi.tsx`: updated `Dv09NewModuleDialog` for `course === '7009'` to match Slide 319 (`New`:
+    `Object name`, `Object type`, `Create New`, `Algorithm type: Function Block Diagram | Sequential Function Chart |
+    Command driven | State driven`).
+  * `displays/Course7009SfcStudio.tsx` (NEW), `ControlStudioDisplay.tsx`, `ExplorerDisplay.tsx`: authentic DeltaV v15
+    Control Studio SFC editor for Class `7009` (`File | Home | Diagram | View | Settings | On-Line` ribbons, `All SFC
+    Items` palette, `Hierarchy View`, `Cs7ParameterView` with 8-group `FilterDialog`, `INITIAL_STATE Properties`,
+    `COMMAND Properties`, `Action View`, `View > Check`, `File > Import Solution`, `Home > Alarm`, and
+    `Course7009SfcDownloadFlow`), plus cascading right-click menu on SFCs in DeltaV Explorer.
+  * `displays/OperateDv09.tsx`, `OperateDv09Ext.tsx`, `OperateDv09Frs.tsx`, `engine/dv09OperateEx.ts`: `frsSFCandPhases`
+    (`dynSFC_`) in System Tree & `.fds` window + `Data Entry Expert > Multi-Item Select` (`Get Named Set at Runtime`,
+    Slide 322) for SFC `COMMAND.A_CV` datalinks.
+- Tests, Live UI Walkthrough & Study Guide:
+  * `tests/course7009-ch8.test.cjs` (NEW, 4 tests): step ID uniqueness, `STARTUP_T101` & `SHUTDOWN_T101` full authoring &
+    execution, Optional Workshops 1-3 (`NS-T101` / `MESSAGE`, `MTR-102` `RESET_D` lock reset, `> 30 s` `EXEC_ALM`), and
+    Electronic Marshalling CHARMs flow.
+  * Live UI verification (`scratch/m8/ws_m8.cjs` in Electron + Vite preview on port 5199, screenshots `m8-01`..`m8-09`):
+    walked `STARTUP_T101`, `SHUTDOWN_T101`, and Optional Workshops 1-3 end-to-end through the UI (**29 / 29 checks
+    `verified`**, `"alerts": []`).
+  * `studyguide7009/source/80-module8.html` (NEW) & `90-troubleshooting.html`: added extensive Module 8 SFC engineering
+    concepts + exact step-by-step instructions for all 33 `7009-8*` step IDs, rebuilt `studyguide7009/Course 7009 Study
+    Guide - Modules 1 to 8.pdf` (**56 pages**, **4843 KB**, 0 missing step IDs, 0 template leaks).
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck`       : PASS (0 errors)
-- `npm run test:7009`       : PASS 39 / 39 (`course7009-ch1..ch7.test.cjs`)
+- `npm run test:7009`       : PASS 43 / 43 (`course7009-ch1..ch8.test.cjs`)
+- `npm run test:sfc`        : PASS (all 10 SFC suites)
 - `npm run test:dv09`       : PASS 108 / 108
 - `npm run test:named-sets` : PASS 7 / 7
 - `npm run build`           : PASS (`electron-vite build`: main, preload, renderer in `out/`)
@@ -653,20 +701,24 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
   `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` (section 8E); Module 6 verified 27 / 27 through
   `Course7009MotorStudio`, `NamedSetControls`, `OperateDv09`, `MotorFaceplate`, and `ValveFaceplate` (section 8F);
   **Module 7 verified 37 / 37 through `Course7009PidStudio`, `Course7009IoLicenseDemandDialog`, `Course7009UploadDialog`,
-  `OperateDv09`, and `PidFaceplate` with zero `window.alert` dialogs (section 8G)**.
+  `OperateDv09`, and `PidFaceplate` with zero `window.alert` dialogs (section 8G)**; **Module 8 verified 29 / 29 through
+  `Dv09NewModuleDialog` (`course === '7009'`), `Course7009SfcStudio`, `OperateDv09`, and `dynSFC_` with zero `window.alert`
+  dialogs (section 8H)**.
 
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
 - **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), 5 (commits
-  `7f6f66c`, `460dbf2`), 6 (commit `b4994ae`), and 7** are complete, committed, pushed to `origin/main`, and verified
-  end-to-end in Electron/Vite.
-- **NEXT UP: Module 8 - Sequential Function Charts (SFCs) (starts on PDF p. 295)** in
+  `7f6f66c`, `460dbf2`), 6 (commit `b4994ae`), 7 (commit `6dd7182`), and 8** are complete, committed, pushed to
+  `origin/main`, and verified end-to-end in Electron/Vite.
+- **NEXT UP: Module 9 - DeltaV Cascade Control (PDF pp. 332 - 404)** in
   `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * Follow the same pattern: read the Module 8 PDF slides (`pp. 295-331`: `STARTUP_T101`, `SHUTDOWN_T101`, Optional
-    Workshops 1-3 `MESSAGE`, `MTR-102` lock reset, `> 30 s` SFC alarm), gate any new screens cleanly on `course === '7009'`,
-    add `course7009Ch8Workshops.ts` / `course7009Ch8Checks.ts` + `tests/course7009-ch8.test.cjs` +
-    `studyguide7009/source/80-module8.html`, rebuild PDF via `npm run guide:7009`, and verify end-to-end in Electron + Vite!
+  * Covers `PLANT_AREA_B` / `Tank201`: `MTR-203` (`MTR-11`, top-down Unassigned I/O `XI-3`/`ZX-3`), `FIC-20X`
+    (`CASCADE_MASTER` -> `CASCADE_SLAVE1` Module Block + `FLOWSIM` Embedded Composite with `CALC` + `FILTER`), `Tank201`
+    High-Performance dynamos (`frsModules_HighPerf`: `HP_MA1_VLV_`, `HP_MD1_PMP_`, `HP_MA3_CV_ML_`), `LEV2-SIM`
+    (`INTEGRATOR` block + External References `TANK_INLET`/`TANK_OUTLET` + `201_LEV`), `LIC-20X` (primary cascade loop),
+    `Continuous Historian` + `Process History View` (`Show Statistics`), and Optional Workshops 1-5 (`Embedded Trend`,
+    `Change Color Theme`, `Modify FIC-20X Scaling`, `Modify Navigation`, `Reset Integrator`).
 - **Important UI / Test Harness Notes (saved from Module 3 & 4 walkthroughs)**:
   * Preview + Electron: run Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) + Electron outside
     Windows sandbox (`BypassSandbox: true`; e.g. `scratch/m3/run_with_vite.cjs <script>`).
@@ -826,3 +878,16 @@ J. MODULE 7 PID CONTROL STUDIO, UPLOAD, I/O LICENSE DEMAND & GLOBAL FLOW TABLES
 - `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `Valve14` (`VALVE14`), `Line` (`addLine7009`), `Globals > User >
   flow_color` (`saveGlobalFlowTable7009` / `applyFlowTableToObject7009`), and `MODE.A_ACTUAL` `ISAN` (`setModeNotNormalAnimation7009`)
   apply only to DeltaV Operate graphics (`usePictures`).
+
+K. MODULE 8 SFC CONTROL STUDIO, SYSTEM SFC NAMED SETS & dynSFC_ DYNAMO
+- `displays/Course7009SfcStudio.tsx`: gated in `ControlStudioDisplay.tsx` on `course === '7009' && !!sfcs[studioTag]` (and
+  `ExplorerDisplay.tsx` `openSfc` / cascading SFC right-click menu on `course === '7009'`). Unlike FBD modules in `dv09Cm`,
+  SFCs already share `useStore().sfcs[name]` and `useStore().sfcLifecycle[name]` across courses! To reuse
+  `Course7009SfcStudio` for Class `7016` standalone SFCs (note: Class `7016` Batch Phases use `PhaseStudio.tsx`, not
+  `SfcDisplay.tsx`), widen the `ControlStudioDisplay.tsx` gate and check whether `7016` expects `INITIAL_STATE` / `COMMAND` /
+  `STATE` system parameters or unmanaged SFC controls.
+- `components/Dv09ModuleUi.tsx`: `Dv09NewModuleDialog` renders the Slide 319 Windows-10 `New` dialog (with `Algorithm type:
+  Function Block Diagram | Sequential Function Chart`) only when `course === '7009'`. Class `7016` uses
+  `NewControlModuleDialog` in `ExplorerDisplay.tsx`.
+- `displays/OperateDv09Frs.tsx` & `components/CourseDynamos.tsx`: `frsSFCandPhases > dynSFC_` (`dynamoSet === 'DYN_SFC'`)
+  renders on DeltaV Operate pictures (`usePictures`), which Class `7016` does not use.

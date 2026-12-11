@@ -34,6 +34,7 @@ import { Course7009ControlStudio } from './Course7009ControlStudio'
 import { Course7009AnalogStudio } from './Course7009AnalogStudio'
 import { Course7009MotorStudio } from './Course7009MotorStudio'
 import { Course7009PidStudio } from './Course7009PidStudio'
+import { Course7009SfcStudio } from './Course7009SfcStudio'
 import { Dv09SfcStudio } from './Dv09SfcStudio'
 import { Dv09StudioNewDialog } from '../components/Dv09SfcUi'
 import { useDv09Cm } from '../engine/dv09Cm'
@@ -78,6 +79,8 @@ export function ControlStudioDisplay(): JSX.Element {
   // Course 7009 Module 7: Regulatory Control PID_LOOP modules (FIC-102, LIC-20X, FIC-20X).
   const pidLoopModule = useDv09Cm(s => !!studioTag && s.cms[studioTag]?.template === 'PID_LOOP')
   if (course === '7009' && pidLoopModule && studioTag) return <Course7009PidStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 8: Sequential Function Chart control modules (STARTUP_T101, SHUTDOWN_T101).
+  if (course === '7009' && sfcModule && studioTag) return <Course7009SfcStudio key={studioTag} name={studioTag} />
   // Course DV-09 chapter 7: a control module SFC (SFC-T101) opens in the SFC editor of Control Studio.
   if (dv09 && sfcModule && studioTag) return <Dv09SfcStudio key={studioTag} name={studioTag} />
   if (managed && studioTag && loop) return <Dv09LoopStudio key={studioTag} tag={studioTag} />

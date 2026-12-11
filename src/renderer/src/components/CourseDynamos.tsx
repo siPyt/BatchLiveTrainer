@@ -1,5 +1,6 @@
 import { DYNAMO_SETS, dynamoState } from '../engine/pictureObjects'
 import { highestRankedAlarmState } from '../engine/pictureDynamics'
+import { useStore } from '../engine/store'
 import type { PicElement } from '../engine/pictureStore'
 import type { ActiveAlarm, AnyModule } from '../engine/types'
 
@@ -19,7 +20,63 @@ export function CourseDynamo({ element, modules, alarms, onMouseDown, onClick, s
   flowColor?: string
   actuatorColor?: string
 }): JSX.Element | null {
+  const sfcRuntime = useStore(s => (element.dynamoSet === 'DYN_SFC' && element.tag ? s.sfcs[element.tag] : undefined))
+  const sfcLife = useStore(s => (element.dynamoSet === 'DYN_SFC' && element.tag ? s.sfcLifecycle[element.tag] : undefined))
+  const sfcSets = useStore(s => (element.dynamoSet === 'DYN_SFC' ? s.namedSets.configured : undefined))
+
   if (!element.dynamoSet) return null
+  if (element.dynamoSet === 'DYN_SFC') {
+    const tag = element.tag ?? 'MODULE'
+    const stateParam = sfcRuntime?.parameters?.STATE ?? sfcLife?.draft.parameters?.STATE
+    const stateSet = stateParam?.type === 'NAMED_SET' ? sfcSets?.[stateParam.namedSet] : undefined
+    const stateLabel = stateParam?.type === 'NAMED_SET'
+      ? (stateSet?.entries.find(e => e.value === stateParam.value)?.name ??
+         (sfcRuntime?.status === 'RUNNING' ? 'Sequence Active' : sfcRuntime?.status === 'HELD' ? 'Sequence Stopped' : sfcRuntime?.status === 'COMPLETE' ? 'Sequence Completed' : 'Sequence Idle'))
+      : (sfcRuntime?.status === 'RUNNING' ? 'Sequence Active' : sfcRuntime?.status === 'HELD' ? 'Sequence Stopped' : sfcRuntime?.status === 'COMPLETE' ? 'Sequence Completed' : 'Sequence Idle')
+    const activeIdx = sfcRuntime?.status === 'RUNNING' ? sfcRuntime.active : -1
+    const activeStep = activeIdx >= 0 ? sfcRuntime?.steps[activeIdx] : undefined
+    return (
+      <div
+        className={'bld-el course-dynamo dyn-sfc' + (selected ? ' sel' : '')}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: 196,
+          background: '#dfe3ea',
+          border: '1px solid #9aa2ae',
+          padding: '4px 6px 6px',
+          fontSize: 11,
+          fontFamily: 'Segoe UI, Tahoma, sans-serif',
+          color: '#111',
+          boxSizing: 'border-box',
+          userSelect: 'none'
+        }}
+        onMouseDown={onMouseDown}
+        onClick={onClick}
+        aria-label={`dynSFC_ ${tag} (${stateLabel})`}
+        data-dynamo-set="DYN_SFC"
+        data-sfc-tag={tag}
+        data-sfc-state={stateLabel}
+      >
+        <div style={{ textAlign: 'center', fontWeight: 700, lineHeight: '14px' }}>{tag}</div>
+        <div style={{ textAlign: 'center', fontWeight: 600, lineHeight: '15px', marginBottom: 3 }} data-sfc-state-text>{stateLabel}</div>
+        <div style={{ background: '#fff', border: '1px solid #8a929e', height: 68, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '88px 44px 1fr', background: '#eceff4', borderBottom: '1px solid #aeb5c0', fontSize: 10, padding: '1px 3px', fontWeight: 600 }}>
+            <span>Active Steps</span>
+            <span>Time</span>
+            <span>Active T...</span>
+          </div>
+          {activeStep && (
+            <div style={{ display: 'grid', gridTemplateColumns: '88px 44px 1fr', fontSize: 10, padding: '2px 3px' }} data-sfc-active-step={activeStep.name}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeStep.name}</span>
+              <span>{(sfcRuntime?.elapsed ?? 0).toFixed(1)}</span>
+              <span>{`T${activeIdx + 1}`}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
   const info = DYNAMO_SETS[element.dynamoSet]
   const state = dynamoState(element, modules)
   const live = 'error' in state ? null : state

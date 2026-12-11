@@ -221,7 +221,10 @@ export function pictureElementError(el: PicElement, modules: Record<string, AnyM
   }
   if ([el.color, el.backgroundColor].some(v => v !== undefined && !/^#[0-9a-f]{6}$/i.test(v))) return 'Colors require six-digit hex values'
   if (el.entry && el.type !== 'datalink') return 'Data Entry requires a datalink'
-  const propertyError = textPropertiesError(el) ?? buttonError(el) ?? dynamoError(el, modules) ?? datalinkOptionsError(el, context)
+  const sfcDynamoError = el.dynamoSet === 'DYN_SFC'
+    ? (el.type !== 'dynamo' ? 'dynSFC_ requires a dynamo object' : !el.tag || (context && !context.sfcs[el.tag]) ? `SFC ${el.tag || '(unassigned)'} does not exist` : null)
+    : dynamoError(el, modules)
+  const propertyError = textPropertiesError(el) ?? buttonError(el) ?? sfcDynamoError ?? datalinkOptionsError(el, context)
   if (propertyError) return propertyError
   if (pictureDiscretePath(el.path) || el.entry?.method === 'DISCRETE') {
     if (el.type !== 'datalink') return 'Discrete sources require a datalink'
