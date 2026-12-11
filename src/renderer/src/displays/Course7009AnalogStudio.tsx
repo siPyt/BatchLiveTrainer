@@ -225,11 +225,14 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
   const customs = Object.entries(condDefs).filter(([, d]) => d.hostTag === tag)
   const typeNames = Object.keys(deployedTypes)
 
+  const onlineTargetParam = online && ao ? (sel && ao.parameters[sel] ? sel : sel === null && row && ao.parameters[row] ? row : undefined) : undefined
+
   return (
     <Cs7Chrome tag={tag} title={title} online={online} tab={tab} setTab={setTab} zoom={zoom} setZoom={setZoom} controller={controller}
       onSave={save} onDownload={() => setDialog({ t: 'download' })} onAssign={() => setDialog({ t: 'assign' })} onProps={() => setDialog({ t: 'props' })}
       goOnline={goOnline} alarmOff={ai ? 'The ANALOG template already has HI_ALM, HI_HI_ALM, LO_ALM and LO_LO_ALM: edit them in the Alarm View or right-click AI1 > Assign Alarm' : NOT_IN_WORKSHOP}
-      setValue={{ off: NOT_IN_WORKSHOP, run: () => undefined }}>
+      setValue={onlineTargetParam ? { run: () => setDialog({ t: 'paramValue', name: onlineTargetParam }) }
+        : { off: online && ao ? 'Select CAS_SP first to set its on-line value' : NOT_IN_WORKSHOP, run: () => undefined }}>
       <div className="cs7-main">
         <div className="cs7-left">
           <div className="cs7-hier" aria-label="Hierarchy View">
@@ -240,7 +243,8 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
             <div className="cs7-hier-list">
               {blockName && <button type="button" className={'cs7-node' + (sel === blockName ? ' on' : '')} aria-label={`Select ${blockName}`} onClick={() => select(blockName)}>
                 <BlockIcon size={14} analog />{blockName}</button>}
-              {params.map(p => <button key={p.name} type="button" className={'cs7-node' + (sel === p.name ? ' on' : '')} data-hier-param={p.name} onClick={() => select(p.name)}>
+              {params.map(p => <button key={p.name} type="button" className={'cs7-node' + (sel === p.name ? ' on' : '')} data-hier-param={p.name} onClick={() => select(p.name)}
+                onDoubleClick={() => { select(p.name); setDialog(online ? { t: 'paramValue', name: p.name } : { t: 'paramProps', name: p.name }) }}>
                 <span className="cs7-param-ico" aria-hidden="true">▸</span>{p.name}</button>)}
             </div>
           </div>
@@ -438,6 +442,7 @@ function AnalogIoDialog({ tag, isOut, onClose }: { tag: string; isOut: boolean; 
 
 /** PV_SCALE (AO1) / OUT_SCALE (AI1) Properties: EU at 100%, EU at 0%, engineering unit. */
 function ScaleDialog({ tag, m, onClose }: { tag: string; m: AnalogOutputModule | AnalogIndicator; onClose: () => void }): JSX.Element {
+  const cm = useDv09Cm(s => s.cms[tag])
   const name = m.type === 'AI' ? 'OUT_SCALE' : 'PV_SCALE'
   const [high, setHigh] = useState(String(m.pvMax))
   const [low, setLow] = useState(String(m.pvMin))
@@ -453,7 +458,7 @@ function ScaleDialog({ tag, m, onClose }: { tag: string; m: AnalogOutputModule |
     if (e) setError(e); else onClose()
   }
   return (
-    <ParamSheet name={name} type="Scaling" category="Process" onOk={ok} onClose={onClose}>
+    <ParamSheet name={name} type="Scaling" category="Process" restoreChecked={m.type === 'AO' && !!cm?.restoreAfterRestart} onOk={ok} onClose={onClose}>
       <label className="cs7-ps-path">EU at 100%:<input aria-label="EU at 100%" value={high} onChange={e => setHigh(e.target.value)} /></label>
       <label className="cs7-ps-path">EU at 0%:<input aria-label="EU at 0%" value={low} onChange={e => setLow(e.target.value)} /></label>
       <label className="cs7-ps-path">Engineering unit:<input aria-label="Units" list="cs7-units" value={unit} onChange={e => setUnit(e.target.value)} /></label>
@@ -467,6 +472,7 @@ function ScaleDialog({ tag, m, onClose }: { tag: string; m: AnalogOutputModule |
 /** SP_HI_LIM / SP_LO_LIM (AO1) and HI_LIM / LO_LIM / HI_HI_LIM / LO_LO_LIM (AI1) Properties: one value. */
 function LimitDialog({ tag, name, onClose }: { tag: string; name: string; onClose: () => void }): JSX.Element {
   const m = useStore(s => s.modules[tag])
+  const cm = useDv09Cm(s => s.cms[tag])
   const alarmType = name.replace(/_LIM$/, '') as AlarmType
   const initial = m?.type === 'AO' ? (name === 'SP_HI_LIM' ? m.spHigh : m.spLow) : m?.type === 'AI' ? m.alarms.find(a => a.type === alarmType)?.limit ?? 0 : 0
   const [text, setText] = useState(String(initial))
@@ -481,7 +487,7 @@ function LimitDialog({ tag, name, onClose }: { tag: string; name: string; onClos
     } else if (m?.type === 'AI') e = setBlockAlarm(tag, alarmType, { limit: n })
     if (e) setError(e); else onClose()
   }
-  return <ParamSheet name={name} type="Floating point" category={m?.type === 'AI' ? 'Alarms' : 'Process'} onOk={ok} onClose={onClose}>
+  return <ParamSheet name={name} type="Floating point" category={m?.type === 'AI' ? 'Alarms' : 'Process'} restoreChecked={m?.type === 'AO' && !!cm?.restoreAfterRestart} onOk={ok} onClose={onClose}>
     <label className="cs7-ps-path">Value:<input aria-label={`${name} value`} autoFocus value={text} onChange={e => setText(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ok() } }} /></label>
     {error && <ErrorBox text={error} onClose={() => setError(null)} />}

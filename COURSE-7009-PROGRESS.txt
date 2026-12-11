@@ -512,13 +512,28 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
     `ParamPropsDialog` ("CAS_SP Properties" with `Restore parameter value after restart` & `Value` in Edit mode) or
     `ParamValueDialog` (`On-line value` write in On-Line mode) — validating input and using `ErrorBox` before calls.
 - Tests & Study Guide:
-  * `tests/course7009-ch5.test.cjs` (NEW, 5 tests): step IDs & uniqueness, full Step 1-8 walkthrough (resetting to 0
+  * `tests/course7009-ch5.test.cjs` (NEW, 7 tests): step IDs & uniqueness, full Step 1-8 walkthrough (resetting to 0
     before Restore, then restoring 550 from NVM), outage > cold restart window decommissions controller, undownloaded
-    cold restart change ignored by controller, and `Changed Setup Data` refusal when I/O also changed.
+    cold restart change ignored by controller, `Changed Setup Data` refusal when I/O also changed, single-switch
+    Restore resetting to configured `Value` + `Parameter download behavior` + paused-simulation AO sync, and CHARM I/O
+    (`CIOC`) compatibility with `Changed Setup Data`.
   * `studyguide7009/source/50-module5.html` (NEW) & `studyguide7009/source/90-troubleshooting.html`: added full Module 5
     guide (cold restart memory vs NVM, why two restore switches exist, changed setup data vs total download, step-by-step
     `7009-5a-1..8`, course Q&A table, 6 self-check questions) and rebuilt `studyguide7009/Course 7009 Study Guide -
-    Modules 1 to 5.pdf` (**51 pages**, **3098 KB**; replaced `Modules 1 to 4.pdf`).
+    Modules 1 to 5.pdf` (**51 pages**, **3101 KB**; replaced `Modules 1 to 4.pdf`).
+- Module 5 double-check fixes:
+  * `styles.css`: changed `.cs7-pins em` from `right: -18px` to `left: calc(100% + 5px); white-space: nowrap` so
+    multi-digit analog pin values (`550.0`, `1000.0`) render cleanly outside `AO1`/`AI1` without overlapping the border.
+  * `displays/Course7009DiagnosticsDisplay.tsx`: `ColdRestart` row now reads `downloadedColdRestartMinutes(c.tag)` (shows
+    `Disabled` until `Changed Setup Data` is downloaded), and `Assigned Modules` + enabled card channels report `BAD`
+    while controller power is off.
+  * `engine/dv09Loops.ts` & `engine/course7009M5.ts`: `cmExtensions.deployed` applies configured AO parameter `Value`
+    per `Parameter download behavior` (`Preserve user-defined and critical block values` vs default) and runs
+    `executeStandaloneAo`; `removeControllerPower7009` / `restoreControllerPower7009` immediately update `bad`/`pvBad`
+    and `executeStandaloneAo` even while simulation is paused on Hold.
+  * `displays/Course7009ControlStudio.tsx` & `Course7009AnalogStudio.tsx`: wired `CAS_SP` double-click in Hierarchy View,
+    enabled On-Line ribbon `Set Value` when `CAS_SP` is selected, and reflected `cm.restoreAfterRestart` on AO
+    `ParamSheet` dialogs (`SP_HI_LIM`, `SP_LO_LIM`, `PV_SCALE`, matching slide 232).
 - Live UI verification (`scratch/m5/ws_m5.cjs` in Electron + Vite preview on port 5199, screenshots `m5-01`..`m5-08`):
   * Walked Steps 1-8 through Explorer, `CTLR Properties`, `Changed Setup Data`, `Physical Network`, and
     `Course7009AnalogStudio`: confirmed blue triangle after Step 1 (`true`), `CAS_SP` = 0 after Step 3 power cycle,
@@ -529,10 +544,10 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck` : PASS (0 errors)
-- `npm run test:7009` : PASS 28 / 28 (`course7009-ch1..ch5.test.cjs`)
+- `npm run test:7009` : PASS 30 / 30 (`course7009-ch1..ch5.test.cjs`)
 - `npm run test:dv09` : PASS 108 / 108
 - `npm run build`     : PASS (`electron-vite build`: main, preload, renderer in `out/`)
-- `npm test`          : 1012 / 1014 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
+- `npm test`          : 1014 / 1016 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
   * `tests/dv09-audit.test.cjs` needs `pdf_om.txt` (gitignored extracted DV-09 text, not present in this checkout).
   * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
     (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in

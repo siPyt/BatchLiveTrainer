@@ -6,7 +6,7 @@ import { findDst } from './traditionalIo'
 import { conditionSourceError } from './fbCondition'
 import { materializeMotorStrategy, motorTemplateStrategy } from './motorStrategy'
 import { createMtr11, MTR11 } from './dv09Mtr11'
-import { aoConfigurationError } from './standaloneAo'
+import { aoConfigurationError, executeStandaloneAo } from './standaloneAo'
 import {
   useDv09Cm, cmExtensions, fail, log, patchModule, setCmsPatch, nameInUse, cmSignature, createFromTemplate as createDiscreteFromTemplate, dv09Module,
   type Dv09Cm, type Dv09Block
@@ -415,6 +415,18 @@ cmExtensions.deployed = tag => {
   const m = state().modules[tag]
   // A download writes the configured values over any on-line tuning change.
   if (m?.type === 'PID') { const c = configuredTuning(m, cmOf(tag)); patchModule(tag, { gain: c.GAIN, reset: c.RESET, rate: c.RATE }) }
+  if (m?.type === 'AO') {
+    const cm = cmOf(tag)
+    const keepUser = cm?.downloadBehavior === 'Preserve user-defined and critical block values'
+    const resetCrit = cm?.downloadBehavior === 'Use configured values'
+    const parameters = { ...m.parameters }
+    if (cm?.params?.length && !keepUser) {
+      for (const p of cm.params) if (parameters[p.name]) parameters[p.name] = { ...parameters[p.name], value: p.value ?? 0 }
+    }
+    const next: AnalogOutputModule = { ...m, parameters, ...(resetCrit ? { mode: 'CAS', actualMode: 'CAS' } : {}) }
+    executeStandaloneAo(next, false)
+    patchModule(tag, next as unknown as Record<string, unknown>)
+  }
   if (m?.type === 'MOTOR' && !m.alarms.some(a => a.type === 'FAIL')) patchModule(tag, { alarms: [...m.alarms, { type: 'FAIL', label: 'FAIL', priority: 'WARNING', enabled: true }] })
 }
 

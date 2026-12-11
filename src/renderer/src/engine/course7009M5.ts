@@ -5,6 +5,7 @@ import { useDv09Cm, setCmsPatch, log } from './dv09Cm'
 import { controllerConfigSignature } from './controllerConfig'
 import { controllerIsDown } from './hardware'
 import { describeColdRestart } from './coldRestart'
+import { executeStandaloneAo } from './standaloneAo'
 
 // Course 7009 Module 5 (Cold Restart, PDF pages 225-237), workshop "Controller Cold Restart" (pp 233-236).
 //  - Step 1: CTLR > Properties > Controller tab > Cold Restart (Course7009ControllerProps, already built in Module 2).
@@ -84,6 +85,16 @@ export function removeControllerPower7009(tag: string): string | null {
   }
   if (!s.simulateControllerPowerLoss(tag)) return useSecurity.getState().lastDenied ?? `Power could not be removed from ${tag}. Check the controller state and your Diagnostic key.`
   nvm.set(tag, saved)
+  const assigned = modulesOn(tag)
+  useStore.setState(st => ({
+    modules: Object.fromEntries(Object.entries(st.modules).map(([k, mod]) => {
+      if (!assigned.includes(k)) return [k, mod]
+      if (mod.type === 'AO') return [k, { ...mod, bad: true, actualMode: 'OOS' }]
+      if (mod.type === 'AI') return [k, { ...mod, pvBad: true }]
+      return [k, mod]
+    })),
+    rev: st.rev + 1
+  }))
   return null
 }
 
@@ -101,28 +112,44 @@ export function restoreControllerPower7009(tag: string, opts?: { outageMinutes?:
   const tags = modulesOn(tag)
   if (!restarted) {
     useStore.setState(st => ({
-      modules: Object.fromEntries(Object.entries(st.modules).map(([k, m]) => [k, tags.includes(k) ? { ...m, downloaded: false } : m])),
+      modules: Object.fromEntries(Object.entries(st.modules).map(([k, m]) => {
+        if (!tags.includes(k)) return [k, m]
+        if (m.type === 'AO') return [k, { ...m, downloaded: false, bad: true, actualMode: 'OOS' }]
+        if (m.type === 'AI') return [k, { ...m, downloaded: false, pvBad: true }]
+        return [k, { ...m, downloaded: false }]
+      })),
       hardware: { ...st.hardware, controllers: { ...st.hardware.controllers, [tag]: { ...st.hardware.controllers[tag], downloadedConfig: undefined } } },
       rev: st.rev + 1
     }))
     for (const m of tags) log(m, `${m} lost its configuration: ${tag} did not cold restart; commission and download ${tag} again`, 'DIAGNOSTIC')
     return null
   }
+  useStore.setState(st => ({
+    modules: Object.fromEntries(Object.entries(st.modules).map(([k, m]) => {
+      if (!tags.includes(k)) return [k, m]
+      if (m.type === 'AI' && m.downloaded !== false) return [k, { ...m, pvBad: false }]
+      return [k, m]
+    })),
+    rev: st.rev + 1
+  }))
   for (const m of tags) {
     const mod = useStore.getState().modules[m]
     const deployed = parse(useDv09Cm.getState().cms[m]?.deployed)?.ext as { restore?: boolean; params?: { name: string; restore?: boolean; value?: number }[] } | null | undefined
-    if (mod?.type !== 'AO' || mod.downloaded === false || !deployed?.params?.length) continue
+    if (mod?.type !== 'AO') continue
+    if (mod.downloaded === false) continue
     const parameters = { ...mod.parameters }
-    for (const p of deployed.params) {
+    for (const p of deployed?.params ?? []) {
       if (!parameters[p.name]) continue
-      const keep = !!deployed.restore && !!p.restore && memory[m]?.[p.name] !== undefined
+      const keep = !!deployed?.restore && !!p.restore && memory[m]?.[p.name] !== undefined
       const value = keep ? memory[m][p.name] : p.value ?? 0
       parameters[p.name] = { ...parameters[p.name], value }
       log(m, keep
         ? `${m}/${p.name} restored to ${value} from NVM after the cold restart of ${tag}`
-        : `${m}/${p.name} = ${value} (configured value) after the cold restart of ${tag}; ${!deployed.restore ? 'module Restore parameter values after restart is off' : 'parameter Restore parameter value after restart is off'}`, 'DIAGNOSTIC')
+        : `${m}/${p.name} = ${value} (configured value) after the cold restart of ${tag}; ${!deployed?.restore ? 'module Restore parameter values after restart is off' : 'parameter Restore parameter value after restart is off'}`, 'DIAGNOSTIC')
     }
-    useStore.setState(st => ({ modules: { ...st.modules, [m]: { ...st.modules[m], parameters } as typeof mod }, rev: st.rev + 1 }))
+    const nextMod = { ...mod, parameters }
+    executeStandaloneAo(nextMod, false)
+    useStore.setState(st => ({ modules: { ...st.modules, [m]: nextMod }, rev: st.rev + 1 }))
   }
   return null
 }

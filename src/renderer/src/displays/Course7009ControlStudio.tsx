@@ -318,8 +318,8 @@ export function PaletteHead({ label, open, onClick }: { label: string; open?: bo
 }
 
 /** The left column of a parameter Properties dialog (slides 245 / 269): greyed name, type, category, restore option. */
-export function ParamSheet({ name, type, category, children, onOk, onClose, okDisabled }: {
-  name: string; type: string; category: string; children: ReactNode; onOk: () => void; onClose: () => void; okDisabled?: boolean
+export function ParamSheet({ name, type, category, restoreChecked, children, onOk, onClose, okDisabled }: {
+  name: string; type: string; category: string; restoreChecked?: boolean; children: ReactNode; onOk: () => void; onClose: () => void; okDisabled?: boolean
 }): JSX.Element {
   return (
     <SimulatorDialog className="module-download-dialog w10-sheet cs7-psheet" label={`${name} Properties`} onClose={onClose}>
@@ -328,7 +328,7 @@ export function ParamSheet({ name, type, category, children, onOk, onClose, okDi
           <label>Parameter name:<input aria-label="Parameter name" value={name} disabled /></label>
           <label>Parameter type:<select aria-label="Parameter type" disabled value={type}><option>{type}</option></select></label>
           <label>Parameter category:<select aria-label="Parameter category" disabled value={category}><option>{category}</option></select></label>
-          <label className="w10-check"><input type="checkbox" disabled /><span>Restore parameter value after restart</span></label>
+          <label className="w10-check"><input type="checkbox" aria-label="Restore parameter value after restart" disabled checked={!!restoreChecked} /><span>Restore parameter value after restart</span></label>
         </div>
         <div className="cs7-ps-buttons">
           <button type="button" className="w10-btn w10-default" disabled={okDisabled} onClick={onOk}>OK</button>

@@ -5,6 +5,7 @@ import { useLibrary } from '../engine/libraryStore'
 import { DvIcon, TreeRow } from '../components/LibraryExplorer'
 import { charmFunctionalityLabel, ciocCharmsOn, ciocOnController, controllerIsDown, type CiocNode, type Controller } from '../engine/hardware'
 import { CARD_TYPE_LABEL, CHANNEL_TYPE_LABEL, charmSlotName, controllerMacAddress } from '../engine/course7009M2'
+import { downloadedColdRestartMinutes } from '../engine/course7009M5'
 
 // Course 7009 Module 2, Workshop – Download Control Network, Steps 3-4 (slide 105): the DeltaV Diagnostics application.
 
@@ -46,6 +47,7 @@ const named = (icon: ReactNode, name: string): ReactNode => <span className="dvx
 
 export function Course7009DiagnosticsDisplay(): JSX.Element {
   const hw = useStore(s => s.hardware)
+  const modMap = useStore(s => s.modules)
   const events = useStore(s => s.eventLog)
   const assignments = useLibrary(s => s.assignments)
   const [launchedAt] = useState(() => useStore.getState().time)
@@ -103,6 +105,7 @@ export function Course7009DiagnosticsDisplay(): JSX.Element {
         const c = hw.controllers[sel.tag]
         if (!c) return { title: sel.tag, body: <Grid columns={['Parameter', 'Value']} rows={[]} empty="The controller no longer exists." /> }
         const { integrity, reason } = controllerIntegrity(c)
+        const coldMin = downloadedColdRestartMinutes(c.tag)
         return { title: c.tag, body: <Grid columns={['Parameter', 'Value', 'Description']} rows={[
           { key: 'o', cells: ['OInteg', integrity, reason || 'Overall integrity of the node'] },
           { key: 's', cells: ['SInteg', controllerIsDown(c) ? 'BAD' : 'GOOD', 'SIS integrity (no SIS logic solvers on this controller)'] },
@@ -112,7 +115,7 @@ export function Course7009DiagnosticsDisplay(): JSX.Element {
           { key: 'f', cells: ['FreTim', controllerIsDown(c) ? '' : `${Math.max(0, 100 - c.cpuLoadPct).toFixed(0)} %`, 'Free processor time'] },
           { key: 'r', cells: ['Redundant', c.redundant ? `Yes (secondary ${c.secondary})` : 'No', 'Redundant controller pair'] },
           { key: 'n', cells: ['NetRedundant', c.networkRedundant ? 'Yes' : 'No', 'Secondary control network in use'] },
-          { key: 'c', cells: ['ColdRestart', c.coldRestartMinutes > 0 ? `Enabled (${c.coldRestartMinutes} min)` : 'Disabled', 'Cold restart after a power loss'] }
+          { key: 'c', cells: ['ColdRestart', coldMin > 0 ? `Enabled (${coldMin} min)` : 'Disabled', 'Cold restart after a power loss'] }
         ]} /> }
       }
       case 'part': {
@@ -132,15 +135,18 @@ export function Course7009DiagnosticsDisplay(): JSX.Element {
         }
         if (sel.part === 'Assigned Modules') {
           const modules = Object.entries(assignments).filter(([, ctl]) => ctl === sel.tag).map(([m]) => m).sort()
-          return { title: 'Assigned Modules', body: <Grid columns={['Module', 'Status']} empty="No modules are assigned to this controller yet." rows={modules.map(m => ({ key: m, cells: [m, 'GOOD'] }))} /> }
+          const modOk = (m: string): boolean => !!c && !controllerIsDown(c) && (modMap[m] as { downloaded?: boolean } | undefined)?.downloaded !== false
+          return { title: 'Assigned Modules', body: <Grid columns={['Module', 'Status']} empty="No modules are assigned to this controller yet." rows={modules.map(m => ({ key: m, cells: [m, modOk(m) ? 'GOOD' : 'BAD'] }))} /> }
         }
         return { title: sel.part, body: <Grid columns={['Parameter', 'Value']} rows={[]} empty="Not used in the Course 7009 workshops." /> }
       }
       case 'card': {
         const card = hw.traditionalCards?.[sel.id]
         if (!card) return { title: 'Card', body: <Grid columns={['Channel']} rows={[]} empty="The card no longer exists." /> }
+        const ctl = hw.controllers[card.controllerTag]
+        const cardGood = !!ctl && !controllerIsDown(ctl)
         return { title: `C${pad(card.slot)}`, body: <Grid columns={['Channel', 'Device Tag', 'Type', 'Status']} rows={card.channels.map(ch => ({
-          key: String(ch.channel), cells: [named(<DvIcon kind="iochannel" />, `CH${pad(ch.channel)}`), ch.dst, CHANNEL_TYPE_LABEL[card.type], ch.enabled ? 'GOOD' : 'Disabled']
+          key: String(ch.channel), cells: [named(<DvIcon kind="iochannel" />, `CH${pad(ch.channel)}`), ch.dst, CHANNEL_TYPE_LABEL[card.type], !ch.enabled ? 'Disabled' : cardGood ? 'GOOD' : 'BAD']
         }))} /> }
       }
       case 'ionet':

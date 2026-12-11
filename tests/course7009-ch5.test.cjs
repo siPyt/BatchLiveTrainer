@@ -186,3 +186,61 @@ test('Module 5: Changed Setup Data refuses when the I/O configuration also chang
   assert.equal(r.ok, false)
   assert.match(r.error, /Download > Controller/)
 }))
+
+
+test('Module 5: both Restore switches are required; one alone resets CAS_SP to its configured Value, and AO outputs sync even while paused', () => withCourse7009(() => {
+  setupThroughLevel101()
+  useStore.setState({ running: false })
+  M().setControllerConfiguration('CTLR', { coldRestartMinutes: 5 })
+  assert.equal(M5.downloadChangedSetupData7009('CTLR').ok, true)
+
+  // Configured Value = 500 (slide 231), module Restore ON, parameter Restore OFF -> download sets online CAS_SP = 500
+  assert.equal(A.setModuleGeneral('LEVEL-101', { restoreAfterRestart: true }), null)
+  assert.equal(M5.setInputParameterProps('LEVEL-101', 'CAS_SP', { restore: false, value: 500 }), null)
+  assert.equal(C.saveModule('LEVEL-101'), null)
+  assert.equal(C.downloadModule('LEVEL-101'), null)
+  assert.equal(casSp(), 500, 'default Preserve critical block values writes configured CAS_SP Value on download')
+  assert.equal(M().modules['LEVEL-101'].out, 50)
+
+  // Write online 725, then cold restart with only module Restore ON -> resets to configured 500 & syncs AO1 immediately
+  assert.equal(M().setAoParameter('LEVEL-101', 'CAS_SP', 725), true)
+  assert.equal(M5.removeControllerPower7009('CTLR'), null)
+  assert.equal(M().modules['LEVEL-101'].bad, true, 'marked bad immediately on power loss even while paused')
+  assert.equal(M5.restoreControllerPower7009('CTLR', { outageMinutes: 0.5 }), null)
+  assert.equal(casSp(), 500)
+  assert.equal(M().modules['LEVEL-101'].bad, false)
+  assert.equal(M().modules['LEVEL-101'].sp, 500)
+  assert.equal(M().modules['LEVEL-101'].out, 50)
+
+  // Flip: module Restore OFF, parameter Restore ON, Preserve user-defined and critical block values -> download preserves online 725
+  assert.equal(M().setAoParameter('LEVEL-101', 'CAS_SP', 725), true)
+  assert.equal(A.setModuleGeneral('LEVEL-101', { restoreAfterRestart: false, downloadBehavior: 'Preserve user-defined and critical block values' }), null)
+  assert.equal(M5.setInputParameterProps('LEVEL-101', 'CAS_SP', { restore: true, value: 500 }), null)
+  assert.equal(C.saveModule('LEVEL-101'), null)
+  assert.equal(C.downloadModule('LEVEL-101'), null)
+  assert.equal(casSp(), 725, 'Preserve user-defined and critical block values keeps online 725 across module download')
+
+  // Cold restart with module Restore OFF still resets to configured 500
+  assert.equal(M5.removeControllerPower7009('CTLR'), null)
+  assert.equal(M5.restoreControllerPower7009('CTLR', { outageMinutes: 0.5 }), null)
+  assert.equal(casSp(), 500)
+}))
+
+test('Module 5: CHARM I/O path works with Changed Setup Data and refuses if a CHARM slot also changed', () => withCourse7009(() => {
+  const m2 = require('../src/renderer/src/engine/course7009M2.ts')
+  setupThroughLevel101()
+  assert.equal(m2.commissionCioc(m2.START_CIOC, 'CIOC', 'Course 7009 CIOC'), null)
+  assert.equal(m2.autoSenseCioc('CIOC'), null)
+  assert.equal(m2.assignCiocToController('CIOC', 'CTLR'), null)
+  assert.equal(downloadControlNetwork(true).ok, true)
+
+  M().setControllerConfiguration('CTLR', { coldRestartMinutes: 5 })
+  assert.equal(M5.downloadChangedSetupData7009('CTLR').ok, true)
+
+  // Modify a CHARM slot AND cold restart -> Changed Setup Data refuses until total download
+  assert.equal(m2.configureCharmSlot('CIOC', 1, { functionality: 'Analog Input 4-20mA', dst: 'LT-1C', enabled: true, description: 'LT-1C' }), null)
+  M().setControllerConfiguration('CTLR', { coldRestartMinutes: 10 })
+  const r = M5.downloadChangedSetupData7009('CTLR')
+  assert.equal(r.ok, false)
+  assert.match(r.error, /Download > Controller/)
+}))
