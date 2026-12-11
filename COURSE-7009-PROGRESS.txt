@@ -6,10 +6,10 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4 and 5,
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5 and 6,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 5 FINISHED, READY FOR MODULE 6. <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 6 FINISHED, READY FOR MODULE 7. <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -541,13 +541,61 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
     `"pending": []`, `"alerts": []` (zero browser alerts).
 
 
+8F. 2026-12-11 SESSION - MODULE 6 DELTAV MOTOR CONTROL (course slides 238 - 258)
+--------------------------------------------------------------------------------
+- Goal: implement Class 7009 Module 6 ("DeltaV Motor Control" — `Workshop – Creating MTR-102`, pp. 248 - 255, Steps 1-21,
+  and `Optional Workshop – XV-OPTION`, pp. 256 - 257) gated cleanly to Class `7009` with zero browser alerts.
+- Engine (`src/renderer/src/engine/`):
+  * `course7009M6.ts` (NEW): read-only system 4-state Named Sets (`mtr2-sp`, `mtr2-pv`, `vlvnc`, `vlvnc-pv` with states
+    `0`, `1`, `2` Non-user selectable, `255` Invisible/Non-user selectable), `copyNamedSet7009` (4-state copy/paste for
+    custom command & PV Named Sets), `createVlvnc11` (`Library > ModuleTemplates > Valves-NormallyClosed > VLVNC-11`),
+    `dcNamedSetNames7009`, `dcStateLabels7009`, `setDcNamedSet7009`, `setDcSimulate7009`, and `commandDc7009`.
+  * `dv09Cm.ts`, `dv09Loops.ts`, `traditionalIo.ts`: rekey `deviceBindings`/`analogBindings` on module rename; route
+    `VLVNC-11` template creation and `VALVE` support through `setLoopIo`, `deviceOptions`, `setDeviceOption`, `snapshot`,
+    `downloadError` (`SIMULATE_D` bypasses hardware DST requirement), and `deployed` (`FAIL` alarm attachment); normalize
+    typographic curly quotes `‘’` in `setCondition`; wire `C03/CH04` <- `C04/CH04` simulated tieback on Course 7009 rigs.
+  * `pictureStore.ts`, `pictureDynamics.ts`, `dv09OperateEx.ts`: added `faceplateModule` on `PicElement`, `setFaceplateExpert`
+    (`DVSYS.MTR-102`), and theme label logging (`Shades of Silver Theme – Blank1` / `UDF112`) on `setPumpColorBy`.
+  * `course7009Ch6Workshops.ts` & `course7009Ch6Checks.ts` (NEW): registered in `course7009Registry.ts` as chapter 6
+    (`7009-ch6-reading`, `7009-ch6-mtr102` 23 live checks, `7009-ch6-opt-xvoption` 4 live checks = 27 live checks).
+- UI (`src/renderer/src/`):
+  * `displays/Course7009MotorStudio.tsx` (NEW) & `ControlStudioDisplay.tsx`: authentic DeltaV v15 Control Studio for Class
+    `7009` `DC`-block modules (`MTR-102` pre-wired `CND1`/`CND2`/`BFI1`/`OR1`/`NOT1`/`AND1`/`DC1` diagram with orthogonal
+    SVG wires and single-block `XV-OPTION`), `IO_IN_1`/`IO_OUT_1` + `IoBrowse`, `DEVICE_OPTS Properties` (7 option bits),
+    `STATE_MASKS Properties`, `SP_D`/`PV_D` Named Set `Browse...`, `SIMULATE_D Properties`, right-click `CND1`/`CND2 >
+    Expression...`, `DESC` & `TIME_DURATION` dialogs, `FAIL_ALM` 13-column Alarm View, and `ErrorBox` pre-validation.
+  * `displays/Course7009ControlStudio.tsx` & `ExplorerDisplay.tsx`: `ILOCK2_DETAIL`..`ILOCK16_DETAIL` datalist on Module
+    Properties `Detail`, `W10ErrorBox` on template drop error, and `Course7009DownloadFlow` for `DC` modules.
+  * `components/NamedSetControls.tsx`: system Named Sets in `Setup > Named Sets` with `(Read-Only)` Properties and
+    `Copy & Paste Named Set...` workflow in Class `7009`.
+  * `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `PumpsAnim.fds` window (`PumpAnimC1`), `Color By` Exact Match theme
+    swatches (`Shades of Silver Theme – Blank1` `#e2e5ea` & `Shades of Silver Theme – UDF112` `#4caf50`), `Faceplate Expert`
+    button on `DeltaV_ToolBox` + `FaceplateExpert` dialog, and `W10MessageBox` help/validation (zero `window.alert`).
+  * `faceplates/MotorFaceplate.tsx` & `ValveFaceplate.tsx`: dynamic `SP_D` / `PV_D` Named Set state labels (`START`/`STOP` &
+    `RUNNING`/`STOPPED`, or custom `Flush`/`Hold` & `Flushing`/`Holding`) and `commandDc7009` writes in Class `7009`.
+- Tests, Live UI Walkthrough & Study Guide:
+  * `tests/course7009-ch6.test.cjs` (NEW, 5 tests): step ID uniqueness, 21-step `MTR-102` Traditional I/O flow, `MTR-102`
+    CHARMs `XI-2C`/`ZX-2C` flow, `XV-OPTION` with `C03/CH04`<->`C04/CH04` + 4-state Named Sets, and `XV-OPTION` with
+    `SIMULATE_D` + input validation.
+  * Live UI verification (`scratch/m6/ws_m6.cjs` in Electron + Vite preview on port 5199, screenshots `m6-01`..`m6-11`):
+    walked `MTR-102` Steps 1-21 (Explorer drag/rename, Control Studio `DC1`/`DEVICE_OPTS`/`CND1`/`CND2`/Assign/Displays/Save/
+    Download, Operate Configure `ALARMS[1]` + Visibility Expert + `PumpAnimC1` Color By + Faceplate Expert, Operate Run
+    start/stop + `CND1` immediate trip when `XV-101` closes + `CND2` 4s low-level trip) and `XV-OPTION` (`Copy & Paste Named
+    Set...` `Hold`/`Flush` & `Holding`/`Flushing`, `VLVNC-11` -> `XV-OPTION`, `C03/CH04` & `C04/CH04`, faceplate `Flush` ->
+    `Flushing` / `Hold` -> `Holding`). Result: **27 / 27 checks `verified`**, `"alerts": []` (zero browser alerts).
+  * `studyguide7009/source/60-module6.html` (NEW) & `90-troubleshooting.html`: added comprehensive Module 6 engineering
+    concepts + exact step-by-step instructions for `7009-6a-*` and `7009-6b-*`, and rebuilt `studyguide7009/Course 7009
+    Study Guide - Modules 1 to 6.pdf` (**44 pages**, **3773 KB**; replaced `Modules 1 to 5.pdf`).
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
-- `npm run typecheck` : PASS (0 errors)
-- `npm run test:7009` : PASS 30 / 30 (`course7009-ch1..ch5.test.cjs`)
-- `npm run test:dv09` : PASS 108 / 108
-- `npm run build`     : PASS (`electron-vite build`: main, preload, renderer in `out/`)
-- `npm test`          : 1014 / 1016 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
+- `npm run typecheck`       : PASS (0 errors)
+- `npm run test:7009`       : PASS 35 / 35 (`course7009-ch1..ch6.test.cjs`)
+- `npm run test:dv09`       : PASS 108 / 108
+- `npm run test:named-sets` : PASS 7 / 7
+- `npm run build`           : PASS (`electron-vite build`: main, preload, renderer in `out/`)
+- `npm test`                : 1019 / 1021 pass. The 2 failures are pre-existing and unrelated to Class 7009 work:
   * `tests/dv09-audit.test.cjs` needs `pdf_om.txt` (gitignored extracted DV-09 text, not present in this checkout).
   * `tests/security-targets.test.cjs` DV09-075: `requireUnlockedLock` actions "Auto-sense CHARMs on X1"
     (`engine/course7009M2.ts`) and "Bind DO1 IO_OUT on X1" (`engine/dv09Cm.ts`) are not mapped in
@@ -555,23 +603,23 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
 - Live UI: 132 / 132 live-checked steps verified in one fresh profile (section 7); Module 2 re-verified 19 / 19 through
   the authentic DeltaV screens (section 8); Module 3 re-verified 43 / 43 through the UI (sections 8A/8D); Module 4
   re-verified 63 / 63 through `Course7009AnalogStudio`, `ExplorerDisplay`, `OperateDv09`, and `Course7009AlarmHelpUi`
-  (sections 8B/8D); **Module 5 re-verified 8 / 8 through `Course7009ControllerUi`, `LibraryExplorer`,
-  `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` with zero `window.alert` dialogs (section 8E)**.
+  (sections 8B/8D); Module 5 re-verified 8 / 8 through `Course7009ControllerUi`, `LibraryExplorer`,
+  `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` (section 8E); **Module 6 verified 27 / 27 through
+  `Course7009MotorStudio`, `NamedSetControls`, `OperateDv09`, `MotorFaceplate`, and `ValveFaceplate` with zero
+  `window.alert` dialogs (section 8F)**.
 
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
-- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), and 5 (Module 5
-  commit)** are complete, committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite.
-- **NEXT UP: Module 6 - DeltaV Motor Control (starts on PDF p. 238)** in
+- **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), 5 (commits
+  `7f6f66c`, `460dbf2`), and 6 (Module 6 commit)** are complete, committed, pushed to `origin/main`, and verified
+  end-to-end in Electron/Vite.
+- **NEXT UP: Module 7 - DeltaV Regulatory Control (starts on PDF p. 259)** in
   `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * Objectives: Identify motor template (`Library > Module Templates > Motors-2State`), define state masks
-    (`STATE_MASKS`), Named Sets (`Setup > Named Sets`, e.g., `mtr2-sp`), device options, and condition expressions.
-  * Workshops in Module 6: `Creating MTR-102` and `Optional Workshop - XV-OPTION`.
-  * Follow the same pattern: read the Module 6 PDF slides + screenshot UI layouts first, map against existing DV-09
-    motor studio (`Dv09LoopStudio.tsx` / `dv09Loops.ts`), gate any new screens cleanly on `course === '7009'`, add
-    `course7009Ch6Workshops.ts` / `course7009Ch6Checks.ts` + `tests/course7009-ch6.test.cjs` +
-    `studyguide7009/source/60-module6.html`, rebuild PDF, and verify end-to-end in Electron + Vite!
+  * Follow the same pattern: read the Module 7 PDF slides + screenshot UI layouts first, map against existing PID /
+    regulatory control blocks and faceplates, gate any new screens cleanly on `course === '7009'`, add
+    `course7009Ch7Workshops.ts` / `course7009Ch7Checks.ts` + `tests/course7009-ch7.test.cjs` +
+    `studyguide7009/source/70-module7.html`, rebuild PDF via `npm run guide:7009`, and verify end-to-end in Electron + Vite!
 - **Important UI / Test Harness Notes (saved from Module 3 & 4 walkthroughs)**:
   * Preview + Electron: run Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) + Electron outside
     Windows sandbox (`BypassSandbox: true`; e.g. `scratch/m3/run_with_vite.cjs <script>`).
@@ -706,3 +754,17 @@ H. MODULE 5 COLD RESTART & PARAMETER PROPERTIES
   managed lifecycle.
 - `displays/Course7009AnalogStudio.tsx`: `ParamPropsDialog` and `ParamValueDialog` handle double-clicking module-level
   input parameters (`CAS_SP`) in Edit vs On-Line mode.
+
+I. MODULE 6 MOTOR CONTROL STUDIO, NAMED SETS & FACEPLATE EXPERT
+- `displays/Course7009MotorStudio.tsx`: gated in `ControlStudioDisplay.tsx` on `course === '7009' && c.blocks.some(b =>
+  b.type === 'DC')` (and `Course7009DownloadFlow` in `ExplorerDisplay.tsx` on the same condition). Reuses `Cs7Chrome` /
+  `Cs7ParameterView` / `ParamSheet` / `IoBrowse` / `DownloadFlow` / `ErrorBox` from `Course7009ControlStudio.tsx`. To port
+  its `DC` / `CND` / `BFI` diagram, `DEVICE_OPTS Properties`, `STATE_MASKS Properties`, or `NamedSetBrowseDialog` to Class
+  `7016`, re-point the `dv09Cm` / `dv09Loops` / `course7009M6` calls to Class `7016`'s `deviceLifecycle` / `libraryStore`
+  class-based device APIs.
+- `components/NamedSetControls.tsx`: `course === '7009'` merges `BUILTIN_7009_NAMED_SETS` (`mtr2-sp`, `mtr2-pv`, `vlvnc`,
+  `vlvnc-pv`) with `(Read-Only)` Properties and `Copy & Paste Named Set...` (`copyNamedSet7009`). Class `7016` Named Sets
+  remain untouched (`tests/named-sets.test.cjs` 7/7 pass).
+- `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `Faceplate Expert` (`setFaceplateExpert`) and `PumpColorBy` theme
+  colors (`Shades of Silver Theme – Blank1` / `UDF112`) extend DeltaV Operate pictures (`usePictures`), which Class `7016`
+  does not use.

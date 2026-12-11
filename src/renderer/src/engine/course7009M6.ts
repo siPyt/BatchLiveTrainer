@@ -126,6 +126,7 @@ export function createVlvnc11(area: string): { tag: string } | { error: string }
     tripEnabled: false,
     ioInputBad: true,
     ioOutputBad: true,
+    alarms: [],
     stateNames: { passive: 'CLOSED', active: 'OPEN' }
   })
   const inherited = Object.values(useDv09Cm.getState().cms).find(c => c.filters.length)?.filters ?? ['Quick Configuration', 'Common Configuration']

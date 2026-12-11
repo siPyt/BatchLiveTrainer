@@ -1,5 +1,5 @@
 <h2 data-toc="Troubleshooting and quick reference">Troubleshooting and quick reference</h2>
-<p class="ref">Problems actually met while walking every Module 1 to 5 workshop through the trainer, plus the tables you look up most often.</p>
+<p class="ref">Problems actually met while walking every Module 1 to 6 workshop through the trainer, plus the tables you look up most often.</p>
 
 <h3 data-toc="When a step stays Not yet">When a step stays "Not yet"</h3>
 <table>
@@ -39,8 +39,8 @@
   <tr><th>Card / CHARM</th><th>Type</th><th>CH01 / slot tag</th><th>CH02 / slot tag</th><th>Used by</th></tr>
   <tr><td>C01</td><td>AI</td><td><code>LT-1</code></td><td><code>FT-2</code></td><td>LI-101 (LT-1); CH05 <code>TT-1</code> for TI-101 (optional)</td></tr>
   <tr><td>C02</td><td>AO</td><td><code>LY-1</code></td><td><code>FY-2</code></td><td>LEVEL-101 (LY-1)</td></tr>
-  <tr><td>C03</td><td>DI</td><td><code>LSO-1</code></td><td><code>XI-2</code></td><td>XV-101 DI1 (LSO-1)</td></tr>
-  <tr><td>C04</td><td>DO</td><td><code>XV-1</code></td><td><code>ZX-2</code></td><td>XV-101 DO1 (XV-1)</td></tr>
+  <tr><td>C03</td><td>DI</td><td><code>LSO-1</code></td><td><code>XI-2</code></td><td>XV-101 DI1 (LSO-1); MTR-102 DC1 IO_IN_1 (XI-2); CH04 for XV-OPTION (optional)</td></tr>
+  <tr><td>C04</td><td>DO</td><td><code>XV-1</code></td><td><code>ZX-2</code></td><td>XV-101 DO1 (XV-1); MTR-102 DC1 IO_OUT_1 (ZX-2); CH04 for XV-OPTION (optional)</td></tr>
   <tr><td>CHM1-01..04</td><td>AI, AO, AI, AO</td><td colspan="2"><code>LT-1C</code>, <code>LY-1C</code>, <code>FT-2C</code>, <code>FY-2C</code></td><td>The CHARM alternatives</td></tr>
   <tr><td>CHM1-05, 06</td><td>Not Used</td><td colspan="2">unchecked (CHM1-05 becomes TT-1 in the CHARM version of 4h)</td><td></td></tr>
   <tr><td>CHM1-07..10</td><td>DI, DO, DI, DO</td><td colspan="2"><code>LSO-1C</code>, <code>XV-1C</code>, <code>XI-2C</code>, <code>ZX-2C</code></td><td></td></tr>
@@ -51,6 +51,8 @@
   <tr><td>LEVEL-101</td><td>New Control Module + Analog Output</td><td>AO1 IO_OUT LY-1; PV_SCALE 0 to 1000 gal; SP limits 0 / 1000; CAS_SP wired to CAS_IN (MODE stays Cascade)</td></tr>
   <tr><td>LI-101</td><td>Monitoring ▸ ANALOG</td><td>IO_IN LT-1; OUT_SCALE 0 to 1000 gal; HI_ALM 950, LO_ALM 100; primary display TANK101</td></tr>
   <tr><td>TI-101 (optional)</td><td>Monitoring ▸ ANALOG</td><td>IO_IN TT-1; OUT_SCALE 0 to 100 degF; HI_ALM 80</td></tr>
+  <tr><td>MTR-102</td><td>Motors-2State ▸ MTR-11_ILOCK</td><td>DC1 IO_IN_1 XI-2, IO_OUT_1 ZX-2; DEVICE_OPTS adds Reset required; CND1 <code>'//XV-101/DI1/PV_D.CV'=0</code>; CND2 <code>'//LI-101/AI1/PV.CV'&lt;50</code> (4 s); primary Tank101, detail ILOCK2_DETAIL</td></tr>
+  <tr><td>XV-OPTION (optional)</td><td>Valves-NormallyClosed ▸ VLVNC-11</td><td>Custom 4-state Named Sets Hold(0)/Flush(1) &amp; Holding(0)/Flushing(1); C03/CH04 + C04/CH04 (or SIMULATE_D on CHARMs)</td></tr>
 </table>
 
 <h3 data-toc="Quick reference: paths and alarms">Quick reference: parameter paths and alarms</h3>
@@ -63,6 +65,8 @@
   <tr><td><code>DVSYS.LI-101/HI_ALM.A_CV</code>, <code>LO_ALM.A_CV</code></td><td>None (Workshop 4d), later replaced by ↓</td></tr>
   <tr><td><code>DVSYS.LI-101/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>LI-101/ALARMS[1].F_LAALM &gt; 0</code> (type it in, it cannot be browsed)</td></tr>
   <tr><td><code>DVSYS.TI-101/AI1/PV.F_CV</code>, <code>TI-101/HI_ALM.A_CV</code></td><td>None (optional 4h)</td></tr>
+  <tr><td><code>DVSYS.MTR-102/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>MTR-102/ALARMS[1].F_LAALM &gt; 0</code></td></tr>
+  <tr><td><code>PumpAnimC1</code> (<code>PumpsAnim</code>)</td><td>Color By: <code>MTR-102/DC1/PV_D.F_CV</code>, Current Value, Exact Match (0 = Blank1, 1 = UDF112); Faceplate Expert: <code>DVSYS.MTR-102</code></td></tr>
 </table>
 <p class="kv"><b>Path:</b> <code>Server.Module/Block/Parameter.Type_Field</code>. Type F = number, A = text. Field CV = current value, ST = status. <b>Alarm fields:</b> CUALM current, LAALM latched (same as CV), NALM new/unacknowledged, PRI priority, ENAB enabled. A_ reads OK/HIGH and F_ reads 0/16 for HIGH (17 for LOW). <b>Priorities:</b> CRITICAL 15, WARNING 11, ADVISORY 7, LOG 3 (event record only). <b>Ranking:</b> unacknowledged before acknowledged, then active before inactive, then higher priority, then newer.</p>
 <p class="kv"><b>Logon:</b> <code>admin123</code> / <code>admin123</code>. <b>Workstation:</b> PROPLUS (Alarms And Events covers PLANT_AREA_A). <b>Controller:</b> CTLR (hardware CTLR-02F896). <b>CHARM card:</b> CIOC (hardware CIOC-33343A).</p>

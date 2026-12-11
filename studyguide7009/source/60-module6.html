@@ -1,0 +1,208 @@
+<h2 data-toc="Module 6 · DeltaV Motor Control">Module 6 · DeltaV Motor Control</h2>
+<p class="ref">Course pages 238 to 258 · Trainer workshops: <code>7009-ch6-reading</code>, <code>7009-ch6-mtr102</code> (steps <code>7009-6a-1</code> to <code>7009-6a-21</code>), <code>7009-ch6-opt-xvoption</code> (steps <code>7009-6b-1</code> to <code>7009-6b-4</code>)</p>
+
+<h3 data-toc="The big picture: why motor control uses a DC block">The big picture: why motor control uses a Device Control (DC) block</h3>
+<p>In Module 3 you built <code>XV-101</code> by pairing a <code>DI1</code> block with a <code>DO1</code> block. Those two blocks did not know about each other: if you commanded <code>DO1</code> to open and the valve stem jammed shut, <code>DO1</code> would happily stay on forever without raising a failure alarm, without dropping its output coil, and without locking out restarts after an unsafe condition.</p>
+<p>Real rotating equipment—such as Tank 101's discharge pump <code>MTR-102</code>—needs coordinated command, feedback verification, failure timing, and safety interlocking in a single state machine. In DeltaV that state machine is the <b>Device Control (<code>DC</code>)</b> function block.</p>
+
+<div class="diagram">CND1 ('//XV-101/DI1/PV_D.CV'=0, 0 s) ──┐
+                                       ├──► BFI1 (first-out trap) ──► NOT1 ──► DC1.INTERLOCK_D
+CND2 ('//LI-101/AI1/PV.CV'&lt;50, 4 s) ───┘      │                                  │
+       │                                      └── OR1 (bypass indication)        ▼
+       └────────────────────────────────────────► AND1 ─────────────────────► DC1 (MTR-102)
+                                                                                 ├─ IO_OUT_1 ──► ZX-2 (DO: C04/CH02 or CHM1-10) ──► Pump starter
+                                                                                 └─ IO_IN_1  ◄── XI-2 (DI: C03/CH02 or CHM1-09) ◄── Run aux contact</div>
+
+<div class="box why"><span class="label">Why discharge pump MTR-102 needs both interlocks</span>
+Look at the process piping on page 249: <code>MTR-102</code> draws liquid from the bottom of <code>T-101</code> and pumps it downstream through shutoff valve <code>XV-101</code> and control valve <code>FIC-102</code>. Running a centrifugal pump against a closed discharge block valve (<code>XV-101</code> closed) dead-heads the pump, rapidly overheating the liquid inside the casing and damaging seals. Running the pump when <code>T-101</code> is nearly empty (<code>&lt; 50 gal</code>) starves the suction, causing cavitation and dry-running bearing failure. Putting both conditions on <code>MTR-102</code>'s interlock network protects the pump automatically regardless of operator distraction.</div>
+
+<h3 data-toc="Motor control module templates">Motor control module templates (pp 240 to 241)</h3>
+<p>Because discrete motors and on/off valves follow standard electrical starter wiring, DeltaV ships pre-engineered templates in <b class="ui">DeltaV Explorer ▸ Library ▸ ModuleTemplates ▸ Motors-2State</b> (and <b class="ui">Valves-NormallyClosed</b> / <b class="ui">Valves-NormallyOpen</b>):</p>
+<table>
+  <tr><th>Template</th><th>Outputs (DO) / Inputs (DI)</th><th>Starter style &amp; when to choose it</th></tr>
+  <tr><td><code>MTR-10</code> / <code>VLVNC-10</code></td><td>1 DO, 0 DI</td><td>Open-loop command with no field run-confirmation contact; confirms state purely by internal timer.</td></tr>
+  <tr><td><code>MTR-11</code> / <code>VLVNC-11</code></td><td>1 DO, 1 DI</td><td><b>Latching output</b> (1 maintained DO holds the MCC contactor closed; 1 DI auxiliary contact confirms running/open) without interlock blocks.</td></tr>
+  <tr><td><code>MTR-11_HOA</code></td><td>1 DO, 1+ DI</td><td>Latching starter with a local field Hand-Off-Auto selector switch tracked by the DCS.</td></tr>
+  <tr><td><code>MTR-11_ILOCK</code></td><td>1 DO, 1 DI + Condition network</td><td><b>Two-state motor with latching output and interlocks</b>—pre-wires <code>DC1</code> with Condition (<code>CND</code>), Boolean Fan Input (<code>BFI</code>), <code>OR</code>, <code>NOT</code>, and <code>AND</code> blocks. Used for <code>MTR-102</code>.</td></tr>
+  <tr><td><code>MTR-21</code> / <code>MTR-21_ILOCK</code></td><td>2 DO, 1 DI (+ interlocks)</td><td><b>Momentary output</b> (3-wire MCC bucket with separate momentary Start pulse DO and Stop pulse DO).</td></tr>
+  <tr><td><code>CMNDR-SK-DNET</code>, <code>E3RELAY-DNET</code>, <code>SIMOCODE-DP</code></td><td>Fieldbus / smart MCC</td><td>Pre-mapped templates for DeviceNet and Profibus intelligent motor starters.</td></tr>
+</table>
+<div class="box why"><span class="label">How to read the -XY suffix on any DeltaV device template</span>
+In names like <code>MTR-11</code>, <code>MTR-21</code>, <code>VLVNC-10</code>, or <code>VLVNC-12</code>, the first digit <b>X</b> is the number of <b>Discrete Outputs (DO)</b> and the second digit <b>Y</b> is the number of <b>Discrete Inputs (DI)</b>. Adding <code>_ILOCK</code> adds the pre-wired Condition / First-Out interlock logic and detail faceplate link.</div>
+
+<h3 data-toc="The Device Control (DC) function block">The Device Control (DC) function block (p 242)</h3>
+<p>When you select <code>DC1</code> in Control Studio with <b class="ui">Quick config</b> and <b class="ui">Common configuration</b> enabled in <b class="ui">Filtered by:</b>, the Parameter View shows three functional groups of parameters:</p>
+<table>
+  <tr><th>Category</th><th>Parameter</th><th>Template default</th><th>Engineering role</th></tr>
+  <tr><td><b>Tuning</b></td><td><code>CFM_ACT1_TIME</code></td><td><code>5</code> (sec)</td><td>Maximum allowed travel/confirmation time after commanding <b>Active 1</b> (e.g., <code>START</code> or <code>OPEN</code>) before declaring a confirmation failure (<code>FAIL_ALM</code>).</td></tr>
+  <tr><td><b>Tuning</b></td><td><code>CFM_ACT2_TIME</code></td><td><code>10</code> (sec)</td><td>Confirmation timeout for three-state devices (e.g., two-speed or forward/reverse motors) entering <b>Active 2</b>.</td></tr>
+  <tr><td><b>Tuning</b></td><td><code>CFM_PASS_TIME</code></td><td><code>5</code> (sec)</td><td>Maximum allowed time after commanding <b>Passive</b> (<code>STOP</code> or <code>CLOSE</code>) for feedback to confirm passive before tripping <code>FAIL_ALM</code>.</td></tr>
+  <tr><td><b>Tuning</b></td><td><code>DEVICE_OPTS</code></td><td><code>Non-zero</code></td><td>Option bitstring controlling timeout fallback, permissives, trips, reset latching, setpoint tracking, and interlocks.</td></tr>
+  <tr><td><b>Tuning</b></td><td><code>STATE_MASKS</code></td><td>DC state mask</td><td>Bit table mapping Passive / Active 1 / Active 2 states to DO output channels 1–4 and DI confirmation channels 1–4.</td></tr>
+  <tr><td><b>Operating</b></td><td><code>MODE</code></td><td><code>Auto/</code></td><td>Block operating mode. In <code>Auto</code>, operators (or faceplates) write <code>SP_D</code>; in <code>Cas</code>, upstream logic drives <code>CAS_IN_D</code>.</td></tr>
+  <tr><td><b>Operating</b></td><td><code>SP_D</code></td><td><code>STOP</code> (0)</td><td>Operator or cascade discrete command, displayed using the assigned command Named Set (<code>mtr2-sp</code>).</td></tr>
+  <tr><td><b>Operating</b></td><td><code>PV_D</code> / <code>FV_D</code></td><td><code>STOPPED</code> (0)</td><td>Confirmed device state from field feedback DI matching <code>STATE_MASKS</code>, displayed using the PV Named Set (<code>mtr2-pv</code>).</td></tr>
+  <tr><td><b>I/O</b></td><td><code>IO_IN_1</code> .. <code>IO_IN_2</code></td><td><i>(blank)</i></td><td>Hardware DI references (e.g., <code>XI-2/FIELD_VAL_D</code> for motor run auxiliary contact).</td></tr>
+  <tr><td><b>I/O</b></td><td><code>IO_OUT_1</code> .. <code>IO_OUT_2</code></td><td><i>(blank)</i></td><td>Hardware DO references (e.g., <code>ZX-2/OUT_D</code> for motor starter coil).</td></tr>
+</table>
+
+<h3 data-toc="STATE_MASKS explained">STATE_MASKS: mapping states to physical wires (p 243)</h3>
+<p>Double-clicking <code>STATE_MASKS</code> opens <b class="ui">STATE_MASKS Properties</b>, a matrix with columns for <b>Inputs 1–4</b> and <b>Outputs 1–4</b> across rows <b>Passive</b> (value <code>0</code> in the Named Set), <b>Active 1</b> (value <code>1</code> in the Named Set), and optional <b>Active 2</b> (value <code>2</code>):</p>
+<table>
+  <tr><th>Cell symbol</th><th>Meaning on Outputs (DO written by DC1)</th><th>Meaning on Inputs (DI expected by DC1)</th></tr>
+  <tr><td><code>☐</code> <b>Empty box</b></td><td>Writes <code>0</code> (de-energized) to the DO channel.</td><td>Requires <code>0</code> on the DI channel to confirm this state.</td></tr>
+  <tr><td><code>☑</code> <b>Check mark</b></td><td>Writes <code>1</code> (energized) to the DO channel.</td><td>Requires <code>1</code> on the DI channel to confirm this state.</td></tr>
+  <tr><td><code>▣</code> <b>Filled square</b></td><td>Output channel is not used by this block.</td><td>"Don't care" — input channel is ignored when confirming this state.</td></tr>
+  <tr><td><b>Grayed out</b></td><td colspan="2">Row or channel is not available (for example <i>Active 2</i> when <i>Use active 2</i> is unchecked on a two-state device).</td></tr>
+</table>
+<div class="box why"><span class="label">Why STATE_MASKS makes one function block universal</span>
+For <code>MTR-11_ILOCK</code> and <code>VLVNC-11</code>, <b>Passive</b> has Input 1 = <code>☐</code> (0) and Output 1 = <code>☐</code> (0), while <b>Active 1</b> has Input 1 = <code>☑</code> (1) and Output 1 = <code>☑</code> (1), with channels 2–4 marked <code>▣</code> (not used). If instead you had a <i>fail-open</i> valve with two limit switches (open and closed), you would simply invert the check marks on Inputs 1 &amp; 2 and Output 1—no custom Boolean wiring required.</div>
+
+<h3 data-toc="Named Sets">Named Sets (pp 244 to 245)</h3>
+<p>A <b>Named Set</b> is a system-wide lookup table stored under <b class="ui">DeltaV Explorer ▸ System Configuration ▸ Setup ▸ Named Sets</b> that pairs human-readable strings (<i>Named States</i>) with integer values from <code>0</code> to <code>255</code>. For example, double-clicking <code>mtr2-sp</code> opens <b class="ui">mtr2-sp Properties (Read-Only)</b>:</p>
+<table>
+  <tr><th>Name</th><th>Value</th><th>Visible</th><th>Referenced</th><th>User Selectable</th></tr>
+  <tr><td><code>STOP</code></td><td><code>0</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td><code>START</code></td><td><code>1</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td><code>not used 1</code></td><td><code>2</code></td><td>No</td><td>No</td><td>No</td></tr>
+  <tr><td><code>not used 2</code></td><td><code>255</code></td><td>No</td><td>No</td><td>No</td></tr>
+</table>
+<div class="box why"><span class="label">Why DC Named Sets always have 4 entries (0, 1, 2, and 255)</span>
+Even on a two-state motor or valve, the <code>DC</code> block internally reserves four state slots: <code>0</code> = Passive, <code>1</code> = Active 1, <code>2</code> = Active 2 (hidden with <i>Visible = No</i> and <i>User Selectable = No</i> when unused), and <code>255</code> = Undefined/Transition fault state. That is why the Optional Workshop (<code>XV-OPTION</code>, page 257) explicitly reminds you: <b>new Named Sets for a DC block must have 4 names—copy and paste an existing Named Set</b> (such as <code>vlvnc</code> / <code>mtr2-sp</code> and <code>vlvnc-pv</code> / <code>mtr2-pv</code>) and rename states <code>0</code> and <code>1</code>!</div>
+<p>Notice the difference between the two visibility flags:</p>
+<ul>
+  <li><b>Visible = Yes:</b> DeltaV faceplates and datalinks are allowed to display this text when the parameter holds that integer value.</li>
+  <li><b>User Selectable = Yes:</b> operators are allowed to pick this state as a command in a faceplate or Multi-Item Select menu. Command sets (<code>SP_D</code>) need both <i>Visible</i> and <i>User Selectable</i> on states <code>0</code> and <code>1</code>; feedback sets (<code>PV_D</code>) need <i>Visible = Yes</i> on states <code>0</code> and <code>1</code>.</li>
+</ul>
+
+<h3 data-toc="DEVICE_OPTS: tailoring safety and operational behavior">DC Block — Device Options (<code>DEVICE_OPTS</code>, pp 246 and 250)</h3>
+<p>Double-clicking <code>DEVICE_OPTS</code> on <code>DC1</code> opens <b class="ui">DEVICE_OPTS Properties</b> with seven checkboxes. Understanding <i>why</i> each option is checked or unchecked is essential for both exams and real plant commissioning:</p>
+<table>
+  <tr><th>Option</th><th>MTR-102 setting (p 250)</th><th>What it does &amp; why we choose this setting for MTR-102</th></tr>
+  <tr><td><b>Passive on Active Timeout</b></td><td><b>☑ Checked</b></td><td>If <code>DC1</code> energizes <code>ZX-2</code> (<code>OUT_D = 1</code>) and <code>XI-2</code> does not confirm running within <code>CFM_ACT1_TIME</code> (5 s), <code>DC1</code> immediately drops <code>OUT_D</code> back to <code>0</code> (Passive) and raises <code>FAIL_ALM</code>. <b>Why:</b> leaving power applied to a stalled motor or welded starter coil risks burning out windings or starting unexpectedly while an electrician inspects it.</td></tr>
+  <tr><td><b>Passive when confirmed</b></td><td>☐ Unchecked</td><td>Turns off <code>OUT_D</code> as soon as feedback confirms Active (used only for momentary pulse starters that latch mechanically in the MCC). <b>Why unchecked:</b> <code>MTR-102</code> uses a maintained/latching DO (<code>MTR-11_ILOCK</code>); dropping <code>OUT_D</code> would immediately stop the pump.</td></tr>
+  <tr><td><b>Trip</b></td><td>☐ Unchecked</td><td>Causes loss of <code>PERMISSIVE_D</code> to shut down an <i>already-running</i> device (turning the permissive pin into a second interlock). <b>Why unchecked:</b> true running shutdowns belong on <code>INTERLOCK_D</code>; keeping <code>Trip</code> unchecked preserves the distinction between start-only permissives and running interlocks.</td></tr>
+  <tr><td><b>Reset required</b></td><td><b>☑ Checked</b></td><td>Latches <code>DC1</code> in the <code>LOCKED</code> (Passive) state after an interlock shutdown or failure until an operator explicitly clicks <b>Reset</b> on the faceplate. <b>Why:</b> even after <code>XV-101</code> reopens or level rises above 50 gal, you must ensure personnel and downstream piping are ready before allowing the pump to be started again.</td></tr>
+  <tr><td><b>Permissive</b></td><td><b>☑ Checked</b></td><td>Requires <code>PERMISSIVE_D = 1</code> before allowing a <code>Passive → Active</code> start transition.</td></tr>
+  <tr><td><b>SP Track</b></td><td><b>☑ Checked</b></td><td>Forces <code>SP_D</code> to track <code>PV_D</code> (back to <code>STOP</code>) whenever <code>INTERLOCK_D</code>, <code>SHUTDOWN_D</code>, or <code>LOCKED</code> overrides the device. <b>Why:</b> without <code>SP Track</code>, <code>SP_D</code> would stay at <code>START</code> during an interlock trip—and the instant the interlock cleared (or Reset was pressed), the pump would self-start without a fresh operator Start command!</td></tr>
+  <tr><td><b>Interlock</b></td><td><b>☑ Checked</b></td><td>Enables the <code>INTERLOCK_D</code> input pin: whenever <code>INTERLOCK_D = 0</code> (unhealthy), <code>DC1</code> immediately forces <code>OUT_D = 0</code> (Shutdown).</td></tr>
+</table>
+
+<h3 data-toc="Interlocking: CND, BFI first-out, OR bypass, and Detail display">Interlocking: Condition blocks, BFI first-out, OR bypass, and Detail display (pp 247, 251)</h3>
+<p>In the <code>MTR-11_ILOCK</code> template, interlocking is built from transparent function blocks right on the diagram so maintenance and operators can see every cause live:</p>
+<ul>
+  <li><b>Condition blocks (<code>CND1</code>, <code>CND2</code>, …):</b> each <code>CND</code> block evaluates a single Boolean expression (right-click block ▸ <b class="ui">Expression...</b>). When the expression evaluates <b>True</b> continuously for <code>TIME_DURATION</code> seconds, <code>OUT_D</code> becomes <code>1</code> (trip demand active!). Notice the polarity: <i>you write the unsafe/trip condition itself</i>—<code>'//XV-101/DI1/PV_D.CV'=0</code> ("valve is closed") and <code>'//LI-101/AI1/PV.CV'&lt;50</code> ("level is below 50 gal").</li>
+  <li><b>Why <code>CND2</code> has a 4-second <code>TIME_DURATION</code>:</b> liquid level transmitters see surface ripples and turbulence when filling or pumping. Requiring <code>LI-101 &lt; 50</code> continuously for <b>4 seconds</b> filters out momentary wave dips while still tripping well before the suction line runs dry. Valve closure (<code>CND1</code>), by contrast, is a hard discrete limit switch (<code>0 s</code> delay) because dead-heading against a shut valve must stop the pump immediately.</li>
+  <li><b>Boolean Fan Input (<code>BFI1</code>) — First-Out Trap:</b> when one trip stops a pump, process transients often trigger secondary conditions milliseconds later. <code>BFI1</code> packs up to 8 Boolean inputs into an integer and—armed by <code>DC1/PV_D</code> on <code>ARM_TRAP</code> while running—latches whichever condition went True <i>first</i> on <code>FIRST_OUT</code> for operator diagnostics.</li>
+  <li><b><code>NOT1</code> and <code>OR1</code>:</b> <code>DC1.INTERLOCK_D</code> uses fail-safe healthy-high logic (<code>1</code> = healthy, <code>0</code> = trip), so <code>BFI1.OUT_D</code> passes through <code>NOT1</code> into <code>DC1.INTERLOCK_D</code>. Meanwhile <code>OR1</code> monitors the <code>DISABLE</code>/bypass states of all <code>CND</code> blocks to alert the operator whenever any safety condition is bypassed.</li>
+  <li><b>Matching the <code>Detail</code> display in Module Properties (Step 6):</b> the <code>MTR-11_ILOCK</code> template defaults to a 16-condition detail display (<code>ILOCK16_DETAIL</code>). Because <code>MTR-102</code> only configures <b>2</b> Condition blocks (<code>CND1</code> and <code>CND2</code>), changing <b class="ui">Properties ▸ Displays ▸ Detail</b> to <code>ILOCK2_DETAIL</code> avoids showing 14 blank unused interlock rows when an operator opens the Detail faceplate.</li>
+</ul>
+
+<h3 data-toc="Operator graphics: Color By Exact Match and Faceplate Expert">Operator graphics: <code>PumpAnimC1</code>, Color By Exact Match, and Faceplate Expert (pp 252 to 254)</h3>
+<ul>
+  <li><b>Why <i>Exact Match</i> instead of <i>Range</i> in Color By:</b> analog signals vary continuously (0–100%), so ranges make sense. A discrete motor's <code>PV_D.F_CV</code> has exact integer states (<code>0</code> = Stopped, <code>1</code> = Running). Setting <b class="ui">Color By</b> = <i>Current Value</i> and <b class="ui">Color Threshold</b> = <i>Exact Match</i> maps <code>0</code> directly to <b>Shades of Silver Theme – Blank1</b> (neutral silver passive equipment) and <code>1</code> to <b>Shades of Silver Theme – UDF112</b> (active running highlight).</li>
+  <li><b>Why we use <i>Faceplate Expert</i> instead of separate <code>SP_D</code>/<code>PV_D</code> datalinks:</b> in Module 3 we stamped raw text datalinks for <code>XV-101</code> to learn how datalinks work. On real DeltaV graphics, operators click an equipment dynamo (<code>PumpAnimC1</code>) directly to pop up its standard <b>Faceplate</b>—which shows <code>START</code>/<code>STOP</code> buttons, <code>RUNNING</code>/<code>STOPPED</code> status, mode (<code>AUTO</code>), <code>LOCKED</code>/<code>RESET</code> controls, interlock status, and links to the Primary, Detail, Trend, and Alarm Help views. Clicking <b class="ui">Faceplate Expert</b> (🎛) on <b class="ui">DeltaV_ToolBox</b> with the pump dynamo selected and setting <b class="ui">MODULE</b> to <code>DVSYS.MTR-102</code> wires that single-click faceplate action.</li>
+</ul>
+
+<h3 data-toc="Workshop: Creating MTR-102">Workshop: Creating MTR-102 (pp 248 to 255)</h3>
+<p>Before starting, ensure Modules 2–4 are complete: <code>CTLR</code> commissioned with Traditional I/O (<code>XI-2</code> on <code>C03/CH02</code> and <code>ZX-2</code> on <code>C04/CH02</code>) or CHARM I/O (<code>XI-2C</code> on <code>CHM1-09</code> and <code>ZX-2C</code> on <code>CHM1-10</code>) downloaded, plus <code>XV-101</code>, <code>LEVEL-101</code>, <code>LI-101</code>, and <code>Tank101.grf</code>.</p>
+
+<ol class="steps">
+  <li><span class="sid">7009-6a-1</span>In <b class="ui">DeltaV Explorer</b>, expand <b class="ui">Library ▸ ModuleTemplates ▸ Motors-2State</b> and expand <b class="ui">System Configuration ▸ Control Strategies</b>. Drag and drop <b class="ui">MTR-11_ILOCK</b> onto <b class="ui">PLANT_AREA_A</b>.
+    <span class="expect">A new module <code>MTR-11_ILOCK</code> appears under <code>PLANT_AREA_A</code> with a blue download triangle.</span></li>
+  <li><span class="sid">7009-6a-2</span>Right-click <b class="ui">MTR-11_ILOCK ▸ Rename</b> (or press <code>F2</code>), type <code>MTR-102</code>, and press <code>Enter</code>.
+    <span class="expect">The module is renamed <code>MTR-102</code> and all internal condition/logic blocks automatically re-scope to <code>MTR-102/*</code>.</span></li>
+  <li><span class="sid">7009-6a-3</span>Right-click <b class="ui">MTR-102 ▸ Open ▸ Open with Control Studio</b>.
+    <span class="expect">Control Studio opens <code>[PLANT_AREA_A/MTR-102]</code> showing <code>CND1</code>, <code>CND2</code>, <code>BFI1</code>, <code>OR1</code>, <code>NOT1</code>, <code>AND1</code>, and <code>DC1</code> (#12).</span></li>
+  <li><span class="sid">7009-6a-3a</span>Click <code>DC1</code> on the diagram. In the Parameter View, double-click <code>IO_IN_1</code>, click <b class="ui">Browse...</b>, double-click <code>XI-2</code> (or <code>XI-2C</code>), double-click <code>FIELD_VAL_D</code>, and click <b class="ui">OK</b>. Next double-click <code>IO_OUT_1</code>, click <b class="ui">Browse...</b>, double-click <code>ZX-2</code> (or <code>ZX-2C</code>), double-click <code>OUT_D</code>, and click <b class="ui">OK</b>.
+    <span class="expect"><code>IO_IN_1 = XI-2/FIELD_VAL_D</code> and <code>IO_OUT_1 = ZX-2/OUT_D</code> appear both in the Parameter View and beneath <code>DC1</code> on the diagram.</span></li>
+  <li><span class="sid">7009-6a-3b</span>With <code>DC1</code> still selected, double-click <code>DEVICE_OPTS</code>. In <b class="ui">DEVICE_OPTS Properties</b>, check <b class="ui">Reset required</b> so that these five boxes are checked: <b class="ui">Passive on Active Timeout</b>, <b class="ui">Reset required</b>, <b class="ui">Permissive</b>, <b class="ui">SP Track</b>, and <b class="ui">Interlock</b> (leave <b class="ui">Passive when confirmed</b> and <b class="ui">Trip</b> unchecked). Click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-6a-4a</span>Click <code>CND1</code> on the diagram. In the Parameter View, double-click <code>DESC</code>, enter <code>XV-101 is closed</code>, and click <b class="ui">OK</b>. Right-click <code>CND1</code> on the diagram ▸ <b class="ui">Expression...</b> (or double-click <code>EXPRESSION</code>), type <code>'//XV-101/DI1/PV_D.CV'=0</code>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-6a-4b</span>Click <code>CND2</code> on the diagram. Double-click <code>DESC</code>, enter <code>Tank101 level is &lt;50</code>, and click <b class="ui">OK</b>. Double-click <code>TIME_DURATION</code>, enter <code>4</code>, and click <b class="ui">OK</b>. Right-click <code>CND2</code> ▸ <b class="ui">Expression...</b>, type <code>'//LI-101/AI1/PV.CV'&lt;50</code>, and click <b class="ui">OK</b>.
+    <span class="expect"><code>CND1</code> and <code>CND2</code> show their descriptions, <code>4</code> s duration on <code>CND2</code>, and validated external references.</span></li>
+  <li><span class="sid">7009-6a-5</span>On the Home ribbon click <b class="ui">Assign To Node</b>, select your controller (<code>CTLR</code>), and click <b class="ui">OK</b>.
+    <span class="expect">The status bar at the bottom right reads <code>Assigned to: CTLR</code>.</span></li>
+  <li><span class="sid">7009-6a-6</span>Click <b class="ui">Properties</b> on the Home ribbon and select the <b class="ui">Displays</b> tab. Set <b class="ui">Primary control</b> to <code>Tank101</code>, change <b class="ui">Detail</b> from <code>ILOCK16_DETAIL</code> to <code>ILOCK2_DETAIL</code> (matching the 2 configured Condition blocks), and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-6a-7</span>Click <b class="ui">Save</b> (💾) on the Quick Access Toolbar, then click <b class="ui">Download</b> on the Home ribbon ▸ <b class="ui">Yes</b> ▸ wait for <i>Download complete</i> ▸ <b class="ui">Close</b>.
+    <span class="expect"><code>MTR-102</code> is saved and running in <code>CTLR</code>; its blue download triangle in Explorer disappears.</span></li>
+  <li><span class="sid">7009-6a-8</span>Launch <b class="ui">DeltaV Operate (Configure)</b> (from the Explorer toolbar or top display bar) and double-click <b class="ui">Pictures ▸ Tank101</b> in the System Tree to open it.</li>
+  <li><span class="sid">7009-6a-9</span>Click <b class="ui">Datalink Stamper</b> (<span class="mono">ABC/100</span>) on <b class="ui">DeltaV_ToolBox</b>, enter Source <code>DVSYS.MTR-102/ALARMS[1].A_LAALM</code> (leave Data Entry = <i>None</i>), click <b class="ui">OK</b>, and click near the pump location on <code>Tank101</code> to stamp it. With that datalink selected, click <b class="ui">Visibility Expert</b> (👁) on <b class="ui">DeltaV_ToolBox</b>, enter Data Source <code>MTR-102/ALARMS[1].F_LAALM</code>, choose operator <code>&gt;</code> and value <code>0</code>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-6a-10</span>In the System Tree expand <b class="ui">Dynamo Sets</b>, expand (or double-click) <b class="ui">PumpsAnim</b>, and drag <b class="ui">PumpAnimC1</b> onto <code>Tank101</code> at the bottom discharge line of the tank.
+    <span class="expect">The pump dynamo appears on <code>Tank101</code> and the <b class="ui">Pump Dynamo</b> dialog box opens automatically.</span></li>
+  <li><span class="sid">7009-6a-11</span>In the <b class="ui">Pump Dynamo</b> dialog box, check <b class="ui">Animate Pump Color</b> or click <b class="ui">Color...</b>.
+    <span class="expect">The <b class="ui">Color By</b> dialog box opens.</span></li>
+  <li><span class="sid">7009-6a-12</span>In <b class="ui">Color By</b>, configure:
+    <ul>
+      <li><b class="ui">Data Source:</b> <code>MTR-102/DC1/PV_D.F_CV</code></li>
+      <li><b class="ui">Color By:</b> <code>Current Value</code></li>
+      <li><b class="ui">Color Threshold:</b> <code>Exact Match</code></li>
+      <li>Row 1 — <b class="ui">Value:</b> <code>0</code>, <b class="ui">Color:</b> <code>Shades of Silver Theme – Blank1</code></li>
+      <li>Row 2 — <b class="ui">Value:</b> <code>1</code>, <b class="ui">Color:</b> <code>Shades of Silver Theme – UDF112</code></li>
+    </ul>
+    Click <b class="ui">OK</b> on <b class="ui">Color By</b>, then click <b class="ui">OK</b> on <b class="ui">Pump Dynamo</b>.</li>
+  <li><span class="sid">7009-6a-13</span>With the <code>PumpAnimC1</code> dynamo still selected on <code>Tank101</code>, click <b class="ui">Faceplate Expert</b> (🎛) on <b class="ui">DeltaV_ToolBox</b>. Verify/set <b class="ui">MODULE</b> to <code>DVSYS.MTR-102</code> and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-6a-15</span>Click <b class="ui">Save</b> (💾) on the Operate button bar (or <b class="ui">File ▸ Save</b>) to save <code>Tank101.grf</code>.</li>
+  <li><span class="sid">7009-6a-16</span>Switch to <b class="ui">DeltaV Operate (Run)</b> (<b class="ui">WorkSpace ▸ Switch to Run</b> or press <code>Ctrl+W</code>).</li>
+  <li><span class="sid">7009-6a-17</span>Energize (open) <code>XV-101</code> by clicking its <code>XV-101/DO1/SP_D</code> datalink, selecting <code>1</code> (Active), and clicking <b class="ui">Apply Command</b>.
+    <span class="expect"><code>XV-101/DI1/PV_D</code> confirms <code>1</code> (open), clearing <code>CND1</code>.</span></li>
+  <li><span class="sid">7009-6a-18</span>Fill <code>Tank101</code> to <code>500</code> gallons by clicking the <code>LEVEL-101/CAS_SP</code> datalink, entering <code>500</code>, and clicking <b class="ui">Apply Value</b>.
+    <span class="expect"><code>LI-101/AI1/PV</code> rises to <code>500.00 gal</code> and the tank fill bar reaches 50%, clearing <code>CND2</code>.</span></li>
+  <li><span class="sid">7009-6a-19</span>Click the <code>PumpAnimC1</code> dynamo on <code>Tank101</code> to open the <code>MTR-102</code> faceplate. If <code>MTR-102</code> latched during download while the tank was empty, click <b class="ui">RESET (RESET_D)</b> first. Then click <b class="ui">START</b> (and optionally test <b class="ui">STOP</b> and <b class="ui">START</b> again).
+    <span class="expect"><code>MTR-102</code> transitions to <code>RUNNING</code> (Confirmed Active), <code>ZX-2</code> drives <code>XI-2 = 1</code>, and the pump dynamo turns green (<code>UDF112</code>) with a spinning impeller.</span></li>
+  <li><span class="sid">7009-6a-20</span>While <code>MTR-102</code> is <code>RUNNING</code>, de-energize (close) <code>XV-101</code> (set <code>XV-101/DO1/SP_D</code> to <code>0</code>).
+    <span class="expect"><code>CND1</code> immediately becomes True, tripping <code>MTR-102</code> to <code>STOPPED</code> (<code>SHUTDOWN</code> / <code>LOCKED</code>). <code>SP Track</code> resets <code>SP_D</code> to <code>STOP</code>, and the Event Journal records <code>first out CND1: XV-101 is closed</code>.</span></li>
+  <li><span class="sid">7009-6a-21</span>Re-open <code>XV-101</code> (<code>1</code>), click <b class="ui">RESET (RESET_D)</b> on the <code>MTR-102</code> faceplate, and click <b class="ui">START</b> so <code>MTR-102</code> is running again. Now set <code>LEVEL-101/CAS_SP</code> to <code>10</code> gallons and watch for 4 seconds.
+    <span class="expect">For the first ~3.9 seconds <code>MTR-102</code> keeps running while <code>CND2</code> times its duration; at <b>4.0 seconds</b> <code>CND2</code> trips <code>MTR-102</code> to <code>STOPPED</code> (<code>SHUTDOWN</code>) and records <code>first out CND2: Tank101 level is &lt;50</code>.</span></li>
+</ol>
+
+<h3 data-toc="Optional Workshop: XV-OPTION">Optional Workshop: XV-OPTION (pp 256 to 257)</h3>
+<p>In this engineering challenge you build a two-way normally-closed valve module named <code>XV-OPTION</code> controlled by a <code>DC</code> block whose operator commands read <b>Hold (0)</b> / <b>Flush (1)</b> and whose feedback states read <b>Holding (0)</b> / <b>Flushing (1)</b>.</p>
+
+<ol class="steps">
+  <li><span class="sid">7009-6b-1</span>In <b class="ui">DeltaV Explorer</b>, expand <b class="ui">Library ▸ ModuleTemplates ▸ Valves-NormallyClosed</b>, drag <b class="ui">VLVNC-11</b> onto <b class="ui">PLANT_AREA_A</b>, and right-click ▸ <b class="ui">Rename</b> it to <code>XV-OPTION</code>.</li>
+  <li><span class="sid">7009-6b-2</span>Expand <b class="ui">System Configuration ▸ Setup</b> and click <b class="ui">Named Sets</b>:
+    <ul>
+      <li>Click <code>vlvnc (System)</code> in the Named Sets table and click <b class="ui">Copy &amp; Paste Named Set...</b>. Enter name <code>XV_OPT_SP</code> and click <b class="ui">OK</b>. In <b class="ui">Named Set Properties: XV_OPT_SP</b>, double-click state <code>0</code> (<code>CLOSE</code>), change Name to <code>Hold</code>, click <b class="ui">OK</b>; double-click state <code>1</code> (<code>OPEN</code>), change Name to <code>Flush</code>, click <b class="ui">OK</b>. Leave states <code>2</code> and <code>255</code> intact so all <b>4 names</b> remain, then click <b class="ui">OK</b>.</li>
+      <li>Click <code>vlvnc-pv (System)</code> and click <b class="ui">Copy &amp; Paste Named Set...</b>. Enter name <code>XV_OPT_PV</code> and click <b class="ui">OK</b>. Rename state <code>0</code> (<code>CLOSED</code>) to <code>Holding</code> and state <code>1</code> (<code>OPEN</code>) to <code>Flushing</code>, then click <b class="ui">OK</b>.</li>
+    </ul>
+    <span class="expect">Two 4-entry custom Named Sets exist: <code>XV_OPT_SP</code> (<code>Hold=0</code>, <code>Flush=1</code>) and <code>XV_OPT_PV</code> (<code>Holding=0</code>, <code>Flushing=1</code>).</span></li>
+  <li><span class="sid">7009-6b-3</span>Configure I/O, bind Named Sets on <code>XV-OPTION</code>, Save, and Download:
+    <ul>
+      <li><b>Traditional I/O path (page 257 diagram):</b> in <b class="ui">DeltaV Explorer ▸ Physical Network ▸ Control Network ▸ CTLR ▸ I/O</b>, enable <b>Card 3 Channel 4</b> (<code>C03/CH04</code>, DI, e.g. tag <code>LSO-OPT</code>) and <b>Card 4 Channel 4</b> (<code>C04/CH04</code>, DO, e.g. tag <code>XV-OPT</code>), then right-click <b class="ui">Control Network ▸ Download ▸ Control Network</b>. Open <code>XV-OPTION</code> in Control Studio, select <code>DC1</code>, set <code>IO_IN_1 = LSO-OPT/FIELD_VAL_D</code> and <code>IO_OUT_1 = XV-OPT/OUT_D</code>. (The training rig jumpers Card 4 Channel 4 directly to Card 3 Channel 4.)</li>
+      <li><b>CHARMs path ("simulate the I/O"):</b> because all physical DI/DO CHARMs on <code>CIOC-33343A</code> are already allocated to <code>XV-101</code> and <code>MTR-102</code>, open <code>XV-OPTION</code> in Control Studio, select <code>DC1</code>, double-click <code>SIMULATE_D</code>, check <b class="ui">Enable simulated I/O confirmation</b>, and click <b class="ui">OK</b>.</li>
+      <li>Still on <code>DC1</code>, double-click <code>SP_D</code> ▸ <b class="ui">Browse...</b> ▸ double-click <code>XV_OPT_SP</code> ▸ <b class="ui">OK</b>. Double-click <code>PV_D</code> ▸ <b class="ui">Browse...</b> ▸ double-click <code>XV_OPT_PV</code> ▸ <b class="ui">OK</b>.</li>
+      <li>Click <b class="ui">Assign To Node</b> (<code>CTLR</code>), click <b class="ui">Save</b> (💾), and click <b class="ui">Download</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>.</li>
+    </ul></li>
+  <li><span class="sid">7009-6b-4</span>Select <code>XV-OPTION</code> in DeltaV Explorer and click <b class="ui">Faceplate</b> (or stamp a <code>Valve12</code> dynamo on <code>Tank101</code> with <b class="ui">Faceplate Expert</b> = <code>DVSYS.XV-OPTION</code> and click it in Run). Click <b class="ui">Flush</b>, wait for feedback to confirm <b>Flushing</b>, then click <b class="ui">Hold</b> and wait for feedback to confirm <b>Holding</b>.
+    <span class="expect">The faceplate displays <code>Flush</code> / <code>Hold</code> command buttons and transitions cleanly between <code>Flushing</code> and <code>Holding</code>.</span></li>
+</ol>
+
+<div class="box stuck"><span class="label">If you get stuck in Module 6</span>
+<ul>
+  <li><b><code>START</code> button on <code>MTR-102</code> faceplate is disabled:</b> check two things: (1) Are both interlocks healthy (<code>XV-101</code> open = 1 AND <code>Tank101</code> level &ge; 50 gal)? (2) Is <code>MTR-102</code> showing <code>LOCKED</code> because <i>Reset required</i> is checked? Click <b class="ui">RESET (RESET_D)</b> on the faceplate first, then <b class="ui">START</b>.</li>
+  <li><b><code>CND1</code> or <code>CND2</code> expression says "Unsupported condition token":</b> make sure external paths start with two slashes inside single quotes: <code>'//XV-101/DI1/PV_D.CV'=0</code> and <code>'//LI-101/AI1/PV.CV'&lt;50</code>.</li>
+  <li><b><code>Faceplate Expert</code> button on <code>DeltaV_ToolBox</code> is greyed out:</b> click the <code>PumpAnimC1</code> dynamo on <code>Tank101</code> first so it has selection handles, then click <b class="ui">Faceplate Expert</b> (🎛).</li>
+  <li><b><code>XV-OPTION</code> rejects your custom Named Set:</b> a <code>DC</code> block Named Set must contain <b>4 entries</b> (values <code>0</code>, <code>1</code>, <code>2</code>, and <code>255</code>) with states <code>0</code> and <code>1</code> marked <i>Visible</i> (and <i>User Selectable</i> for <code>SP_D</code>). Use <b class="ui">Copy &amp; Paste Named Set...</b> on <code>vlvnc</code> / <code>vlvnc-pv</code> so the two unused slots (<code>2</code> and <code>255</code>) are preserved automatically.</li>
+</ul></div>
+
+<h3 data-toc="Module 6 self-check">Self-check</h3>
+<div class="qa"><ol>
+  <li>Where in DeltaV Explorer do you find the pre-configured two-state motor templates, and what does the <code>-11</code> in <code>MTR-11_ILOCK</code> signify?</li>
+  <li>In <code>STATE_MASKS Properties</code>, what do an empty box, a check mark, a solid filled square, and a grayed-out box each mean?</li>
+  <li>Why must a custom Named Set created for a two-state <code>DC</code> block still contain 4 named states instead of only 2?</li>
+  <li>What happens if <code>SP Track</code> is left <i>unchecked</i> on a motor with an interlock, and why is that dangerous?</li>
+  <li>What is the difference between the <code>Trip</code> option in <code>DEVICE_OPTS</code> and wiring a condition into <code>INTERLOCK_D</code>?</li>
+  <li>In <code>MTR-102</code>, why does <code>CND2</code> (<code>'//LI-101/AI1/PV.CV'&lt;50</code>) use a 4-second <code>TIME_DURATION</code> while <code>CND1</code> (<code>'//XV-101/DI1/PV_D.CV'=0</code>) uses 0 seconds?</li>
+  <li>What roles do the <code>BFI</code> and <code>OR</code> blocks play in the <code>MTR-11_ILOCK</code> template?</li>
+  <li>Why do we pick <i>Exact Match</i> rather than <i>Range</i> in <code>Color By</code> when animating <code>PumpAnimC1</code> from <code>MTR-102/DC1/PV_D.F_CV</code>?</li>
+</ol></div>
+<div class="answers"><b>Answers</b><ol>
+  <li>Under <b>Library ▸ ModuleTemplates ▸ Motors-2State</b>. The suffix <code>-11</code> means <b>1</b> Discrete Output (DO) and <b>1</b> Discrete Input (DI); <code>_ILOCK</code> adds the Condition/BFI/OR/NOT interlock blocks.</li>
+  <li>Empty = <code>0</code> on the I/O channel; Check mark = <code>1</code> on the I/O channel; Solid filled square = value not used / ignored; Grayed out = state or channel not available.</li>
+  <li>Because the <code>DC</code> block structure expects 4 state slots: <code>0</code> (Passive), <code>1</code> (Active 1), <code>2</code> (Active 2, marked not visible / not selectable on 2-state devices), and <code>255</code> (Undefined).</li>
+  <li>Without <code>SP Track</code>, <code>SP_D</code> remains at <code>START</code> during an interlock shutdown, so the motor could automatically restart on its own as soon as the interlock clears (or Reset is clicked) without a new Start command.</li>
+  <li>Normally <code>PERMISSIVE_D</code> only gates starting (<code>Passive → Active</code>) and is ignored once running. Checking <code>Trip</code> makes losing <code>PERMISSIVE_D</code> also shut down an already-running device, whereas <code>INTERLOCK_D</code> always forces immediate shutdown whenever unhealthy.</li>
+  <li>Analog tank level signals bounce with waves and turbulence, so a 4-second debounce prevents nuisance trips while still stopping the pump before suction runs dry. A closed discharge block valve (<code>XV-101 = 0</code>) dead-heads the pump immediately and needs instant shutdown (0 s).</li>
+  <li><code>BFI</code> (Boolean Fan Input) traps the <b>first-out</b> condition that caused a trip so operators know the root cause; <code>OR</code> aggregates condition bypass flags so operators see when any interlock condition is bypassed.</li>
+  <li><code>PV_D.F_CV</code> is a discrete Named Set integer (<code>0</code> = Stopped, <code>1</code> = Running), so matching exact values <code>0</code> (<code>Blank1</code>) and <code>1</code> (<code>UDF112</code>) guarantees unambiguous discrete state indication.</li>
+</ol></div>
