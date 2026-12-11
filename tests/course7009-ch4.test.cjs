@@ -516,6 +516,27 @@ test('Module 4 Workshops 3–5 & Optional Workshops 1–3: full end-to-end verif
   assert.deepEqual(Object.entries(finalVerdicts).filter(([, v]) => v !== 'verified'), [])
 }))
 
+test('LEVEL-101 Module Properties General settings (restoreAfterRestart & downloadBehavior) persist and mark module dirty until saved', () => withCourse7009(() => {
+  setupThroughModule3()
+  assert.equal(C.createBlankModule('LEVEL-101', 'PLANT_AREA_A'), null)
+  assert.equal(A.addLoopBlock('LEVEL-101', 'AO'), null)
+  assert.equal(A.setLoopIo('LEVEL-101', 'IO_OUT', 'LY-1'), null)
+  assert.equal(C.assignToNode('LEVEL-101', 'CTLR'), null)
+  assert.equal(C.saveModule('LEVEL-101'), null)
+  assert.equal(C.downloadModule('LEVEL-101'), null)
+
+  A.propertiesOpened('LEVEL-101')
+  assert.equal(A.setModuleGeneral('LEVEL-101', { restoreAfterRestart: true, downloadBehavior: 'Preserve user-defined and critical block values' }), null)
+  const cm = useDv09Cm.getState().cms['LEVEL-101']
+  assert.equal(cm.restoreAfterRestart, true)
+  assert.equal(cm.downloadBehavior, 'Preserve user-defined and critical block values')
+  assert.equal(C.cmDirty(cm), true, 'Changing General properties marks LEVEL-101 dirty')
+  assert.ok(A.setModuleGeneral('LEVEL-101', { downloadBehavior: 'Invalid Option' }))
+  assert.equal(C.saveModule('LEVEL-101'), null)
+  assert.equal(C.cmDirty(useDv09Cm.getState().cms['LEVEL-101']), false)
+  assert.equal(C.downloadModule('LEVEL-101'), null)
+}))
+
 test('Course 7009 Modules 1–4 step IDs are unique and do not collide with 7016 or DV-09', () => {
   const ids7009 = COURSE_7009.flatMap(m => m.workshops).flatMap(w => w.steps).map(s => s.id)
   assert.equal(new Set(ids7009).size, ids7009.length)

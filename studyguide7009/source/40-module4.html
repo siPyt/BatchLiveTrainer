@@ -132,11 +132,11 @@ At 3 a.m. the operator should not have to search a binder. The recommended actio
   <li><span class="sid">7009-4a-2c</span>Set <b class="ui">SP_HI_LIM</b> = <code>1000</code> and press <b>Enter</b>.</li>
   <li><span class="sid">7009-4a-2d</span>Set <b class="ui">SP_LO_LIM</b> = <code>0</code> and press <b>Enter</b>.</li>
   <li><span class="sid">7009-4a-3</span>Drag <b class="ui">Input Parameter</b> from Special Items onto the diagram. Set <b class="ui">Parameter name</b> = <code>CAS_SP</code> (Floating Point) and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-4a-4</span>Click the <b class="ui">CAS_SP output pin</b>, then click the AO1 <b class="ui">CAS_IN</b> pin.
+  <li><span class="sid">7009-4a-4</span>Click (or drag from) the <b class="ui">CAS_SP output pin</b> to the AO1 <b class="ui">Cas_In</b> pin.
     <span class="expect">A wire joins them.</span></li>
   <li><span class="sid">7009-4a-5</span>Click <b class="ui">Assign To Node</b> ▸ <b class="ui">CTLR</b> ▸ <b class="ui">OK</b>.</li>
   <li><span class="sid">7009-4a-6</span>Click <b class="ui">Properties</b> and look at the General tab, where the partial download behavior lives. Click <b class="ui">OK</b>, then <b class="ui">Save</b>.</li>
-  <li><span class="sid">7009-4a-7</span>Click <b class="ui">Download</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-4a-7</span>Click <b class="ui">Download</b> ▸ <b class="ui">Yes</b> (save first if prompted, then Confirm Download) ▸ <b class="ui">Close</b>.</li>
 </ol>
 
 <h3 data-toc="Workshop: Creating LI-101">Workshop: Creating LI-101 (pp 173 to 175)</h3>
@@ -146,11 +146,11 @@ At 3 a.m. the operator should not have to search a binder. The recommended actio
   <li><span class="sid">7009-4b-3</span>Right-click ▸ <b class="ui">Open ▸ Open with Control Studio</b>.</li>
   <li><span class="sid">7009-4b-3a</span>Select <b class="ui">AI1</b> and set <b class="ui">IO_IN</b> = <code>LT-1</code> (or <code>LT-1C</code>).</li>
   <li><span class="sid">7009-4b-3b</span>Click <b class="ui">OUT_SCALE</b> and set 1000 / 0 / gal, then <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-4b-3c</span>Open <b class="ui">Alarm View</b>. Set <b class="ui">HI_ALM limit</b> = <code>950</code>, press <b>Enter</b>, and tick <b class="ui">HI_ALM enabled</b>.</li>
-  <li><span class="sid">7009-4b-3d</span>Set <b class="ui">LO_ALM limit</b> = <code>100</code>, press <b>Enter</b>, and tick <b class="ui">LO_ALM enabled</b>.</li>
-  <li><span class="sid">7009-4b-3e</span>Click <b class="ui">Assign To Node</b> ▸ CTLR ▸ OK. Then <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> ▸ <b class="ui">Primary control display</b> = <code>TANK101</code> ▸ OK.</li>
+  <li><span class="sid">7009-4b-3c</span>In <b class="ui">Alarm View</b> (or right-click <b class="ui">AI1 ▸ Assign Alarm</b>), set <b class="ui">HI_ALM Limit value</b> = <code>950</code> (press <b>Enter</b>) and <b class="ui">Enable</b> = <code>True</code>.</li>
+  <li><span class="sid">7009-4b-3d</span>Set <b class="ui">LO_ALM Limit value</b> = <code>100</code> (press <b>Enter</b>) and <b class="ui">Enable</b> = <code>True</code> (then click <b class="ui">OK</b> if using Assign Alarm).</li>
+  <li><span class="sid">7009-4b-3e</span>Click <b class="ui">Assign To Node</b> ▸ CTLR ▸ OK. Then <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> ▸ <b class="ui">Primary control</b> = <code>TANK101</code> ▸ OK.</li>
   <li><span class="sid">7009-4b-3f</span>Click <b class="ui">Save</b>.</li>
-  <li><span class="sid">7009-4b-3g</span>Click <b class="ui">Download</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.
+  <li><span class="sid">7009-4b-3g</span>Click <b class="ui">Download</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>.
     <span class="expect">If you see a LOW alarm on LI-101 now, that is expected: LEVEL-101 is still at 0, so the level is below the LO limit of 100.</span></li>
 </ol>
 
@@ -218,7 +218,7 @@ At 3 a.m. the operator should not have to search a binder. The recommended actio
       <li><b>Alarm Help</b> tab: Recommended Action = <code>Set LEVEL-101/SP &lt; HI_ALM limit</code>, Time to respond = <i>Less than 10 minutes</i>, Consequence = <i>Serious</i>.</li>
       <li>Click <b class="ui">OK</b>.</li>
     </ul></li>
-  <li><span class="sid">7009-4f-2</span>Right-click <b class="ui">LI-101</b> ▸ <b class="ui">Download ▸ Control Module...</b> ▸ <b class="ui">Download</b> ▸ <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-4f-2</span>Right-click <b class="ui">LI-101</b> ▸ <b class="ui">Download ▸ Control Module...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>.</li>
   <li><span class="sid">7009-4f-3</span>Right-click the workstation <b class="ui">PROPLUS</b> ▸ <b class="ui">Download ▸ Alarm Help...</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>.</li>
   <li><span class="sid">7009-4f-4</span>In Run set CAS_SP = <code>960</code>. Click the <b>LI-101 tile</b> on the alarm banner to open its faceplate, then click <b class="ui">Alarm Help</b>.</li>
   <li><span class="sid">7009-4f-5</span>Click <b class="ui">Modify Alarm Help</b>, fill in <b class="ui">Edit Probable Cause</b> and <b class="ui">Edit Design Information</b>, then click <b class="ui">Save Alarm Help</b> and <b class="ui">Download Alarm Help</b>.
@@ -235,7 +235,7 @@ At 3 a.m. the operator should not have to search a binder. The recommended actio
       <li>Message Template: for example "Unsafe practice: tank high with outlet closed". Use %P1 only if you also fill in a %P1 parameter path, otherwise it shows "?".</li>
     </ul>
     Click <b class="ui">OK</b>, then <b class="ui">Download Changed Setup Data...</b> ▸ <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-4g-2</span>Open LI-101 in Control Studio ▸ <b class="ui">Alarm View</b> ▸ right-click the HI_ALM row ▸ <b class="ui">New Custom Alarm...</b>. The defaults are already filled in: Condition 1 <code>'//LI-101/AI1/PV' &gt; 900</code>, Condition 2 <code>'//XV-101/DI1/PV_D' = 0</code>, Delay <code>20</code> s. Check them and click <b class="ui">OK</b>, then Save and Download LI-101.</li>
+  <li><span class="sid">7009-4g-2</span>Open LI-101 in Control Studio (click <b class="ui">Close On-Line View</b> first if it is On-Line) ▸ <b class="ui">Alarm View</b> ▸ right-click the alarm table ▸ <b class="ui">New Custom Alarm...</b>. The defaults are already filled in: Condition 1 <code>'//LI-101/AI1/PV' &gt; 900</code>, Condition 2 <code>'//XV-101/DI1/PV_D' = 0</code>, Delay <code>20</code> s. Check them and click <b class="ui">OK</b>, then Save and Download LI-101.</li>
   <li><span class="sid">7009-4g-3</span>In Run, set XV-101 SP_D = <b>NORMAL (0)</b> with Discrete command ▸ Apply Command. Then set CAS_SP = <code>960</code> and wait more than 20 s.
     <span class="expect">An UNSAFE_ALM ADVISORY alarm appears on the banner and in Process History View.</span></li>
 </ol>
@@ -247,7 +247,7 @@ Both conditions can be true for a moment during normal operation, for example wh
 <ol class="steps">
   <li><span class="sid">7009-4h-1</span>Explorer ▸ <b class="ui">CTLR ▸ I/O ▸ C01 ▸ CH05</b> ▸ Properties: enter a description, set Device Tag <code>TT-1</code>, tick <b class="ui">Enabled</b>, and click <b class="ui">OK</b>. With CHARMs, use CHM1-05 instead. CTLR now shows a blue download triangle, so right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>, the same as in Module 2.
     <span class="expect">CH05 shows TT-1 enabled, and no blue triangles remain.</span></li>
-  <li><span class="sid">7009-4h-2</span>Drag the ANALOG template onto PLANT_AREA_A and rename it <code>TI-101</code>. In Control Studio set IO_IN = <code>TT-1</code> and OUT_SCALE = 100 / 0 / <code>degF</code>. In Alarm View set HI_ALM limit <code>80</code> and enabled. Assign to CTLR, Save, Download.</li>
+  <li><span class="sid">7009-4h-2</span>Drag the ANALOG template onto PLANT_AREA_A and rename it <code>TI-101</code>. In Control Studio set IO_IN = <code>TT-1</code> and OUT_SCALE = 100 / 0 / <code>degF</code>. In Alarm View set HI_ALM Limit value <code>80</code> and Enable <code>True</code>. Assign to CTLR, Save, Download (<b class="ui">Yes</b> ▸ <b class="ui">Close</b>).</li>
   <li><span class="sid">7009-4h-3</span>On Tank101 in Configure, stamp <code>DVSYS.TI-101/AI1/PV.F_CV</code> and <code>DVSYS.TI-101/HI_ALM.A_CV</code>, then Save Picture.</li>
   <li><span class="sid">7009-4h-4</span>Set <b class="ui">Current display</b> = <b>Physical Network</b> and expand CTLR ▸ C01 ▸ CH5. Enter <code>90</code> (engineering units, so 90 °F) in <b class="ui">simulated signal</b> and click <b class="ui">Set Simulated Input</b>.
     <span class="expect">TI-101 HI_ALM goes HIGH.</span></li>

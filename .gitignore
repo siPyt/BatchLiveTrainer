@@ -38,6 +38,7 @@ dist-installer/
 
 # Reference PDFs and extracted text (local only, not distributed)
 *.pdf
+!studyguide7009/Course 7009 Study Guide*.pdf
 pdf_*.txt
 pdf_img/
 pdf_extracted/

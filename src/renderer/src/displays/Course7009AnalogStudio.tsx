@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useLibrary } from '../engine/libraryStore'
 import {
@@ -32,9 +32,9 @@ type Dialog =
   | { t: 'msg'; text: string }
 
 const SPECIAL_ITEMS = ['Input Parameter', 'Output Parameter', 'Internal Read Parameter', 'Internal Write Parameter', 'Text Box']
-const CX = 470 // centre of the function block on the diagram canvas
+const CX = 305 // centre of the AO function block on the diagram canvas (fits 400px diagram unclipped)
 const BLOCK_W = 168
-const AO_TOP = 70 // top of the "AO" label; the block starts 15 px lower
+const AO_TOP = 10 // top of the "AO" label; the block starts 15 px lower
 const ROW1_Y = AO_TOP + 15 + 21 + 9 // centre of the first pin row (Cas_In)
 
 export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
@@ -56,6 +56,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
   const [paletteOpen, setPaletteOpen] = useState('IO')
   const [dropping, setDropping] = useState(false)
   const [wiring, setWiring] = useState<string | null>(null)
+  const wireDown = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'block' | 'alarms'; block?: string } | null>(null)
   useEffect(() => { studioOpened(tag) }, [tag])
   useEffect(() => {
@@ -169,8 +170,9 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
   }
   const pinIn = (label: string, pinId: string): JSX.Element =>
     <span className={'in' + (wiring ? ' cs7-wire-target' : '')} data-pin={pinId} role="button" aria-label={`${label} input pin`}
-      onClick={e => { e.stopPropagation(); if (wiring) finishWire(pinId) }}>{label}</span>
-  const aoBlock = ao && <div className="cs7-block-wrap" style={{ top: AO_TOP, left: CX - 150, right: 'auto', width: 300 }}>
+      onMouseUp={e => { if (wiring) { e.stopPropagation(); wireDown.current = null; finishWire(pinId) } }}
+      onClick={e => { e.stopPropagation(); if (wiring) { wireDown.current = null; finishWire(pinId) } }}>{label}</span>
+  const aoBlock = ao && <div className="cs7-block-wrap" style={{ top: AO_TOP, left: CX - 120, right: 'auto', width: 240 }}>
     <div className="cs7-block-type">AO</div>
     <div className={'cs7-block' + (sel === 'AO1' ? ' selected' : '')} data-block="AO1" role="button" aria-label="AO1 function block"
       onClick={e => { e.stopPropagation(); if (!wiring) select('AO1') }} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); select('AO1'); setMenu({ x: e.clientX, y: e.clientY, kind: 'block', block: 'AO1' }) }}>
@@ -182,7 +184,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
     </div>
     {ioLines('IO_OUT', 'OUT')}
   </div>
-  const aiBlock = ai && <div className="cs7-block-wrap" style={{ top: 50 }}>
+  const aiBlock = ai && <div className="cs7-block-wrap" style={{ top: 24 }}>
     <div className="cs7-block-type">AI</div>
     <div className={'cs7-block' + (sel === 'AI1' ? ' selected' : '')} data-block="AI1" role="button" aria-label="AI1 function block"
       onClick={e => { e.stopPropagation(); select('AI1') }} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); select('AI1'); setMenu({ x: e.clientX, y: e.clientY, kind: 'block', block: 'AI1' }) }}>
@@ -195,18 +197,20 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
   </div>
   const paramBoxes = params.map((p, i) => {
     const top = ROW1_Y - 10 + i * 40
-    return <div key={p.name} className={'cs7-param' + (sel === p.name ? ' selected' : '')} style={{ top, left: CX - BLOCK_W / 2 - 230 }} data-param-box={p.name}
+    return <div key={p.name} className={'cs7-param' + (sel === p.name ? ' selected' : '')} style={{ top, left: CX - BLOCK_W / 2 - 200 }} data-param-box={p.name}
       onClick={e => { e.stopPropagation(); select(p.name) }}>
       <span>{p.name}</span>{online && <em>{num(ao?.parameters[p.name]?.value)}</em>}
       <span className={'cs7-param-pin' + (wiring === p.name ? ' on' : '')} data-pin={`${p.name}.OUT`} role="button" aria-label={`${p.name} output pin`}
-        title="Click, then click Cas_In on AO1 to connect"
-        onClick={e => { e.stopPropagation(); if (!online) setWiring(w => (w === p.name ? null : p.name)) }} />
+        title="Drag or click, then click Cas_In on AO1 to connect"
+        onMouseDown={e => { if (!online) { e.stopPropagation(); if (wiring !== p.name) { wireDown.current = p.name; setWiring(p.name) } } }}
+        onMouseUp={e => e.stopPropagation()}
+        onClick={e => { e.stopPropagation(); if (online) return; if (wireDown.current === p.name) { wireDown.current = null; return } setWiring(w => (w === p.name ? null : p.name)) }} />
     </div>
   })
   const wireIdx = wired ? params.findIndex(p => p.name === wired) : -1
-  const wireSvg = ao && wireIdx >= 0 && <svg className="cs7-wires" width={760} height={400} aria-hidden="true">
+  const wireSvg = ao && wireIdx >= 0 && <svg className="cs7-wires" width={420} height={400} aria-hidden="true">
     <defs><marker id="cs7-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#000" /></marker></defs>
-    <polyline data-wire={`${wired}->AO1.CAS_IN`} points={`${CX - BLOCK_W / 2 - 230 + 120},${ROW1_Y + wireIdx * 40} ${CX - BLOCK_W / 2 - 60},${ROW1_Y + wireIdx * 40} ${CX - BLOCK_W / 2 - 60},${ROW1_Y} ${CX - BLOCK_W / 2 - 2},${ROW1_Y}`}
+    <polyline data-wire={`${wired}->AO1.CAS_IN`} points={`${CX - BLOCK_W / 2 - 200 + 120},${ROW1_Y + wireIdx * 40} ${CX - BLOCK_W / 2 - 42},${ROW1_Y + wireIdx * 40} ${CX - BLOCK_W / 2 - 42},${ROW1_Y} ${CX - BLOCK_W / 2 - 2},${ROW1_Y}`}
       fill="none" stroke="#000" strokeWidth={1.2} markerEnd="url(#cs7-arrow)" />
   </svg>
 
@@ -239,7 +243,8 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
         </div>
         <div className="cs7-right">
           <div className="cs7-upper">
-            <div className={'cs7-diagram' + (dropping ? ' over' : '') + (wiring ? ' wiring' : '')} aria-label={`${tag} diagram`} onClick={() => { setWiring(null); select(null) }}
+            <div className={'cs7-diagram' + (dropping ? ' over' : '') + (wiring ? ' wiring' : '')} aria-label={`${tag} diagram`} onClick={() => { wireDown.current = null; setWiring(null); select(null) }}
+              onMouseUp={() => { if (wiring && wireDown.current) { wireDown.current = null; setWiring(null) } }}
               onDragOver={e => { if (e.dataTransfer.types.includes(DND)) { e.preventDefault(); setDropping(true) } }}
               onDragLeave={() => setDropping(false)}
               onDrop={e => { const label = e.dataTransfer.getData(DND); if (label) { e.preventDefault(); dropItem(label) } }}>
@@ -248,7 +253,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
                 {paramBoxes}
                 {aoBlock}
                 {aiBlock}
-                {ai && <div className="cs7-desc" style={{ top: 18 }}>Analog Input monitoring module with alarms</div>}
+                {ai && <div className="cs7-desc" style={{ top: 4 }}>Analog Input monitoring module with alarms</div>}
               </div>
               {wiring && <div className="cs7-wire-hint" role="status">Click Cas_In on AO1 to connect {wiring}</div>}
             </div>
@@ -267,7 +272,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
             </div>
           </div>
           <div className="cs7-alarms" aria-label="Alarm View"
-            onContextMenu={e => { if (!online && ai) { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, kind: 'alarms' }) } }}>
+            onContextMenu={e => { if (ai) { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, kind: 'alarms' }) } }}>
             <table aria-label={`${tag} alarm view`}>
               <thead><tr>{['Alarm', 'Word', 'State', 'Parameter', 'Limit value', 'Enable', 'Inverted', 'Priority', '%P1 parameter', '%P2 parameter',
                 'Functional Classification', 'Alarm Help', 'Alarm Description'].map(h => <th key={h}>{h}</th>)}</tr></thead>
@@ -319,7 +324,7 @@ export function Course7009AnalogStudio({ tag }: { tag: string }): JSX.Element {
       ] }} />}
       {menu?.kind === 'alarms' && <ContextMenu onClose={() => setMenu(null)} menu={{ x: menu.x, y: menu.y, label: 'Alarm View', items: [
         { label: 'New Custom Alarm...', onClick: () => setDialog({ t: 'customAlarm' }),
-          disabled: typeNames.length ? undefined : 'Create and download a custom alarm type in DeltaV Explorer > Setup > Alarm Types first' }
+          disabled: online ? 'Close the On-Line view first' : typeNames.length ? undefined : 'Create and download a custom alarm type in DeltaV Explorer > Setup > Alarm Types first' }
       ] }} />}
 
       {dialog?.t === 'msg' && <W10MessageBox title="DeltaV Control Studio" icon="warning" onClose={() => setDialog(null)}

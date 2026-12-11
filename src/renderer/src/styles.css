@@ -5650,7 +5650,7 @@ dialog.dvum-dialog { min-width: 560px; max-width: 760px; background: #d4d0c8; co
 .cs7-rb:disabled { color: #8d8d8d; }
 .cs7-rb:disabled .rb-glyph { opacity: 0.45; }
 .cs7-main { flex: 1; display: flex; min-height: 0; border-top: 4px solid #f0f0f0; }
-.cs7-left { width: 232px; flex: none; display: flex; flex-direction: column; border-right: 4px solid #f0f0f0; min-height: 0; }
+.cs7-left { width: 224px; flex: none; display: flex; flex-direction: column; border-right: 4px solid #f0f0f0; min-height: 0; }
 .cs7-hier { flex: 1; display: flex; min-height: 0; border: 1px solid #c8c8c8; margin: 4px; }
 .cs7-hier-tree { width: 50%; border-right: 1px solid #c8c8c8; padding: 6px 4px; overflow: auto; }
 .cs7-hier-list { flex: 1; padding: 4px; overflow: auto; }
@@ -5676,7 +5676,7 @@ dialog.dvum-dialog { min-width: 560px; max-width: 760px; background: #d4d0c8; co
 .cs7-upper { flex: 1; display: flex; min-height: 0; }
 .cs7-diagram { flex: 1; position: relative; overflow: auto; border: 1px solid #c8c8c8; margin: 4px 4px 0; background: #fff; }
 .cs7-diagram.over { outline: 2px dashed #1979ca; outline-offset: -4px; }
-.cs7-canvas { position: relative; width: 760px; height: 680px; margin: 0 auto; transform-origin: top center; }
+.cs7-canvas { position: relative; width: 100%; min-width: 390px; height: 340px; margin: 0 auto; transform-origin: top center; }
 .cs7-desc { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font-size: 13px; }
 .cs7-block-wrap { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; }
 .cs7-block-type { font-size: 12px; margin-bottom: 1px; }
@@ -5692,10 +5692,10 @@ dialog.dvum-dialog { min-width: 560px; max-width: 760px; background: #d4d0c8; co
 .cs7-block .h.tl { left: -4px; top: -4px; } .cs7-block .h.tr { right: -4px; top: -4px; }
 .cs7-block .h.bl { left: -4px; bottom: -4px; } .cs7-block .h.br { right: -4px; bottom: -4px; }
 .cs7-io-text { margin-top: 4px; text-align: center; font-size: 13px; line-height: 17px; }
-.cs7-tips { position: absolute; left: 110px; right: 20px; font-size: 11.5px; line-height: 15px; }
+.cs7-tips { position: absolute; left: 28px; right: 20px; font-size: 11.5px; line-height: 15px; }
 .cs7-tips p { margin: 0 0 8px; }
 .cs7-tips ol { margin: 0; padding-left: 18px; }
-.cs7-palette { width: 300px; flex: none; overflow: auto; border: 1px solid #c8c8c8; margin: 4px 4px 0 0; background: #fff; }
+.cs7-palette { width: 248px; flex: none; overflow: auto; border: 1px solid #c8c8c8; margin: 4px 4px 0 0; background: #fff; }
 .cs7-pal-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 6px; border: 0; border-bottom: 1px solid #d9d9d9; background: linear-gradient(#fafafa, #ececec); color: #000; font: inherit; text-align: left; }
 .cs7-pal-head:disabled { color: #000; }
 .cs7-pal-head.open { background: linear-gradient(#f0f6fd, #dbe8f7); }

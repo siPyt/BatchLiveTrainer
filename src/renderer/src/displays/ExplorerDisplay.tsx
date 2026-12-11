@@ -42,6 +42,7 @@ import { useDv09Cm, renameModule as renameDv09Module, assignToNode, type Dv09Cm 
 import { createFromTemplate } from '../engine/dv09Loops'
 import { Dv09NewModuleDialog, Dv09OperateButtons } from '../components/Dv09ModuleUi'
 import { DownloadDialog as Dv09DownloadDialog } from './Dv09ControlStudio'
+import { DownloadFlow as Course7009DownloadFlow } from './Course7009ControlStudio'
 import { Dv09UploadDialog } from './Dv09UploadDialog'
 import { openOperate } from '../ui/dv09Operate'
 import { RecipesTree, openExecutiveApp } from '../components/ExecutiveUi'
@@ -662,7 +663,9 @@ export function ExplorerDisplay(): JSX.Element {
           download: () => setModuleDownload({ tag: instMenu.tag, controller: libraryAssignments[instMenu.tag] })
         }) }} />}
       {moduleDownload && <ControllerDownloadDialog controller={moduleDownload.controller} tag={moduleDownload.tag} onClose={() => setModuleDownload(null)} />}
-      {dv09Download && <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />}
+      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.blocks.every(b => b.type === 'AO' || b.type === 'AI'))
+        ? <Course7009DownloadFlow tag={dv09Download} onClose={() => setDv09Download(null)} />
+        : <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />)}
       {dv09Upload && <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />}
 
       {/* Course 7009 (slide 112, Step 4): a module's right-click menu cascades like the Module 2 menus: Open ▸ Open with Control Studio.
