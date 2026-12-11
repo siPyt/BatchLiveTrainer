@@ -30,6 +30,7 @@ import { deviceInterlockSignal, devicePermissiveSignal } from '../engine/simulat
 import { deviceDescriptorCommandError, deviceDescriptorLabel } from '../engine/deviceDescriptors'
 import { NewControlModuleDialog } from './ExplorerDisplay'
 import { Dv09ControlStudio } from './Dv09ControlStudio'
+import { Course7009ControlStudio } from './Course7009ControlStudio'
 import { Dv09SfcStudio } from './Dv09SfcStudio'
 import { Dv09StudioNewDialog } from '../components/Dv09SfcUi'
 import { useDv09Cm } from '../engine/dv09Cm'
@@ -55,9 +56,13 @@ export function ControlStudioDisplay(): JSX.Element {
   useEffect(() => { useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Control Studio', 'DeltaV Control Studio launched') }, [])
   const studioTag = useUi((s) => s.studioTag)
   const managed = useDv09Cm(s => !!studioTag && !!s.cms[studioTag])
-  const loop = useDv09Cm(s => !!studioTag && isLoopCm(s.cms[studioTag])); const dv09 = isOperateCourse(useUi(s => s.course))
+  const loop = useDv09Cm(s => !!studioTag && isLoopCm(s.cms[studioTag])); const course = useUi(s => s.course); const dv09 = isOperateCourse(course)
   const sfcModule = useStore(s => !!studioTag && !!s.sfcs[studioTag])
   const openObject = useStore(s => !!studioTag && !!s.modules[studioTag])
+  // Course 7009 Module 3: the DISCRETE-template module (XV-101) opens in the Control Studio screens of the course slides.
+  const discreteTemplate = useDv09Cm(s => !!studioTag && s.cms[studioTag]?.template === 'DISCRETE')
+  const course7009Discrete = discreteTemplate && course === '7009'
+  if (course7009Discrete && studioTag) return <Course7009ControlStudio key={studioTag} tag={studioTag} />
   // Course DV-09 chapter 7: a control module SFC (SFC-T101) opens in the SFC editor of Control Studio.
   if (dv09 && sfcModule && studioTag) return <Dv09SfcStudio key={studioTag} name={studioTag} />
   if (managed && studioTag && loop) return <Dv09LoopStudio key={studioTag} tag={studioTag} />

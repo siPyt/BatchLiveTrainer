@@ -1075,7 +1075,8 @@ WHERE WE LEFT OFF (2026-10-26, end of day):
 - Tests: npm test = 780/781 (dv09-audit needs pdf_om.txt); npm run test:course6 = 8/8; typecheck and build clean.
 - Tooling note: when screenshotting through the VS Code browser tab, the viewport is tiny; use a separate headless
   browser against the Vite preview (npx vite --config bl-preview.vite.config.mjs) with its own profile.
-
+
+
 Session of 2026-10-27 (student working Chapter 6 by hand, slide 6-16 Step 7 - INITIALIZE_EQUIP actions):
  - Student questions answered (no code change): item J (start BLEND_TIMER) is an N-qualifier action
    '/BLEND_TIMER/START.CV' := 1;  the confirm comparison ('...A_PV.CV' = '...') belongs in the Confirm field, NOT in the
@@ -1510,6 +1511,15 @@ WHERE WE LEFT OFF (2026-10-20, superseded):
 
 9. POSSIBLE FUTURE ACTIONS (not started; on hold by user decision, 2026-10-29)
 -----------------------------------------------------------------------------
+- CLASS 7009 SCREENS THAT COULD COME TO 7016 (added 2026-12-11; the student may port some later). Class 7009 now has
+  DeltaV-looking screens, all gated to Class 7009 only: Windows-style message boxes for every app message
+  (components/AppNotices.tsx + components/W10Dialogs.tsx), cascading right-click menus in DeltaV Explorer (ContextMenu
+  with submenu items from components/LibraryExplorer.tsx), and a Control Studio drawn from the 7009 slides
+  (displays/Course7009ControlStudio.tsx: ribbon, parameter Properties / Parameter Filtering dialogs, diagram blocks,
+  Alarm View). They run on the DV-09/7009 module engine (engine/dv09Cm.ts), NOT on the 7016 saved-lifecycle engine, so
+  a port means copying the look and re-pointing the engine calls. Before porting read COURSE-7009-PROGRESS.txt section
+  11 "NOTES FOR PORTING CLASS 7009 SCREENS TO CLASS 7016" (where each piece lives, its gate, its dependencies, what to
+  change for 7016, and how to test).
 - Shared kernel for BatchLive and BatchLiveTrainer. Idea: BatchLive adopts this project as its kernel so it gets the
   Trainer's look and functionality while keeping its own screens (Overview, Area, Batch, Pharma diagrams, Photo
   plant, Process Waste diagram, Feed reactor, Plant navigation overview).

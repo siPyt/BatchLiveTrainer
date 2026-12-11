@@ -5615,3 +5615,130 @@ dialog.dvum-dialog { min-width: 560px; max-width: 760px; background: #d4d0c8; co
 .dvum-btn:active:not(:disabled) { border-color: #404040 #fff #fff #404040; }
 .dvum-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 6px 6px; }
 .dvum-note { color: #000; font-size: 11px; margin: 4px 0 0; }
+
+/* ===== Course 7009 Module 3: Control Studio of the XV-101 workshop (slides 113 and 135) ===== */
+.display.studio.cs7 { background: #fff; color: #000; font: 12px 'Segoe UI', Tahoma, sans-serif; overflow: hidden; min-height: 0; }
+.cs7-titlebar { display: flex; align-items: center; height: 30px; background: #fff; border-bottom: 1px solid #e3e3e3; flex: none; }
+.cs7-qat { display: flex; align-items: center; gap: 2px; padding-left: 6px; }
+.cs7-qat button { width: 22px; height: 22px; padding: 0; border: 1px solid transparent; background: none; color: #444; font: inherit; display: grid; place-items: center; }
+.cs7-qat button:hover:not(:disabled) { background: #e5f1fb; border-color: #cce4f7; }
+.cs7-qat button:disabled { opacity: 0.45; }
+.cs7-appicon { position: relative; display: inline-block; width: 18px; height: 16px; margin-right: 4px; flex: none; }
+.cs7-appicon i { position: absolute; width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); }
+.cs7-appicon i:nth-child(1) { left: 0; top: 0; background: #d23b2e; }
+.cs7-appicon i:nth-child(2) { left: 8px; top: 1px; background: #3fae3a; }
+.cs7-appicon i:nth-child(3) { left: 4px; top: 7px; background: #2f5fd0; }
+.cs7-appicon.small { transform: scale(0.85); }
+.cs7-title { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs7-winctl { display: flex; align-self: stretch; }
+.cs7-winctl > span, .cs7-winctl > button { width: 44px; display: grid; place-items: center; color: #333; border: 0; background: none; font: inherit; }
+.cs7-winctl > button:hover { background: #e81123; color: #fff; }
+.cs7-tabs { display: flex; align-items: flex-end; height: 24px; background: #fff; flex: none; padding-left: 6px; }
+.cs7-tabs button { height: 24px; padding: 0 22px; border: 1px solid transparent; border-bottom: 0; background: none; color: #333; font: inherit; }
+.cs7-tabs button.on { background: #f5f6f7; border-color: #dadbdc; color: #1f63b5; }
+.cs7-tabs button.cs7-file { background: #1979ca; color: #fff; padding: 0 16px; opacity: 1; }
+.cs7-help { margin-left: auto; margin-right: 10px; margin-bottom: 4px; width: 15px; height: 15px; border-radius: 50%; background: #1979ca; color: #fff; font-weight: 700; font-size: 10px; display: grid; place-items: center; }
+.cs7-ribbon { display: flex; align-items: stretch; height: 96px; background: #f5f6f7; border-top: 1px solid #dadbdc; border-bottom: 1px solid #dadbdc; flex: none; overflow-x: auto; overflow-y: hidden; }
+.cs7-rgroup { display: flex; flex-direction: column; border-right: 1px solid #e2e3e4; padding: 2px 3px 0; }
+.cs7-rgroup-body { display: flex; align-items: flex-start; gap: 1px; flex: 1; }
+.cs7-rgroup-label { text-align: center; color: #444; padding: 1px 0 3px; white-space: nowrap; }
+.cs7-rstack { display: flex; flex-direction: column; gap: 1px; }
+.cs7-rb { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; max-width: 86px; padding: 2px 4px; border: 1px solid transparent; background: none; color: #222; font: inherit; line-height: 13px; text-align: center; }
+.cs7-rb.small { flex-direction: row; max-width: none; gap: 4px; padding: 1px 4px; text-align: left; white-space: nowrap; }
+.cs7-rb:hover:not(:disabled) { background: #e5f1fb; border-color: #cce4f7; }
+.cs7-rb.active { background: #1979ca; color: #fff; border-color: #1979ca; }
+.cs7-rb:disabled { color: #8d8d8d; }
+.cs7-rb:disabled .rb-glyph { opacity: 0.45; }
+.cs7-main { flex: 1; display: flex; min-height: 0; border-top: 4px solid #f0f0f0; }
+.cs7-left { width: 232px; flex: none; display: flex; flex-direction: column; border-right: 4px solid #f0f0f0; min-height: 0; }
+.cs7-hier { flex: 1; display: flex; min-height: 0; border: 1px solid #c8c8c8; margin: 4px; }
+.cs7-hier-tree { width: 50%; border-right: 1px solid #c8c8c8; padding: 6px 4px; overflow: auto; }
+.cs7-hier-list { flex: 1; padding: 4px; overflow: auto; }
+.cs7-node { display: flex; align-items: center; gap: 4px; padding: 1px 3px; border: 1px solid transparent; background: none; color: #000; font: inherit; white-space: nowrap; }
+.cs7-node.on { background: #cce8ff; border-color: #99d1ff; }
+.cs7-params { flex: 1; display: flex; flex-direction: column; min-height: 0; border: 1px solid #c8c8c8; margin: 0 4px 4px; }
+.cs7-filterbar { display: flex; align-items: center; gap: 3px; padding: 6px 6px 4px; cursor: default; user-select: none; }
+.cs7-filterbar > span { margin-right: 3px; }
+.cs7-filterbar > i { width: 12px; height: 12px; border: 1px solid #333; background: #fff; }
+.cs7-filterbar > i.on { background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11'><path d='M1.6 5.6 L4.3 8.3 L9.4 2.6' fill='none' stroke='%23000' stroke-width='1.5'/></svg>") no-repeat center; }
+.cs7-filterbar > b { width: 6px; }
+.cs7-ptabs { display: flex; gap: 0; padding: 0 4px; border-bottom: 1px solid #d9d9d9; }
+.cs7-ptabs span { padding: 2px 6px; border: 1px solid transparent; border-bottom: 0; color: #444; }
+.cs7-ptabs span.on { background: #fff; border-color: #d9d9d9; color: #000; margin-bottom: -1px; }
+.cs7-ptable { flex: 1; overflow: auto; margin: 4px; border: 1px solid #c8c8c8; }
+.cs7-ptable table, .cs7-alarms table { width: 100%; border-collapse: collapse; }
+.cs7-ptable th, .cs7-alarms th { position: sticky; top: 0; background: #fff; font-weight: 400; text-align: left; padding: 3px 6px; border-right: 1px solid #e5e5e5; border-bottom: 1px solid #e5e5e5; white-space: nowrap; }
+.cs7-ptable td, .cs7-alarms td { height: 20px; padding: 0 6px; border-right: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.cs7-ptable td:first-child { padding-left: 18px; }
+.cs7-ptable tr.on td { background: #cce8ff; }
+.cs7-ptable tbody tr:not(.pad):hover td { background: #e5f3ff; }
+.cs7-right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cs7-upper { flex: 1; display: flex; min-height: 0; }
+.cs7-diagram { flex: 1; position: relative; overflow: auto; border: 1px solid #c8c8c8; margin: 4px 4px 0; background: #fff; }
+.cs7-diagram.over { outline: 2px dashed #1979ca; outline-offset: -4px; }
+.cs7-canvas { position: relative; width: 760px; height: 680px; margin: 0 auto; transform-origin: top center; }
+.cs7-desc { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font-size: 13px; }
+.cs7-block-wrap { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; }
+.cs7-block-type { font-size: 12px; margin-bottom: 1px; }
+.cs7-block { position: relative; width: 168px; background: #fff; border: 1px solid #555; box-shadow: 1px 1px 0 #999; cursor: default; }
+.cs7-block-title { display: flex; justify-content: center; align-items: center; position: relative; height: 20px; border-bottom: 1px solid #aaa; font-size: 12px; }
+.cs7-block-title .cs7-bicon { position: absolute; right: 2px; top: 2px; }
+.cs7-pins { position: relative; display: flex; justify-content: space-between; padding: 4px 6px; font-size: 9.5px; }
+.cs7-pins .in::before { content: ''; display: inline-block; width: 6px; height: 6px; border: 1px solid #888; margin-right: 3px; vertical-align: middle; }
+.cs7-pins .out::after { content: ''; display: inline-block; width: 6px; height: 6px; border: 1px solid #888; margin-left: 3px; vertical-align: middle; }
+.cs7-pins em { position: absolute; right: -18px; top: 2px; font-style: normal; font-size: 12px; color: #000; }
+.cs7-block-foot { border-top: 1px solid #aaa; text-align: right; padding: 1px 6px; font-size: 11px; }
+.cs7-block .h { position: absolute; width: 6px; height: 6px; background: #000; }
+.cs7-block .h.tl { left: -4px; top: -4px; } .cs7-block .h.tr { right: -4px; top: -4px; }
+.cs7-block .h.bl { left: -4px; bottom: -4px; } .cs7-block .h.br { right: -4px; bottom: -4px; }
+.cs7-io-text { margin-top: 4px; text-align: center; font-size: 13px; line-height: 17px; }
+.cs7-tips { position: absolute; left: 110px; right: 20px; font-size: 11.5px; line-height: 15px; }
+.cs7-tips p { margin: 0 0 8px; }
+.cs7-tips ol { margin: 0; padding-left: 18px; }
+.cs7-palette { width: 300px; flex: none; overflow: auto; border: 1px solid #c8c8c8; margin: 4px 4px 0 0; background: #fff; }
+.cs7-pal-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 6px; border: 0; border-bottom: 1px solid #d9d9d9; background: linear-gradient(#fafafa, #ececec); color: #000; font: inherit; text-align: left; }
+.cs7-pal-head:disabled { color: #000; }
+.cs7-pal-head.open { background: linear-gradient(#f0f6fd, #dbe8f7); }
+.cs7-pal-ico { width: 14px; height: 14px; border-radius: 50%; background: #2a6fc6; color: #fff; font-size: 10px; display: grid; place-items: center; }
+.cs7-pal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 2px; padding: 6px 4px 10px; background: #e7ecf8; }
+.cs7-pal-item { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 11px; line-height: 13px; padding: 2px; cursor: grab; border: 1px solid transparent; }
+.cs7-pal-item:hover { background: #fff; border-color: #cce4f7; }
+.cs7-alarms { height: 96px; flex: none; overflow: auto; border: 1px solid #c8c8c8; margin: 4px; }
+.cs7-alarms td.trunc { max-width: 40px; }
+.cs7-alarms select { height: 18px; font: inherit; border: 1px solid #adadad; background: #fff; }
+.cs7-bell { margin-right: 3px; font-size: 11px; }
+.cs7-status { display: flex; align-items: center; gap: 10px; height: 22px; padding: 0 10px; background: #2b7bd3; color: #fff; flex: none; }
+.cs7-status-r { margin-left: auto; }
+.cs7-status button { border: 0; background: none; color: #fff; font: inherit; padding: 0 2px; }
+.cs7-slider { position: relative; width: 100px; height: 2px; background: #cfe0f5; }
+.cs7-slider i { position: absolute; top: -5px; width: 4px; height: 12px; background: #fff; transform: translateX(-2px); }
+/* Parameter properties sheets (slides 245, 269), Parameter Filtering, module properties */
+dialog.w10-sheet.cs7-psheet { width: 320px; top: 8vh; overflow-x: hidden; }
+.cs7-ps-top { display: flex; gap: 12px; }
+.cs7-ps-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; color: #6d6d6d; }
+.cs7-ps-fields label { display: flex; flex-direction: column; gap: 2px; }
+.cs7-ps-fields label.w10-check { flex-direction: row; margin: 4px 0 0; }
+.cs7-ps-fields input, .cs7-ps-fields select { width: 100%; }
+dialog.w10-sheet .cs7-ps-fields input:disabled { background: #f0f0f0; color: #6d6d6d; border-color: #cccccc; }
+.cs7-ps-buttons { display: flex; flex-direction: column; gap: 7px; }
+.cs7-ps-props { margin: 14px 0 0; padding: 4px 10px 10px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.cs7-ps-props legend { margin-left: -4px; }
+.cs7-ps-path { display: flex; flex-direction: column; gap: 3px; }
+.cs7-ps-path .w10-row { gap: 8px; }
+.cs7-permitted { margin: 0; padding: 2px 10px 8px; min-height: 0; }
+.cs7-permitted legend { margin-left: -4px; }
+.cs7-perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; padding-top: 4px; }
+.cs7-mode-row { display: flex; gap: 12px; }
+.cs7-mode-row label, .cs7-mode-target { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.cs7-mode-target { max-width: 135px; }
+dialog.w10-sheet.cs7-filter { width: 330px; top: 20vh; }
+.cs7-filter-body { display: flex; gap: 12px; }
+.cs7-filter-groups { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.cs7-filter-groups .w10-group { margin: 0; padding: 4px 10px 10px; min-height: 0; }
+.cs7-filter-groups legend { margin-left: -4px; }
+dialog.w10-sheet.cs7-mprops { width: 420px; top: 8vh; }
+.cs7-mprops-page { min-height: 250px; }
+.cs7-mprops-checks { display: flex; gap: 18px; }
+.cs7-lookin-dev { flex: 1; display: flex; gap: 4px; margin-right: 19px; }
+.cs7-lookin-dev input { flex: 1; }
+.w10-btn.cs7-up { min-width: 26px; padding: 0; }

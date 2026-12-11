@@ -52,6 +52,7 @@ import { useBatchUi } from '../ui/batchUi'
 import { vcMenuItems } from '../components/VersionControlUi'
 import { useDownloadPending } from '../components/useDownloadPending'
 import { askConfirm } from '../components/AppNotices'
+import { W10ErrorBox } from '../components/W10Dialogs'
 
 /** Delete a control or equipment module; assigned modules must have their controller assignment deleted first (course p5-29). */
 function deleteCourse(tag: string): void {
@@ -170,6 +171,7 @@ export function ExplorerDisplay(): JSX.Element {
   const sims = useLibrary(s => s.sims)
   const hardwareControllers = useStore(s => s.hardware.controllers)
   const course = useUi(s => s.course)
+  const [menuError, setMenuError] = useState<string | null>(null)
   const dv09 = isOperateCourse(course)
   const course7009 = course === '7009'
   const dv09Cms = useDv09Cm(s => s.cms)
@@ -663,7 +665,20 @@ export function ExplorerDisplay(): JSX.Element {
       {dv09Download && <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />}
       {dv09Upload && <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />}
 
-      {menu && (
+      {/* Course 7009 (slide 112, Step 4): a module's right-click menu cascades like the Module 2 menus: Open ▸ Open with Control Studio.
+          Other classes still use the inline menu below; porting notes for 7016: COURSE-7009-PROGRESS.txt section 11 D. */}
+      {menu && course === '7009' && menu.kind === 'module' && dv09Cms[menu.target] && <ContextMenu onClose={() => setMenu(null)} menu={{
+        x: menu.x, y: menu.y, label: menu.target, items: [
+          { label: 'Open', submenu: [{ label: 'Open with Control Studio', onClick: () => openStudio(menu.target) }] },
+          { label: 'Rename', onClick: () => setRenamingModule({ tag: menu.target, value: menu.target }) },
+          { label: 'Assign to', submenu: Object.values(hardwareControllers).filter(c => c.commissioned).map(c => ({ label: c.tag, onClick: () => { const e = assignToNode(menu.target, c.tag); if (e) setMenuError(e) } })),
+            disabled: Object.values(hardwareControllers).some(c => c.commissioned) ? undefined : 'Commission a controller first' },
+          { label: 'Download', submenu: [{ label: 'Control Module...', onClick: () => setDv09Download(menu.target),
+            disabled: libraryAssignments[menu.target] ? undefined : 'Assign the module to a controller first' }] },
+          ...(modules[menu.target]?.type === 'PID' ? [{ label: 'Upload...', onClick: () => setDv09Upload(menu.target) }] : [])
+        ] }} />}
+      {menuError && <W10ErrorBox error={menuError} onClose={() => setMenuError(null)} />}
+      {menu && !(course === '7009' && menu.kind === 'module' && dv09Cms[menu.target]) && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {menu.kind === 'namedSets' ? (
             <>

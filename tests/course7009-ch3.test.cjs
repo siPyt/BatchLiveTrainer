@@ -91,17 +91,48 @@ const verdicts = () => Object.fromEntries(
   }).map(c => [c.id, c.verdict])
 )
 
+test('Module 3 slide 113 – template copy defaults and the 8 Parameter Filtering groups of Class 7009', () => withCourse7009(() => {
+  setupModule2Traditional()
+  const { tag } = C.createFromTemplate('DISCRETE', 'PLANT_AREA_A')
+  // A second copy also opens with only Common configuration ticked, whatever an earlier module used.
+  assert.equal(C.setFilters(tag, ['Quick Configuration', 'Common Configuration', 'On-line']), null)
+  const second = C.createFromTemplate('DISCRETE', 'PLANT_AREA_A')
+  assert.equal(second.tag, 'DISCRETE1')
+  assert.deepEqual(useDv09Cm.getState().cms.DISCRETE1.filters, ['Common Configuration'])
+  // Every real group is kept (in dialog order); unknown names are dropped.
+  assert.equal(C.setFilters(tag, ['On-line', 'Connectors', 'I/O References', 'Advanced Configuration', 'Common Configuration',
+    'User-defined 2', 'User-defined 1', 'Quick Configuration', 'Bogus']), null)
+  assert.deepEqual(useDv09Cm.getState().cms[tag].filters, [...C.COURSE7009_FILTER_GROUPS])
+  // Only Quick config without Common configuration does not satisfy Steps 5-6.
+  C.renameModule(tag, 'XV-101')
+  C.setFilters('XV-101', ['Quick Configuration'])
+  assert.equal(verdicts()['7009-3a-5'], 'pending')
+  C.setFilters('XV-101', ['Quick Configuration', 'Common Configuration'])
+  assert.equal(verdicts()['7009-3a-5'], 'verified')
+  // Step 8 needs both: enabled alone (limit still 1) or limit 0 alone (still disabled) stays pending.
+  C.setDiscreteAlarm('XV-101', true, true)
+  assert.equal(verdicts()['7009-3a-8'], 'pending')
+  C.setDiscreteAlarm('XV-101', false, false)
+  assert.equal(verdicts()['7009-3a-8'], 'pending')
+  C.setDiscreteAlarm('XV-101', false, true)
+  assert.equal(verdicts()['7009-3a-8'], 'verified')
+}))
+
 test('Module 3 Workshop 1 – Composite XV-101 (DI1 + DO1): DISCRETE template, filters, LSO-1, alarm on 0, DO1 XV-1, Auto, save/download and on-line closed-loop test', () => withCourse7009(() => {
   setupModule2Traditional()
 
   // Initially all Module 3 XV-101 checks are pending
   assert.equal(verdicts()['7009-3a-2'], 'pending')
 
-  // Step 2: Drag DISCRETE template to PLANT_AREA_A (starts with empty filters in Class 7009 so Steps 5-6 are tested)
+  // Step 2: Drag DISCRETE template to PLANT_AREA_A (slide 113: only Common configuration ticked, DISC_ALM disabled at limit 1)
   const created = C.createFromTemplate('DISCRETE', 'PLANT_AREA_A')
   assert.equal(created.tag, 'DISCRETE')
-  assert.deepEqual(useDv09Cm.getState().cms.DISCRETE.filters, [])
+  assert.deepEqual(useDv09Cm.getState().cms.DISCRETE.filters, ['Common Configuration'])
+  assert.equal(M().modules.DISCRETE.alarmOnValue, true)
+  assert.equal(M().modules.DISCRETE.alarms.find(a => a.type === 'HI').enabled, false)
   assert.equal(verdicts()['7009-3a-2'], 'verified')
+  assert.equal(verdicts()['7009-3a-5'], 'pending')
+  assert.equal(verdicts()['7009-3a-8'], 'pending')
   assert.equal(verdicts()['7009-3a-3'], 'pending')
 
   // Step 3: Rename to XV-101

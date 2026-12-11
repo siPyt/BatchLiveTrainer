@@ -47,6 +47,13 @@ export const cmExtensions: {
 } = {}
 
 export const DV09_FILTER_GROUPS = ['Quick Configuration', 'Common Configuration', 'All Parameters'] as const
+/** Course 7009 (DeltaV v15, DeltaV-Configuration.pdf p 28): the 8 boxes of Parameter Filtering. User group: Quick config, User-defined 1,
+ *  User-defined 2; System group: Common configuration, Advanced configuration, I/O References, Connectors, On-line. */
+export const COURSE7009_FILTER_GROUPS = ['Quick Configuration', 'User-defined 1', 'User-defined 2', 'Common Configuration',
+  'Advanced Configuration', 'I/O References', 'Connectors', 'On-line'] as const
+const ALL_FILTER_GROUPS: readonly string[] = [...COURSE7009_FILTER_GROUPS, 'All Parameters']
+/** Course 7009 is the course whose database has an Electronic Marshalling CIOC (install7009Project). */
+const isCourse7009Db = (): boolean => Object.keys(useStore.getState().hardware.ciocs ?? {}).length > 0
 export const DV09_DISCRETE_TEMPLATE = 'DISCRETE'
 
 interface CmState {
@@ -130,13 +137,15 @@ export function createFromTemplate(template: string, area: string): { tag: strin
   if (!s.createModule({ tag, type: 'DI', description: 'Discrete monitoring', area })) return { error: 'The module could not be created (see the Event Journal)' }
   useStore.setState(st => {
     const m = st.modules[tag] as DiscreteInput
-    const alarm = { type: 'HI' as const, label: 'DISCRETE', priority: 'WARNING' as const, enabled: true }
+    // Course 7009 slide 113: the template's DISC_ALM is disabled (Enable False) with Limit value 1; Step 8 enables it on 0.
+    const alarm = { type: 'HI' as const, label: 'DISCRETE', priority: 'WARNING' as const, enabled: !isCourse7009Db() }
     return { modules: { ...st.modules, [tag]: { ...m, downloaded: false, mode: 'AUTO', alarmOnValue: true, alarms: [alarm] } as DiscreteInput }, rev: st.rev + 1 }
   })
-  // The Parameter View filter is a Control Studio setting that stays selected from module to module (in Course 7009 the first module starts empty for Steps 5-6).
-  const isCourse7009 = Object.keys(s.hardware.ciocs ?? {}).length > 0
+  // The Parameter View filter is a Control Studio setting that stays selected from module to module. In Course 7009 the copy
+  // opens with only Common configuration ticked (slide 113), so Steps 5-6 (add Quick config) stay a real action.
+  const isCourse7009 = isCourse7009Db()
   const existingFilters = Object.values(useDv09Cm.getState().cms).find(c => c.filters.length)?.filters
-  const inherited = existingFilters ?? (isCourse7009 ? [] : ['Quick Configuration', 'Common Configuration'])
+  const inherited = isCourse7009 ? ['Common Configuration'] : existingFilters ?? ['Quick Configuration', 'Common Configuration']
   useDv09Cm.setState(st => ({ cms: { ...st.cms, [tag]: { tag, description: 'Discrete monitoring', area, template, blocks: [{ name: 'DI1', type: 'DI' }], filters: inherited } } }))
   log(tag, `Module created from template ${template}`)
   return { tag }
@@ -214,7 +223,8 @@ export const cmNeedsDownload = (cm: Dv09Cm): boolean => cm.deployed !== cmSignat
 
 export function setFilters(tag: string, filters: string[]): string | null {
   if (!useDv09Cm.getState().cms[tag]) return `${tag} is not a module created in DeltaV Explorer`
-  setCms(cms => ({ ...cms, [tag]: { ...cms[tag], filters: DV09_FILTER_GROUPS.filter(g => filters.includes(g)) } }))
+  // DV-09's dialog offers DV09_FILTER_GROUPS only; Course 7009's offers the 8 real groups (COURSE7009_FILTER_GROUPS).
+  setCms(cms => ({ ...cms, [tag]: { ...cms[tag], filters: ALL_FILTER_GROUPS.filter(g => filters.includes(g)) } }))
   return null
 }
 

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { create } from 'zustand'
 import { SimulatorDialog } from './SimulatorDialog'
+import { W10MessageBox } from './W10Dialogs'
+import { useUi } from '../ui/uiStore'
 
 // In-app message boxes. window.alert is routed here (main.tsx) so messages are shown inside BatchLiveTrainer in every
 // host: the desktop app, a normal browser, and embedded/automated browsers that suppress native popups.
@@ -57,9 +59,21 @@ export function NoticeHost(): JSX.Element | null {
   const dismiss = useNotices(s => s.dismiss)
   const answer = useNotices(s => s.answer)
   const answerValue = useNotices(s => s.answerValue)
+  const course = useUi(s => s.course)
   const valueAsk = valueAsks[0]
   if (valueAsk) return <ValuePrompt key={valueAsk.id} ask={valueAsk} onAnswer={v => answerValue(valueAsk.id, v)} />
   const ask = asks[0]
+  // Course 7009: messages look like the Windows message boxes of the DeltaV applications (no app-styled pop-up).
+  // To use this look in another class (e.g. 7016) widen the course test - see COURSE-7009-PROGRESS.txt section 11 E.
+  if (course === '7009' && ask) return <W10MessageBox key={ask.id} title="DeltaV" icon="question" onClose={() => answer(ask.id, false)}
+    buttons={[{ label: 'OK', onClick: () => answer(ask.id, true), isDefault: true }, { label: 'Cancel', onClick: () => answer(ask.id, false) }]}>
+    <p data-app-confirm style={{ whiteSpace: 'pre-wrap' }}>{ask.text}</p></W10MessageBox>
+  if (course === '7009' && !ask && items.length) {
+    const last = items[items.length - 1]
+    return <W10MessageBox key={last.id} title="DeltaV" icon="warning" onClose={() => dismiss(last.id)}
+      buttons={[{ label: 'OK', onClick: () => dismiss(last.id), isDefault: true }]}>
+      <p data-app-notice style={{ whiteSpace: 'pre-wrap' }}>{last.text}</p></W10MessageBox>
+  }
   if (ask) return <SimulatorDialog className="module-download-dialog dvd app-notice" label="BatchLiveTrainer" onClose={() => answer(ask.id, false)}>
     <p data-app-confirm style={{ whiteSpace: 'pre-wrap', maxWidth: 560 }}>{ask.text}</p>
     <div className="lib-dlg-buttons" style={{ justifyContent: 'flex-end', gap: 8 }}>

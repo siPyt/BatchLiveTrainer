@@ -47,24 +47,24 @@ export const COURSE_7009_CHAPTER3: WModule = {
       id: '7009-ch3-xv101',
       title: 'Workshop – Creating Module XV-101 (pp 118 to 123)',
       objective: 'Copy the DISCRETE module template from the library, configure DI1 (LSO-1 & alarm on 0), add and configure DO1 (XV-1 & Auto mode), assign, save, download, and test XV-101 on-line.',
-      note: 'In DeltaV Explorer expand Library > ModuleTemplates > Monitoring and drag DISCRETE onto PLANT_AREA_A, then right-click > Rename to XV-101 and Open with Control Studio. Double-click Filtered by and check Quick Configuration & Common Configuration. Select DI1 to set IO_IN = LSO-1, open Alarm View to set Discrete Alarm on value 0 (enabled), drag Discrete Output from Palette · IO onto the diagram (adds DO1), select DO1 to set IO_OUT = XV-1 and MODE.TARGET = Auto. Assign To Node, set Properties > Displays > Primary control = Tank101, Save, Download, switch to On-Line, select DO1, set SP_D = 1 and verify DI1/PV_D becomes 1.',
+      note: 'In DeltaV Explorer expand Library > ModuleTemplates > Monitoring and drag DISCRETE onto PLANT_AREA_A, then right-click > Rename to XV-101 and right-click > Open > Open with Control Studio. Control Studio opens with only Common configuration ticked in Filtered by and DISC_ALM disabled at Limit value 1 (slide 113). Double-click Filtered by and tick Quick config. Select DI1, double-click IO_IN > Browse... > LSO-1 > FIELD_VAL_D. In the Alarm View set DISC_ALM Enable = True and Limit value = 0. Drag Discrete Output from the IO palette onto the diagram (adds DO1), select DO1, double-click IO_OUT > Browse... > XV-1 > OUT_D, double-click MODE and set Target = Auto. Click Assign To Node, Properties > Displays > Primary control = Tank101, Save (quick access toolbar), Download (Yes), then On-Line; click DO1, double-click SP_D, set 1 and verify DI1/PV_D becomes 1. Problems are reported in Windows message boxes.',
       steps: [
         { id: '7009-3a-1', text: 'Step 1. From DeltaV Explorer, select Library → Module Templates → Monitoring.', goto: 'explorer' },
         { id: '7009-3a-2', text: 'Step 2. Drag and drop the DISCRETE Module Template from the Library to PLANT_AREA_A.', goto: 'explorer' },
         { id: '7009-3a-3', text: 'Step 3. Rename the module XV-101.', goto: 'explorer' },
         { id: '7009-3a-4', text: 'Step 4. Launch Control Studio (right-click XV-101 → Open → Open with Control Studio).', goto: 'explorer' },
-        { id: '7009-3a-5', text: 'Steps 5–6. Double-click Filtered by in the Parameter Window and check Quick Configuration and Common Configuration.', goto: 'studio' },
-        { id: '7009-3a-7', text: 'Step 7. Select DI1 and modify IO_IN to browse/select LSO-1.', goto: 'studio' },
-        { id: '7009-3a-8', text: 'Step 8. Enable the discrete Alarm (DISC_ALM) in Alarm View and modify it to alarm on a value of 0.', goto: 'studio' },
-        { id: '7009-3a-9', text: 'Step 9. Drag and drop a Discrete Output function block (DO1) from the IO palette.', goto: 'studio' },
-        { id: '7009-3a-10', text: 'Step 10. Select DO1 and modify IO_OUT to browse/select XV-1.', goto: 'studio' },
-        { id: '7009-3a-11', text: 'Step 11. Modify DO1 Mode parameter: change Target from Cascade to Auto.', goto: 'studio' },
+        { id: '7009-3a-5', text: 'Steps 5–6. Double-click Filtered by in the Parameter View; in Parameter Filtering tick Quick config (Common configuration is already ticked) and click OK.', goto: 'studio' },
+        { id: '7009-3a-7', text: 'Step 7. Select DI1, double-click IO_IN, click Browse..., double-click LSO-1 then FIELD_VAL_D, and click OK.', goto: 'studio' },
+        { id: '7009-3a-8', text: 'Step 8. In the Alarm View set DISC_ALM Enable to True and Limit value to 0 (alarm on a value of 0).', goto: 'studio' },
+        { id: '7009-3a-9', text: 'Step 9. Drag and drop a Discrete Output function block (DO1) from the IO palette onto the diagram.', goto: 'studio' },
+        { id: '7009-3a-10', text: 'Step 10. Select DO1, double-click IO_OUT, click Browse..., double-click XV-1 then OUT_D, and click OK.', goto: 'studio' },
+        { id: '7009-3a-11', text: 'Step 11. Double-click DO1 MODE and in MODE Properties change Target from Cascade to Auto.', goto: 'studio' },
         { id: '7009-3a-12', text: 'Step 12. Click Assign To Node to assign XV-101 to your controller.', goto: 'studio' },
         { id: '7009-3a-13', text: 'Step 13. Click Properties → Displays tab and type Tank101 in Primary control.', goto: 'studio' },
         { id: '7009-3a-14', text: 'Step 14. Click Save to save the module.', goto: 'studio' },
         { id: '7009-3a-15', text: 'Step 15. Click Download to download the module from Control Studio.', goto: 'studio' },
-        { id: '7009-3a-16', text: 'Step 16. Click On-Line to open XV-101 in the on-line view.', goto: 'studio' },
-        { id: '7009-3a-17', text: 'Steps 17–18. Click DO1, set SP_D to 1, and verify that DI1/PV_D changes value to 1.', goto: 'studio' }
+        { id: '7009-3a-16', text: 'Step 16. Click On-Line (Home → Diagram Mode) to open XV-101 in the on-line view.', goto: 'studio' },
+        { id: '7009-3a-17', text: 'Steps 17–18. Click DO1, double-click SP_D, set it to 1 and click OK, and verify that DI1/PV_D changes value to 1.', goto: 'studio' }
       ]
     },
     {

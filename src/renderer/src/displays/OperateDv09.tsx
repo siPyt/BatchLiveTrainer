@@ -498,7 +498,8 @@ function CaptionEditor({ pic, element, onClose }: { pic: string | null; element:
 
 function NewPictureDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (key: string) => void }): JSX.Element {
   const [name, setName] = useState('')
-  const [template, setTemplate] = useState('FullScreen')
+  // Course 7009 slide 127: the student picks a main template, so the list opens on "main".
+  const [template, setTemplate] = useState(useUi.getState().course === '7009' ? 'main' : 'FullScreen')
   const [error, setError] = useState<string | null>(null)
   return <SimulatorDialog className="module-download-dialog dvd" label="New Picture" onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">

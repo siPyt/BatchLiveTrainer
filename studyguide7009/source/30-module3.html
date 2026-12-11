@@ -119,25 +119,28 @@ Building the same valve symbol, with its colors and animation, on every display 
     <span class="expect">"DISCRETE copied to PLANT_AREA_A".</span></li>
   <li><span class="sid">7009-3a-3</span>Right-click the new <b class="ui">DISCRETE</b> ▸ <b class="ui">Rename</b>, type <code>XV-101</code> in the inline <b class="ui">Module name</b> box, and press <b>Enter</b>.</li>
   <li><span class="sid">7009-3a-4</span>Right-click <b class="ui">XV-101</b> ▸ <b class="ui">Open ▸ Open with Control Studio</b>.</li>
-  <li><span class="sid">7009-3a-5</span>In the Parameter View double-click <b class="ui">Filtered by</b> (value "(none)"). Tick <b class="ui">Quick Configuration</b> and <b class="ui">Common Configuration</b>, then click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-7</span>Click the <b class="ui">DI1</b> block and set <b class="ui">IO_IN</b> = <code>LSO-1</code> from the drop-down. If you used CHARMs, pick <code>LSO-1C</code>.</li>
-  <li><span class="sid">7009-3a-8</span>Open the <b class="ui">Alarm View</b> tab. Set <b class="ui">Discrete Alarm on value</b> = <code>0</code> and tick <b class="ui">Discrete Alarm enabled</b>. Return to Parameter View.</li>
-  <li><span class="sid">7009-3a-9</span>Drag <b class="ui">Discrete Output</b> from the palette's IO group onto the diagram. Double-clicking it also works.
-    <span class="expect">A DO1 block appears.</span></li>
-  <li><span class="sid">7009-3a-10</span>Click <b class="ui">DO1</b> and set <b class="ui">IO_OUT</b> = <code>XV-1</code> (or <code>XV-1C</code>).</li>
-  <li><span class="sid">7009-3a-11</span>With DO1 selected, change <b class="ui">MODE</b> target from Cascade to <b>Auto</b>.</li>
-  <li><span class="sid">7009-3a-12</span>Click <b class="ui">Assign To Node</b>, choose the <b class="ui">CTLR</b> radio button, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-13</span>Click <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> tab, type <code>Tank101</code> in <b class="ui">Primary control display</b>, and click <b class="ui">OK</b>.</li>
-  <li><span class="sid">7009-3a-14</span>Click <b class="ui">Save</b>.</li>
-  <li><span class="sid">7009-3a-15</span>Click <b class="ui">Download</b>, then <b class="ui">Download</b> in the dialog.
-    <span class="expect">"Download complete: XV-101 is running in CTLR." An XV-101 alarm appears straight away, because the valve is closed (PV_D = 0).</span> Click <b class="ui">Close</b>.</li>
-  <li><span class="sid">7009-3a-16</span>Click <b class="ui">On-Line</b>.</li>
-  <li><span class="sid">7009-3a-17</span>Click <b class="ui">DO1</b> and set <b class="ui">SP_D</b> = <code>1</code>. Then click <b class="ui">DI1</b>.
-    <span class="expect">PV_D = 1, and the alarm returns to normal (RTN).</span></li>
+  <li><span class="sid">7009-3a-5</span>Control Studio opens like slide 113: in the Parameter View only <b class="ui">Common configuration</b> is ticked in <b class="ui">Filtered by</b>, so the list is empty. Double-click the <b class="ui">Filtered by</b> row. In <b class="ui">Parameter Filtering</b> tick <b class="ui">Quick config</b> (keep Common configuration) and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-7</span>Click the <b class="ui">DI1</b> block, then double-click <b class="ui">IO_IN</b>. In <b class="ui">IO_IN Properties</b> click <b class="ui">Browse...</b>, double-click <code>LSO-1</code> (Look in = All Device Tags), double-click <code>FIELD_VAL_D</code>, and click <b class="ui">OK</b>. If you used CHARMs, pick <code>LSO-1C</code>.
+    <span class="expect">Under DI1 the diagram shows IO_IN=CTLR/IO1/C03/CH01/FIELD_VAL_D and IO_IN=LSO-1/FIELD_VAL_D.</span></li>
+  <li><span class="sid">7009-3a-8</span>In the <b class="ui">Alarm View</b> at the bottom, the DISC_ALM row starts with Limit value 1 and Enable False. Set <b class="ui">Enable</b> = <code>True</code> and <b class="ui">Limit value</b> = <code>0</code>.</li>
+  <li><span class="sid">7009-3a-9</span>Drag <b class="ui">Discrete Output</b> from the palette's IO group onto the diagram.
+    <span class="expect">A DO1 block (#2) appears under DI1.</span></li>
+  <li><span class="sid">7009-3a-10</span>Click <b class="ui">DO1</b>, double-click <b class="ui">IO_OUT</b>, click <b class="ui">Browse...</b>, double-click <code>XV-1</code> (or <code>XV-1C</code>) then <code>OUT_D</code>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-11</span>With DO1 selected, double-click <b class="ui">MODE</b>. In <b class="ui">MODE Properties</b> change <b class="ui">Target</b> from Cascade to <b>Auto</b> and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-12</span>Click <b class="ui">Assign To Node</b>, select <b class="ui">CTLR</b>, and click <b class="ui">OK</b>.
+    <span class="expect">The status bar shows "Assigned to: CTLR".</span></li>
+  <li><span class="sid">7009-3a-13</span>Click <b class="ui">Properties</b> ▸ <b class="ui">Displays</b> tab, type <code>Tank101</code> in <b class="ui">Primary control</b>, and click <b class="ui">OK</b>.</li>
+  <li><span class="sid">7009-3a-14</span>Click <b class="ui">Save</b> (the floppy disk in the quick access toolbar at the top left).</li>
+  <li><span class="sid">7009-3a-15</span>Click <b class="ui">Download</b> and answer <b class="ui">Yes</b> in <b class="ui">Confirm Download</b>. (If you skipped Save, Control Studio asks to save first.)
+    <span class="expect">Downloading Selected Objects ends with "Complete". An XV-101 alarm is active, because the valve is closed (PV_D = 0).</span> Click <b class="ui">Close</b>.</li>
+  <li><span class="sid">7009-3a-16</span>Click <b class="ui">On-Line</b> (Home ▸ Diagram Mode).
+    <span class="expect">The title changes to [PLANT_AREA_A/XV-101 [On-Line Mode ] Running] and the On-Line tab opens.</span></li>
+  <li><span class="sid">7009-3a-17</span>Click <b class="ui">DO1</b>, double-click <b class="ui">SP_D</b>, choose <code>1 (On)</code>, and click <b class="ui">OK</b>. Then click <b class="ui">DI1</b>.
+    <span class="expect">PV_D = 1, the values beside the block pins show 1, and the alarm returns to normal (RTN).</span></li>
 </ol>
 <div class="box stuck"><span class="label">If you get stuck</span>
 <ul>
-  <li><b>No browse dialog for IO_IN or IO_OUT</b>: in the trainer they are drop-downs listing the DSTs of the right signal type. If your tag is missing, go back to Module 2: the channel must have the tag <i>and</i> be enabled.</li>
+  <li><b>IO_IN or IO_OUT does not appear in the Parameter View</b>: Quick config is not ticked in Filtered by. <b>Your tag is missing in Browse</b>: go back to Module 2: the channel must have the tag <i>and</i> be enabled. A wrong tag (for example a DI channel for IO_OUT) is refused in a message box.</li>
   <li><b>SP_D = 1 but PV_D stays 0</b>: check that DO1 MODE is Auto, and that the module was downloaded <i>after</i> your last change. Save alone does not update the controller.</li>
   <li><b>The Explorer or Studio window covers the Workshops page</b>: minimise it with <b>_</b>.</li>
 </ul></div>
