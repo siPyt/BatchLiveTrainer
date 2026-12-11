@@ -11,6 +11,7 @@ import {
 import { CHANNEL_TYPE_LABEL, autoSense7009Controller, configureChannel7009, controllerMacAddress, downloadControlNetwork, downloadLogLines, setControllerGeneral, verifyControlNetwork } from '../engine/course7009M2'
 import { downloadControllerTotal, verifyControllerConfig } from '../engine/controllerConfig'
 import { downloadChangedSetupData7009 } from '../engine/course7009M5'
+import { setChannelInputFilter7009 } from '../engine/course7009M7'
 
 // Course 7009 Module 2 controller screens as DeltaV Explorer draws them: Identify (slide 71), commissioning Properties (slide 73),
 // Auto-sense I/O cards (slide 76) and the channel Properties of the Traditional DST workshop (slide 88).
@@ -271,14 +272,27 @@ export function Course7009ChannelProps({ cardId, channel, onClose }: { cardId: s
   const [enabled, setEnabled] = useState(ch?.enabled ?? false)
   const [description, setDescription] = useState(ch?.description ?? (card ? CHANNEL_TYPE_LABEL[card.type] : ''))
   const [dst, setDst] = useState(ch?.dst ?? '')
+  const [filterSec, setFilterSec] = useState(String(ch?.configuredFilterSeconds ?? ch?.filterSeconds ?? 0))
   const [child, setChild] = useState<'browse' | 'help' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   if (!card || !ch) return null
   const type = CHANNEL_TYPE_LABEL[card.type]
   const name = `CH${String(channel).padStart(2, '0')}`
   const submit = (): void => {
+    const fVal = card.type === 'AI' ? Number(filterSec) : 0
+    if (card.type === 'AI' && (!filterSec.trim() || !Number.isFinite(fVal) || fVal < 0 || fVal > 60)) {
+      setProblem('Input FILTER time constant must be a number from 0 to 60 seconds.')
+      return
+    }
     const err = configureChannel7009(cardId, channel, { dst, enabled, description })
     if (err) { setProblem(err); return }
+    if (card.type === 'AI' && dst.trim()) {
+      const prevF = ch.configuredFilterSeconds ?? ch.filterSeconds ?? 0
+      if (fVal !== prevF) {
+        const fe = setChannelInputFilter7009(dst.trim(), fVal)
+        if (fe) { setProblem(fe); return }
+      }
+    }
     onClose()
   }
   return (
@@ -297,6 +311,10 @@ export function Course7009ChannelProps({ cardId, channel, onClose }: { cardId: s
             <select aria-label="Channel type" value={type} onChange={() => undefined}><option>{type}</option></select></label>
           <label className="w10-tb"><span>De<u>v</u>ice Tag:</span>
             <input aria-label="Device Tag" maxLength={16} value={dst} onChange={e => setDst(e.target.value)} /></label>
+          {card.type === 'AI' && (
+            <label className="w10-tb"><span><u>F</u>ILTER (sec):</span>
+              <input aria-label="Input Filter (sec)" value={filterSec} onChange={e => setFilterSec(e.target.value)} /></label>
+          )}
         </div>
         <div className="chp-buttons">
           <button type="button" className="w10-btn w10-default" onClick={submit}>OK</button>

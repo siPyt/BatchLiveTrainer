@@ -53,6 +53,14 @@ export function CourseDynamo({ element, modules, alarms, onMouseDown, onClick, s
           fill={color} stroke={outline} strokeWidth={alarming ? 3 : 1.5} />
       </g>
       break
+    case 'VALVE14':
+      body = <g>
+        <path d={`M 16 20 A 22 16 0 0 1 ${w - 16} 20 Z`} fill="#cfd5dd" stroke={outline} strokeWidth={alarming ? 3 : 1.5} />
+        <line x1={w / 2} y1={20} x2={w / 2} y2={30} stroke={outline} strokeWidth={2} />
+        <path d={`M 6 ${h - 6} L 6 30 L ${w / 2} ${(30 + h - 6) / 2} L ${w - 6} 30 L ${w - 6} ${h - 6} L ${w / 2} ${(30 + h - 6) / 2} Z`}
+          fill={color} stroke={outline} strokeWidth={alarming ? 3 : 1.5} />
+      </g>
+      break
     case 'PIPES_ANIM':
       body = <g>
         <rect x={0} y={2} width={w} height={h - 4} fill={color} stroke={outline} strokeWidth={alarming ? 3 : 1.5} />

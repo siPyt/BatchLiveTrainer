@@ -6,10 +6,10 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5 and 6,
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5, 6 and 7,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 6 FINISHED, READY FOR MODULE 7. <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 7 FINISHED, READY FOR MODULE 8. <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -588,10 +588,56 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
     Study Guide - Modules 1 to 6.pdf` (**44 pages**, **3773 KB**; replaced `Modules 1 to 5.pdf`).
 
 
+8G. 2026-12-11 SESSION - MODULE 7 DELTAV REGULATORY CONTROL (course slides 259 - 294)
+-------------------------------------------------------------------------------------
+- Goal: implement Class 7009 Module 7 ("DeltaV Regulatory Control" — `Workshop – Creating FIC-102`, pp. 270 - 279, Steps
+  1-27 + Note, plus Optional Workshops 1-3: `Tune FIC-102`, `Global Color Tables`, and `Mode not Normal`, pp. 288 - 293)
+  gated cleanly to Class `7009` with zero browser alerts.
+- Engine (`src/renderer/src/engine/`):
+  * `course7009M7.ts` (NEW): `ioLicenseDemand7009` & `viewIoLicenseDemand7009` (`Setup > Licenses > I/O License Demand...`
+    exact Slide 263 DI/DO/AI/AO counts + card/channel/CHARM breakdown including composite `XV-101 DO1`),
+    `channelInputFilterOf7009` / `setChannelInputFilter7009` / `downloadChannelCard7009` (`2.6 s` input `FILTER` on `FT-2`
+    or `FT-2C`), `uploadRows7009` & `uploadParameters7009` (Slides 281-286 Upload rows & confirmation log),
+    `saveGlobalFlowTable7009` & `applyFlowTableToObject7009` (`flow_color` Global User Threshold Table without browser
+    alerts), `addLine7009` (`Line` tool `pipe` element), `setValve14ColorAnimation7009` (`FIC-102/PID1/OUT.F_CV >= 1`
+    `Blank1`/`UDF112`), and `setModeNotNormalAnimation7009` (`MODE.A_ACTUAL` + `F_ISAN = 0` red flash / invisible).
+  * `course7009M2.ts` & `dv09Loops.ts`: preserve `filterSeconds` / `configuredFilterSeconds` across CHARM traditional sync;
+    arm PID setpoint settle logging when entering `AUTO` away from setpoint as well as when changing `SP`.
+  * `pictureObjects.ts`, `components/CourseDynamos.tsx`, `dv09Operate.ts`: added `'VALVE14'` (`Valves2 > Valve14` diaphragm
+    control valve dynamo, active when `OUT >= 1`, preferring `PID` over `AO` on drop).
+  * `course7009Ch7Workshops.ts` & `course7009Ch7Checks.ts` (NEW): registered in `course7009Registry.ts` as chapter 7
+    (`7009-ch7-reading`, `7009-ch7-fic102` 29 live checks, `7009-ch7-opt-tune` 3 checks, `7009-ch7-opt-colors` 3 checks,
+    `7009-ch7-opt-mode` 2 checks = 37 live checks).
+- UI (`src/renderer/src/`):
+  * `displays/Course7009PidStudio.tsx` (NEW) & `ControlStudioDisplay.tsx`: authentic DeltaV v15 Control Studio for Class
+    `7009` `PID_LOOP` modules (`FIC-102`) using `Cs7Chrome` & `Cs7ParameterView` (`PID1` diagram with pins & `IO_IN`/`IO_OUT`
+    paths, `ParamSheet` dialogs for `IO_IN`/`IO_OUT` + `IoBrowse`, `GAIN`, `RESET`, `RATE`, `PV_SCALE` with `GPM`,
+    `IO_OPTS`, `CONTROL_OPTS`, `MODE`, On-Line `Set Value`, 13-column Alarm View + `Assign Alarm - PID1`, Slide 285 Upload
+    prompt before Download when online tuning differs), plus `Course7009UploadDialog` (Slides 281, 283, 284) and
+    `Course7009IoLicenseDemandDialog` (Slide 263).
+  * `components/Course7009ControllerUi.tsx`, `LibraryExplorer.tsx`, `displays/ExplorerDisplay.tsx`: AI channel `FILTER (sec)`
+    input, `C01 > Download ▸ Card`, expandable `CTLR > Assigned Modules > FIC-102 > Upload`, `Setup > Licenses > right-click
+    > I/O License Demand...`, `Course7009UploadDialog`, and `Course7009DownloadFlow` for `PID_LOOP`.
+  * `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `Valve14` in `Valves2.fds`, `Line` (`╱`) button on `DeltaV_ToolBox`,
+    `Globals > User` in System Tree (`New Threshold Table...` / `flow_color`), `Valve14 Animations` (`Color` tab), `Shared
+    Threshold Table Animation`, and `Mode Datalink Animations (ISAN)`.
+- Tests, Live UI Walkthrough & Study Guide:
+  * `tests/course7009-ch7.test.cjs` (NEW, 4 tests): step ID uniqueness, 27-step `FIC-102` flow, Optional Workshops 1-3,
+    and Electronic Marshalling CHARMs `FT-2C`/`FY-2C` + 2.6s filter flow.
+  * Live UI verification (`scratch/m7/ws_m7.cjs` in Electron + Vite preview on port 5199, screenshots `m7-01`..`m7-10`):
+    walked `FIC-102` Steps 1-27 + Note (`I/O License Demand` before/after, `PID_LOOP` -> `FIC-102` in `Course7009PidStudio`,
+    `Valve14 Animations`, `Faceplate Expert`, `Line` tool, `AUTO` `SP=50 GPM`, `Detail` tuning, `Real-Time Trend`) and
+    Optional Workshops 1-3 (`2.6s FILTER`, `DeltaV Tune` step test/review/update, `Upload`, `flow_color` Global Threshold
+    Table updated to Cyan, `ISAN` red flashing `MAN`). Result: **37 / 37 checks `verified`**, `"alerts": []`.
+  * `studyguide7009/source/70-module7.html` (NEW) & `90-troubleshooting.html`: added comprehensive Module 7 engineering
+    concepts + exact step-by-step instructions for `7009-7a..7d`, and rebuilt `studyguide7009/Course 7009 Study Guide -
+    Modules 1 to 7.pdf`.
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck`       : PASS (0 errors)
-- `npm run test:7009`       : PASS 35 / 35 (`course7009-ch1..ch6.test.cjs`)
+- `npm run test:7009`       : PASS 39 / 39 (`course7009-ch1..ch7.test.cjs`)
 - `npm run test:dv09`       : PASS 108 / 108
 - `npm run test:named-sets` : PASS 7 / 7
 - `npm run build`           : PASS (`electron-vite build`: main, preload, renderer in `out/`)
@@ -604,22 +650,23 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
   the authentic DeltaV screens (section 8); Module 3 re-verified 43 / 43 through the UI (sections 8A/8D); Module 4
   re-verified 63 / 63 through `Course7009AnalogStudio`, `ExplorerDisplay`, `OperateDv09`, and `Course7009AlarmHelpUi`
   (sections 8B/8D); Module 5 re-verified 8 / 8 through `Course7009ControllerUi`, `LibraryExplorer`,
-  `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` (section 8E); **Module 6 verified 27 / 27 through
-  `Course7009MotorStudio`, `NamedSetControls`, `OperateDv09`, `MotorFaceplate`, and `ValveFaceplate` with zero
-  `window.alert` dialogs (section 8F)**.
+  `PhysicalNetworkDisplay`, and `Course7009AnalogStudio` (section 8E); Module 6 verified 27 / 27 through
+  `Course7009MotorStudio`, `NamedSetControls`, `OperateDv09`, `MotorFaceplate`, and `ValveFaceplate` (section 8F);
+  **Module 7 verified 37 / 37 through `Course7009PidStudio`, `Course7009IoLicenseDemandDialog`, `Course7009UploadDialog`,
+  `OperateDv09`, and `PidFaceplate` with zero `window.alert` dialogs (section 8G)**.
 
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
 - **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), 5 (commits
-  `7f6f66c`, `460dbf2`), and 6 (Module 6 commit)** are complete, committed, pushed to `origin/main`, and verified
+  `7f6f66c`, `460dbf2`), 6 (commit `b4994ae`), and 7** are complete, committed, pushed to `origin/main`, and verified
   end-to-end in Electron/Vite.
-- **NEXT UP: Module 7 - DeltaV Regulatory Control (starts on PDF p. 259)** in
+- **NEXT UP: Module 8 - Sequential Function Charts (SFCs) (starts on PDF p. 295)** in
   `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * Follow the same pattern: read the Module 7 PDF slides + screenshot UI layouts first, map against existing PID /
-    regulatory control blocks and faceplates, gate any new screens cleanly on `course === '7009'`, add
-    `course7009Ch7Workshops.ts` / `course7009Ch7Checks.ts` + `tests/course7009-ch7.test.cjs` +
-    `studyguide7009/source/70-module7.html`, rebuild PDF via `npm run guide:7009`, and verify end-to-end in Electron + Vite!
+  * Follow the same pattern: read the Module 8 PDF slides (`pp. 295-331`: `STARTUP_T101`, `SHUTDOWN_T101`, Optional
+    Workshops 1-3 `MESSAGE`, `MTR-102` lock reset, `> 30 s` SFC alarm), gate any new screens cleanly on `course === '7009'`,
+    add `course7009Ch8Workshops.ts` / `course7009Ch8Checks.ts` + `tests/course7009-ch8.test.cjs` +
+    `studyguide7009/source/80-module8.html`, rebuild PDF via `npm run guide:7009`, and verify end-to-end in Electron + Vite!
 - **Important UI / Test Harness Notes (saved from Module 3 & 4 walkthroughs)**:
   * Preview + Electron: run Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) + Electron outside
     Windows sandbox (`BypassSandbox: true`; e.g. `scratch/m3/run_with_vite.cjs <script>`).
@@ -768,3 +815,14 @@ I. MODULE 6 MOTOR CONTROL STUDIO, NAMED SETS & FACEPLATE EXPERT
 - `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `Faceplate Expert` (`setFaceplateExpert`) and `PumpColorBy` theme
   colors (`Shades of Silver Theme – Blank1` / `UDF112`) extend DeltaV Operate pictures (`usePictures`), which Class `7016`
   does not use.
+
+J. MODULE 7 PID CONTROL STUDIO, UPLOAD, I/O LICENSE DEMAND & GLOBAL FLOW TABLES
+- `displays/Course7009PidStudio.tsx`: gated in `ControlStudioDisplay.tsx` on `course === '7009' && c.template === 'PID_LOOP'`
+  (and `Course7009DownloadFlow` / `Course7009UploadDialog` / `Course7009IoLicenseDemandDialog` in `ExplorerDisplay.tsx` on
+  `course === '7009'`). Reuses `Cs7Chrome` / `Cs7ParameterView` / `ParamSheet` / `IoBrowse` / `DownloadFlow` / `ErrorBox`.
+  To port `Course7009PidStudio` or `Course7009UploadDialog` to Class `7016`, re-point `setLoopIo`, `setTuningParameter`,
+  `setScale`, `setPidOptions`, `setBlockAlarm`, and `uploadParameters7009` to Class `7016`'s `pidLifecycle` APIs in
+  `engine/store.ts` (`editPidLifecycle`, `savePidConfiguration`, `uploadPidParameters`, `downloadPidModule`).
+- `displays/OperateDv09.tsx` & `OperateDv09Ext.tsx`: `Valve14` (`VALVE14`), `Line` (`addLine7009`), `Globals > User >
+  flow_color` (`saveGlobalFlowTable7009` / `applyFlowTableToObject7009`), and `MODE.A_ACTUAL` `ISAN` (`setModeNotNormalAnimation7009`)
+  apply only to DeltaV Operate graphics (`usePictures`).

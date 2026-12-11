@@ -43,7 +43,10 @@ import { createFromTemplate } from '../engine/dv09Loops'
 import { Dv09NewModuleDialog, Dv09OperateButtons } from '../components/Dv09ModuleUi'
 import { DownloadDialog as Dv09DownloadDialog } from './Dv09ControlStudio'
 import { DownloadFlow as Course7009DownloadFlow } from './Course7009ControlStudio'
+import { Course7009IoLicenseDemandDialog, Course7009UploadDialog } from './Course7009PidStudio'
 import { Dv09UploadDialog } from './Dv09UploadDialog'
+import { uploadDifferences } from '../engine/dv09Loops'
+import { SYSTEM_ID_KEY_NUMBER } from '../engine/licensing'
 import { openOperate } from '../ui/dv09Operate'
 import { RecipesTree, openExecutiveApp } from '../components/ExecutiveUi'
 import { ProcessCellRows, BatchIcon, DRAG_MODULE, DRAG_PCELL_CLASS, batchLabel, useBatchEnabled } from '../components/BatchExplorer'
@@ -53,7 +56,7 @@ import { useBatchUi } from '../ui/batchUi'
 import { vcMenuItems } from '../components/VersionControlUi'
 import { useDownloadPending } from '../components/useDownloadPending'
 import { askConfirm } from '../components/AppNotices'
-import { W10ErrorBox } from '../components/W10Dialogs'
+import { W10ErrorBox, W10MessageBox } from '../components/W10Dialogs'
 
 /** Delete a control or equipment module; assigned modules must have their controller assignment deleted first (course p5-29). */
 function deleteCourse(tag: string): void {
@@ -157,7 +160,7 @@ export function ExplorerDisplay(): JSX.Element {
   const [selectedConditionAlarm, setSelectedConditionAlarm] = useState<string | null>(null)
   const [conditionAlarmCreateRequest, setConditionAlarmCreateRequest] = useState(0)
   const [menu, setMenu] = useState<
-    { x: number; y: number; kind: 'strategies' | 'area' | 'module' | 'sfc' | 'em' | 'namedSets' | 'namedSet' | 'setupProps'; target: string } | null
+    { x: number; y: number; kind: 'strategies' | 'area' | 'module' | 'sfc' | 'em' | 'namedSets' | 'namedSet' | 'setupProps' | 'licenses7009'; target: string } | null
   >(null)
   const [libSel, setLibSel] = useState<LibrarySelection | null>(null)
   /** Selected container in the DeltaV tree (root, System Configuration, Setup, Control Strategies, AREA:x, CELL:x, UNIT:x, EM:x...). */
@@ -177,7 +180,10 @@ export function ExplorerDisplay(): JSX.Element {
   const course7009 = course === '7009'
   const dv09Cms = useDv09Cm(s => s.cms)
   const [dv09Download, setDv09Download] = useState<string | null>(null)
+  const [dv09UploadBeforeDl, setDv09UploadBeforeDl] = useState<string | null>(null)
   const [dv09Upload, setDv09Upload] = useState<string | null>(null)
+  const [licenseDemand7009, setLicenseDemand7009] = useState(false)
+  const [systemId7009, setSystemId7009] = useState(false)
   const batchContained = useBatch(s => s.contained)
   const batchCellMembers = useBatch(s => s.cellMembers)
   const emCms = useEm(s => s.cmInstances)
@@ -577,6 +583,11 @@ export function ExplorerDisplay(): JSX.Element {
                   .map(([view, label]) => setupItem(view, label, 4))}
               </TreeRow>
               {signaturesEnabled && setupItem('signatures', 'Electronic Signatures', 3)}
+              {course7009 && setupItem('licensing', 'Licenses', 3, {
+                selected: !node && !libSel && setupView === 'licensing',
+                onClick: () => pickSetup('licensing'),
+                onContextMenu: e => { pickSetup('licensing'); setMenu({ x: e.clientX, y: e.clientY, kind: 'licenses7009', target: 'Licenses' }) }
+              })}
               {setupItem('alarmPriorities', 'Alarm Priorities', 3)}
               {setupItem('hierarchy', 'Equipment Hierarchy', 3)}
               {setupItem('export', 'Export / Import', 3)}
@@ -663,10 +674,49 @@ export function ExplorerDisplay(): JSX.Element {
           download: () => setModuleDownload({ tag: instMenu.tag, controller: libraryAssignments[instMenu.tag] })
         }) }} />}
       {moduleDownload && <ControllerDownloadDialog controller={moduleDownload.controller} tag={moduleDownload.tag} onClose={() => setModuleDownload(null)} />}
-      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.blocks.some(b => ['AO', 'AI', 'DC'].includes(b.type)) || dv09Cms[dv09Download]?.blocks.length === 0)
+      {dv09UploadBeforeDl && (
+        <Course7009UploadDialog
+          tag={dv09UploadBeforeDl}
+          onClose={() => setDv09UploadBeforeDl(null)}
+          onCompleted={() => { const t = dv09UploadBeforeDl; setDv09UploadBeforeDl(null); setDv09Download(t) }}
+        />
+      )}
+      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.template === 'PID_LOOP' || dv09Cms[dv09Download]?.blocks.some(b => ['AO', 'AI', 'DC'].includes(b.type)) || dv09Cms[dv09Download]?.blocks.length === 0)
         ? <Course7009DownloadFlow tag={dv09Download} onClose={() => setDv09Download(null)} />
         : <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />)}
-      {dv09Upload && <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />}
+      {dv09Upload && (course === '7009'
+        ? <Course7009UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />
+        : <Dv09UploadDialog tag={dv09Upload} onClose={() => setDv09Upload(null)} />)}
+      {licenseDemand7009 && <Course7009IoLicenseDemandDialog onClose={() => setLicenseDemand7009(false)} />}
+      {systemId7009 && (
+        <W10MessageBox
+          title="DeltaV System ID"
+          icon="question"
+          onClose={() => setSystemId7009(false)}
+          buttons={[{ label: 'OK', onClick: () => setSystemId7009(false), isDefault: true }]}
+        >
+          System ID Key Number: <b>{SYSTEM_ID_KEY_NUMBER}</b> (installed).
+        </W10MessageBox>
+      )}
+      {menu && course === '7009' && menu.kind === 'licenses7009' && (
+        <ContextMenu
+          onClose={() => setMenu(null)}
+          menu={{
+            x: menu.x,
+            y: menu.y,
+            label: 'Licenses',
+            items: [
+              { label: 'Explore', onClick: () => pickSetup('licensing') },
+              { label: '', separator: true },
+              { label: 'Load License File...', onClick: () => pickSetup('licensing') },
+              { label: 'Create License File...', disabled: 'Not used in this workshop' },
+              { label: 'Show System ID', onClick: () => setSystemId7009(true) },
+              { label: 'I/O License Demand...', onClick: () => setLicenseDemand7009(true) },
+              { label: 'Floating License Manager...', disabled: 'Not used in this workshop' }
+            ]
+          }}
+        />
+      )}
 
       {/* Course 7009 (slide 112, Step 4): a module's right-click menu cascades like the Module 2 menus: Open ▸ Open with Control Studio.
           Other classes still use the inline menu below; porting notes for 7016: COURSE-7009-PROGRESS.txt section 11 D. */}
@@ -676,12 +726,15 @@ export function ExplorerDisplay(): JSX.Element {
           { label: 'Rename', onClick: () => setRenamingModule({ tag: menu.target, value: menu.target }) },
           { label: 'Assign to', submenu: Object.values(hardwareControllers).filter(c => c.commissioned).map(c => ({ label: c.tag, onClick: () => { const e = assignToNode(menu.target, c.tag); if (e) setMenuError(e) } })),
             disabled: Object.values(hardwareControllers).some(c => c.commissioned) ? undefined : 'Commission a controller first' },
-          { label: 'Download', submenu: [{ label: 'Control Module...', onClick: () => setDv09Download(menu.target),
+          { label: 'Download', submenu: [{ label: 'Control Module...', onClick: () => {
+            if (uploadDifferences(menu.target).length > 0) setDv09UploadBeforeDl(menu.target)
+            else setDv09Download(menu.target)
+          },
             disabled: libraryAssignments[menu.target] ? undefined : 'Assign the module to a controller first' }] },
-          ...(modules[menu.target]?.type === 'PID' ? [{ label: 'Upload...', onClick: () => setDv09Upload(menu.target) }] : [])
+          ...(modules[menu.target]?.type === 'PID' ? [{ label: 'Upload', onClick: () => setDv09Upload(menu.target) }] : [])
         ] }} />}
       {menuError && <W10ErrorBox error={menuError} onClose={() => setMenuError(null)} />}
-      {menu && !(course === '7009' && menu.kind === 'module' && dv09Cms[menu.target]) && (
+      {menu && !(course === '7009' && ((menu.kind === 'module' && dv09Cms[menu.target]) || menu.kind === 'licenses7009')) && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {menu.kind === 'namedSets' ? (
             <>

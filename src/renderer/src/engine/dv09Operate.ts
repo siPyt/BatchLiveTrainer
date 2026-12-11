@@ -202,7 +202,7 @@ export function deleteElement(pic: string, id: string): void {
 export function addDynamo(pic: string, set: DynamoSetName, x: number, y: number, tag?: string): string | null {
   const types = DYNAMO_SETS[set].modules
   const modules = useStore.getState().modules
-  const bound = tag ?? Object.values(modules).find(m => types.includes(m.type))?.tag
+  const bound = tag ?? types.map(t => Object.values(modules).find(m => m.type === t)).find(Boolean)?.tag
   if (!bound) return (reject(pic, `Create a ${types.join(' or ')} module before adding ${DYNAMO_SETS[set].label}`), 'No module to animate')
   const id = usePictures.getState().addElement(pic, { type: 'dynamo', x, y, tag: bound, dynamoSet: set })
   if (!id) return 'The dynamo was not added (see the Event Journal)'

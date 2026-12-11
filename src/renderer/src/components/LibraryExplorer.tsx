@@ -34,6 +34,9 @@ import { useFbUi, FieldbusTreeRows, FieldbusDetail, DeviceDefinitionRows } from 
 import { useM2Ui } from './Course7009M2Ui'
 import { useAlarmHelpUi } from './Course7009AlarmHelpUi'
 import { CARD_TYPE_LABEL, CHANNEL_TYPE_LABEL, assignCiocToController, assignWorkstationArea, charmSlotName, controllerMacAddress, recommissionToPlaceholder } from '../engine/course7009M2'
+import { downloadChannelCard7009 } from '../engine/course7009M7'
+import { Course7009UploadDialog } from '../displays/Course7009PidStudio'
+import { W10ErrorBox } from './W10Dialogs'
 
 const IO_CARD_LABEL: Record<string, string> = { AI: 'Analog Input', AO: 'Analog Output', DI: 'Discrete Input', DO: 'Discrete Output' }
 
@@ -465,6 +468,8 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
   const [open, setOpen] = useState<Record<string, boolean>>({ network: true, ctlnet: true })
   const [menu, setMenu] = useMenu()
   const [downloading, setDownloading] = useState<string | null>(null)
+  const [upload7009Tag, setUpload7009Tag] = useState<string | null>(null)
+  const [cardError7009, setCardError7009] = useState<string | null>(null)
   const toggle = (k: string): void => setOpen(o => ({ ...o, [k]: !o[k] }))
   const assignArea = (controller: string) => (_type: string, area: string): void => {
     const r = useLibrary.getState().assignArea(area, controller)
@@ -518,10 +523,35 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
         ...(course === '7009' ? [] : [{ label: "What's this?", onClick: () => window.alert(WHATS_THIS.controller) }]),
         { label: 'Properties', onClick: () => { onSelect({ kind: 'controller', tag: c.tag }); useCtlUi.getState().open({ t: 'props', tag: c.tag }) } }
       ] }) }}>
-      <Row depth={d + 1} icon={<DvIcon kind="assignedmods" />} label={<span>Assigned Modules</span>} sub={`${count} module(s)`}
+      <Row depth={d + 1} open={course === '7009' ? !!open[`${c.tag}:assigned`] : undefined}
+        onToggle={course === '7009' && count > 0 ? () => toggle(`${c.tag}:assigned`) : undefined}
+        icon={<DvIcon kind="assignedmods" />} label={<span>Assigned Modules</span>} sub={`${count} module(s)`}
         pending={pendingFor(c.tag) ? tri : undefined}
         selected={selection?.kind === 'controller' && selection.tag === c.tag && !!selection.assigned}
-        onClick={() => onSelect({ kind: 'controller', tag: c.tag, assigned: true })} />
+        onClick={() => onSelect({ kind: 'controller', tag: c.tag, assigned: true })}>
+        {course === '7009' && Object.entries(lib.assignments).filter(([, ctl]) => ctl === c.tag).map(([modTag]) => (
+          <Row
+            key={modTag}
+            depth={d + 2}
+            icon={<ModuleIcon kind="control" size={14} />}
+            label={<span>{modTag}</span>}
+            dataAttr={{ 'data-assigned-module': modTag }}
+            onClick={() => useUi.getState().select(modTag)}
+            onDoubleClick={() => useUi.getState().openStudio(modTag)}
+            onContextMenu={e => {
+              setMenu({
+                x: e.clientX,
+                y: e.clientY,
+                label: modTag,
+                items: [
+                  { label: 'Open', submenu: [{ label: 'Open with Control Studio', onClick: () => useUi.getState().openStudio(modTag) }] },
+                  ...(useStore.getState().modules[modTag]?.type === 'PID' ? [{ label: 'Upload', onClick: () => setUpload7009Tag(modTag) }] : [])
+                ]
+              })
+            }}
+          />
+        ))}
+      </Row>
       {course === '7009' && c.commissioned && <Row depth={d + 1} icon={<DvIcon kind="hwalarms" />} label={<span>Hardware Alarms</span>}
         sub={`Hardware alarms of ${c.tag} (the course keeps the defaults)`} onClick={() => onSelect({ kind: 'controller', tag: c.tag })} />}
       {c.commissioned && c.trackDownload && <Row depth={d + 1} open={!!open[`${c.tag}:io`]} onToggle={() => toggle(`${c.tag}:io`)} icon={<DvIcon kind="io" />}
@@ -540,6 +570,27 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
           return <Row key={card.id} depth={d + 2} open={!!open[card.id]} onToggle={() => toggle(card.id)} icon={<DvIcon kind="iocard" />}
             selected={selection?.kind === 'ioCard' && selection.cardId === card.id}
             onClick={() => onSelect({ kind: 'ioCard', cardId: card.id, label: cardLabel })}
+            onContextMenu={course === '7009' ? e => {
+              onSelect({ kind: 'ioCard', cardId: card.id, label: cardLabel })
+              setMenu({
+                x: e.clientX,
+                y: e.clientY,
+                label: cardLabel,
+                items: [
+                  { label: 'Explore', onClick: () => toggle(card.id) },
+                  {
+                    label: 'Download',
+                    submenu: [{
+                      label: 'Card',
+                      onClick: () => {
+                        const err = downloadChannelCard7009(card.id)
+                        if (err) setCardError7009(err)
+                      }
+                    }]
+                  }
+                ]
+              })
+            } : undefined}
             label={<span>{cardLabel}</span>} sub={course === '7009' ? CARD_TYPE_LABEL[card.type] : `${IO_CARD_LABEL[card.type]} card, 8 channels`} dataAttr={{ 'data-io-card': card.id }}>
             {card.channels.map(ch => <Row key={ch.channel} depth={d + 3} icon={<DvIcon kind="iochannel" />} label={<span>{channelName(ch.channel)}</span>}
               sub={`${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ''}`} dataAttr={{ 'data-io-channel': `${card.id}/${channelName(ch.channel)}` }}
@@ -763,6 +814,8 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
     </Row>
     {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
     {downloading && <ControllerDownloadDialog controller={downloading} onClose={() => setDownloading(null)} />}
+    {upload7009Tag && <Course7009UploadDialog tag={upload7009Tag} onClose={() => setUpload7009Tag(null)} />}
+    {cardError7009 && <W10ErrorBox error={cardError7009} onClose={() => setCardError7009(null)} />}
   </div>
 }
 const STATE_LABEL: Record<DownloadState, string> = {

@@ -1,5 +1,5 @@
 <h2 data-toc="Troubleshooting and quick reference">Troubleshooting and quick reference</h2>
-<p class="ref">Problems actually met while walking every Module 1 to 6 workshop through the trainer, plus the tables you look up most often.</p>
+<p class="ref">Problems actually met while walking every Module 1 to 7 workshop through the trainer, plus the tables you look up most often.</p>
 
 <h3 data-toc="When a step stays Not yet">When a step stays "Not yet"</h3>
 <table>
@@ -53,6 +53,7 @@
   <tr><td>TI-101 (optional)</td><td>Monitoring ▸ ANALOG</td><td>IO_IN TT-1; OUT_SCALE 0 to 100 degF; HI_ALM 80</td></tr>
   <tr><td>MTR-102</td><td>Motors-2State ▸ MTR-11_ILOCK</td><td>DC1 IO_IN_1 XI-2, IO_OUT_1 ZX-2; DEVICE_OPTS adds Reset required; CND1 <code>'//XV-101/DI1/PV_D.CV'=0</code>; CND2 <code>'//LI-101/AI1/PV.CV'&lt;50</code> (4 s); primary Tank101, detail ILOCK2_DETAIL</td></tr>
   <tr><td>XV-OPTION (optional)</td><td>Valves-NormallyClosed ▸ VLVNC-11</td><td>Custom 4-state Named Sets Hold(0)/Flush(1) &amp; Holding(0)/Flushing(1); C03/CH04 + C04/CH04 (or SIMULATE_D on CHARMs)</td></tr>
+  <tr><td>FIC-102</td><td>Analog Control ▸ PID_LOOP</td><td>PID1 IO_IN FT-2, IO_OUT FY-2; GAIN 0.5, RESET 3; PV_SCALE 0–100 GPM; IO_OPTS Increase to Open; CONTROL_OPTS Reverse Acting; HI_ALM 90, LO_ALM 10; primary Tank101</td></tr>
 </table>
 
 <h3 data-toc="Quick reference: paths and alarms">Quick reference: parameter paths and alarms</h3>
@@ -67,6 +68,9 @@
   <tr><td><code>DVSYS.TI-101/AI1/PV.F_CV</code>, <code>TI-101/HI_ALM.A_CV</code></td><td>None (optional 4h)</td></tr>
   <tr><td><code>DVSYS.MTR-102/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>MTR-102/ALARMS[1].F_LAALM &gt; 0</code></td></tr>
   <tr><td><code>PumpAnimC1</code> (<code>PumpsAnim</code>)</td><td>Color By: <code>MTR-102/DC1/PV_D.F_CV</code>, Current Value, Exact Match (0 = Blank1, 1 = UDF112); Faceplate Expert: <code>DVSYS.MTR-102</code></td></tr>
+  <tr><td><code>DVSYS.FIC-102/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>FIC-102/ALARMS[1].F_LAALM &gt; 0</code></td></tr>
+  <tr><td><code>Valve14</code> (<code>Valves2</code>)</td><td>Animations ▸ Color: <code>DVSYS.FIC-102/PID1/OUT.F_CV &gt;= 1</code> (0 = Blank1, 1 = UDF112, or <code>flow_color</code>); Faceplate Expert: <code>DVSYS.FIC-102</code></td></tr>
+  <tr><td><code>DVSYS.FIC-102/PID1/MODE.A_ACTUAL</code></td><td>Animations (optional 7d): <code>DVSYS.FIC-102/PID1/MODE.F_ISAN = 0</code> (flashes red when not AUTO, invisible when AUTO)</td></tr>
 </table>
 <p class="kv"><b>Path:</b> <code>Server.Module/Block/Parameter.Type_Field</code>. Type F = number, A = text. Field CV = current value, ST = status. <b>Alarm fields:</b> CUALM current, LAALM latched (same as CV), NALM new/unacknowledged, PRI priority, ENAB enabled. A_ reads OK/HIGH and F_ reads 0/16 for HIGH (17 for LOW). <b>Priorities:</b> CRITICAL 15, WARNING 11, ADVISORY 7, LOG 3 (event record only). <b>Ranking:</b> unacknowledged before acknowledged, then active before inactive, then higher priority, then newer.</p>
 <p class="kv"><b>Logon:</b> <code>admin123</code> / <code>admin123</code>. <b>Workstation:</b> PROPLUS (Alarms And Events covers PLANT_AREA_A). <b>Controller:</b> CTLR (hardware CTLR-02F896). <b>CHARM card:</b> CIOC (hardware CIOC-33343A).</p>

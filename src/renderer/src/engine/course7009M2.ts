@@ -124,7 +124,10 @@ function syncCharmTraditionalCards(cards: Record<string, TraditionalCard> | unde
             description: ch.description,
             enabled: ch.enabled,
             value: prevCh?.value ?? 0,
-            bad: false
+            bad: false,
+            ...(prevCh?.filterSeconds !== undefined ? { filterSeconds: prevCh.filterSeconds } : {}),
+            ...(prevCh?.configuredFilterSeconds !== undefined ? { configuredFilterSeconds: prevCh.configuredFilterSeconds } : {}),
+            ...(prevCh?.filteredValue !== undefined ? { filteredValue: prevCh.filteredValue } : {})
           }
         })
       }

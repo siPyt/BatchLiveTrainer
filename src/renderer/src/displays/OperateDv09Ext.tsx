@@ -8,6 +8,10 @@ import {
   expertOpened, setDataEntry, setVisibility, setShapeColor, setFill, setPumpColorBy, setFaceplateExpert, setColorAnimation, type ConditionSpec, type EntrySpec
 } from '../engine/dv09OperateEx'
 import { pictureLimits, pictureSignal } from '../engine/pictureDynamics'
+import { useFlowColors } from '../engine/flowColorStore'
+import {
+  applyFlowTableToObject7009, saveGlobalFlowTable7009, setModeNotNormalAnimation7009, setValve14ColorAnimation7009
+} from '../engine/course7009M7'
 import { SimulatorDialog } from '../components/SimulatorDialog'
 
 // Course DV-09 chapters 4-6: the experts and dynamo dialogs of DeltaV Operate (Configure): Data Entry Expert, Visibility Expert, the rectangle
@@ -28,13 +32,17 @@ const colorName = (hex: string | undefined): string => PALETTE.find(p => p.hex =
 export type ExtDialog =
   | { kind: 'entry' | 'visibility' | 'rectcolor' | 'animations' | 'fill' | 'fill-direct' | 'pump' | 'valve' | 'faceplate'; id: string }
   | { kind: 'pumpcolor' | 'valvecolor' | 'actuatorcolor'; id: string }
+  | { kind: 'valve14anim' | 'objflow' | 'modeisan'; id: string }
+  | { kind: 'flowtable'; tableName?: string }
 
 const sourceText = (el: PicElement): string => `DVSYS.${el.tag ?? ''}/${el.path ?? ''}${el.path && /\.A_/.test(el.path) ? '' : '.F_CV'}`
 
 export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext: ExtDialog | null; setExt: (e: ExtDialog | null) => void; setMessage: (m: string) => void }): JSX.Element | null {
-  const el = usePictures(s => (ext ? s.pictures[pic]?.elements.find(e => e.id === ext.id) : undefined))
-  if (!ext || !el) return null
+  const el = usePictures(s => (ext && 'id' in ext ? s.pictures[pic]?.elements.find(e => e.id === ext.id) : undefined))
+  if (!ext) return null
   const close = (): void => setExt(null)
+  if (ext.kind === 'flowtable') return <GlobalThresholdTableDialog initialName={ext.tableName} onClose={close} onMessage={setMessage} />
+  if (!el) return null
   switch (ext.kind) {
     case 'entry': return <DataEntryExpert pic={pic} el={el} onClose={close} onMessage={setMessage} />
     case 'visibility': return <VisibilityExpert pic={pic} el={el} onClose={close} onMessage={setMessage} />
@@ -48,14 +56,21 @@ export function ExtDialogs({ pic, ext, setExt, setMessage }: { pic: string; ext:
     case 'valve': return <ValveDynamoDialog el={el} onClose={close} onValve={() => setExt({ kind: 'valvecolor', id: el.id })} onActuator={() => setExt({ kind: 'actuatorcolor', id: el.id })} />
     case 'valvecolor': return <ConditionColors pic={pic} el={el} target="valve" onClose={() => setExt({ kind: 'valve', id: el.id })} onMessage={setMessage} />
     case 'actuatorcolor': return <ConditionColors pic={pic} el={el} target="actuator" onClose={() => setExt({ kind: 'valve', id: el.id })} onMessage={setMessage} />
+    case 'valve14anim': return <Valve14AnimationsDialog pic={pic} el={el} onClose={close} onMessage={setMessage} />
+    case 'objflow': return <ObjectFlowTableDialog pic={pic} el={el} onClose={close} onMessage={setMessage} />
+    case 'modeisan': return <ModeNotNormalDialog pic={pic} el={el} onClose={close} onMessage={setMessage} />
   }
 }
 
-/** The DeltaV_ToolBox buttons added by chapters 4-6. */
-export function ExtButtons({ pic, selected, onRectangle, onExpert }: { pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onExpert: (kind: 'entry' | 'visibility' | 'fill-direct' | 'faceplate') => void }): JSX.Element {
+/** The DeltaV_ToolBox buttons added by chapters 4-7. */
+export function ExtButtons({ pic, selected, onRectangle, onLine, lineActive, onExpert }: {
+  pic: string | null; selected: PicElement | undefined; onRectangle: () => void; onLine?: () => void; lineActive?: boolean
+  onExpert: (kind: 'entry' | 'visibility' | 'fill-direct' | 'faceplate') => void
+}): JSX.Element {
   const canFaceplate = !!pic && !!selected && (selected.type === 'dynamo' || selected.type === 'pump' || selected.type === 'valve')
   return <>
     <button aria-label="Rectangle" title="Rectangle" disabled={!pic} onClick={onRectangle}><span className="dv09-rect-glyph" /></button>
+    {onLine && <button aria-label="Line" title="Line" className={lineActive ? 'on' : ''} disabled={!pic} onClick={onLine}>╱</button>}
     <button aria-label="Fill Expert" title="Fill Expert" disabled={!pic || selected?.type !== 'rectangle'} onClick={() => onExpert('fill-direct')}>▤</button>
     <button aria-label="Data Entry Expert" title="Data Entry Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('entry')}>⌨</button>
     <button aria-label="Visibility Expert" title="Visibility Expert" disabled={!pic || selected?.type !== 'datalink'} onClick={() => onExpert('visibility')}>👁</button>
@@ -142,6 +157,11 @@ function VisibilityExpert({ pic, el, onClose, onMessage }: { pic: string; el: Pi
   const [value, setValue] = useState('0')
   const [error, setError] = useState<string | null>(null)
   const ok = (): void => {
+    if (/MODE\.A_ACTUAL/i.test(el.path ?? '') && /ISAN/i.test(source)) {
+      const e = setModeNotNormalAnimation7009(pic, el.id, `${source} ${op} ${value}`)
+      if (e) setError(e); else { onMessage('Mode not Normal (ISAN) animation applied'); onClose() }
+      return
+    }
     const whenActive = op === '>' && Number(value) === 0
     if (op === '=' && Number(value) === 0) { setError('A datalink that is visible when the alarm field is 0 would show only when there is no alarm; set the condition to > 0'); return }
     const e = setVisibility(pic, el.id, source, whenActive)
@@ -384,4 +404,218 @@ function ConditionColors({ pic, el, target, onClose, onMessage }: { pic: string;
     </div>
     <Buttons onOk={ok} onClose={onClose} />
   </SimulatorDialog>
+}
+
+const ANIM_TABS = ['General', 'Visibility', 'Size', 'Misc', 'Position', 'Color', 'Style', 'Rotate', 'Fill'] as const
+
+/** Valve14 Animations dialog (Course 7009 Module 7 Slide 277): Color tab -> ForegroundColor -> Exact Match or Global Threshold Table. */
+function Valve14AnimationsDialog({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const tables = useFlowColors(s => s.tables)
+  const [tab, setTab] = useState<typeof ANIM_TABS[number]>('Color')
+  const [dataSource, setDataSource] = useState(`DVSYS.${el.tag ?? 'FIC-102'}/PID1/OUT.F_CV >= 1`)
+  const [conversion, setConversion] = useState<'Table' | 'GlobalThreshold'>(el.flowAnimation ? 'GlobalThreshold' : 'Table')
+  const [tableName, setTableName] = useState(el.flowAnimation?.table ?? Object.keys(tables)[0] ?? 'flow_color')
+  const [color0, setColor0] = useState('Shades of Silver Theme – Blank1')
+  const [color1, setColor1] = useState('Shades of Silver Theme – UDF112')
+  const [error, setError] = useState<string | null>(null)
+
+  const ok = (): void => {
+    if (conversion === 'GlobalThreshold') {
+      const e = applyFlowTableToObject7009(pic, el.id, tableName)
+      if (e) setError(e); else { onMessage(`Valve14 linked to global threshold table ${tableName}`); onClose() }
+      return
+    }
+    const c0 = PUMP_COLOR_BY_PALETTE.find(p => p.name === color0)
+    const c1 = PUMP_COLOR_BY_PALETTE.find(p => p.name === color1)
+    if (!c0 || !c1) { setError('Select colors for 0.00 (False) and 1.00 (True).'); return }
+    const e = setValve14ColorAnimation7009(pic, el.id, {
+      dataSource,
+      color0Hex: c0.hex,
+      color0Label: c0.name,
+      color1Hex: c1.hex,
+      color1Label: c1.name
+    })
+    if (e) setError(e); else { onMessage('Valve14 color animation applied'); onClose() }
+  }
+
+  return (
+    <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Valve14 Animations" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <div className="dvd-tabs" role="tablist" aria-label="Animation tabs">
+          {ANIM_TABS.map(t => (
+            <button key={t} type="button" role="tab" aria-selected={t === tab} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
+              {t === 'Color' ? '➜ Color' : t}
+            </button>
+          ))}
+        </div>
+        {tab !== 'Color' ? (
+          <p className="exp-hint">Select the <b>Color</b> tab to animate <code>ForegroundColor</code> for Valve14 (Step 19).</p>
+        ) : (
+          <>
+            <fieldset className="dvd-group">
+              <legend>Properties</legend>
+              <table className="studio-param-table" aria-label="Animated properties">
+                <thead><tr><th>Property Name</th><th>Current Setting</th><th>Animate</th></tr></thead>
+                <tbody>
+                  <tr className="sel"><td><b>ForegroundColor</b></td><td>(192,192,192)</td><td>✓</td></tr>
+                  <tr><td>BackgroundColor</td><td>(255,255,255)</td><td /></tr>
+                  <tr><td>EdgeColor</td><td>(0,0,0)</td><td /></tr>
+                </tbody>
+              </table>
+            </fieldset>
+            <fieldset className="dvd-group">
+              <legend>Dynamic Setting for the ForegroundColor Property</legend>
+              <label>Data Source:
+                <input
+                  aria-label="Valve14 Data Source"
+                  value={dataSource}
+                  onChange={e => { setDataSource(e.target.value); setError(null) }}
+                  placeholder="DVSYS.FIC-102/PID1/OUT.F_CV >= 1"
+                />
+              </label>
+              <label>Data Conversion:
+                <select aria-label="Data Conversion" value={conversion} onChange={e => setConversion(e.target.value as 'Table' | 'GlobalThreshold')}>
+                  <option value="Table">Table (Local Exact Match)</option>
+                  <option value="GlobalThreshold">Shared Threshold Table (Globals &gt; User)</option>
+                </select>
+              </label>
+              {conversion === 'GlobalThreshold' ? (
+                <label>Global Threshold Table:
+                  <select aria-label="Global Threshold Table" value={tableName} onChange={e => setTableName(e.target.value)}>
+                    {Object.keys(tables).length === 0
+                      ? <option value="">(create flow_color in Globals &gt; User first)</option>
+                      : Object.keys(tables).map(k => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <table className="studio-param-table" aria-label="ForegroundColor Exact Match">
+                  <thead><tr><th>Row</th><th>Value</th><th>Color</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td>1</td>
+                      <td>0.00 (False)</td>
+                      <td>
+                        <select aria-label="Color 0" value={color0} onChange={e => setColor0(e.target.value)}>
+                          {PUMP_COLOR_BY_PALETTE.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>2</td>
+                      <td>1.00 (True)</td>
+                      <td>
+                        <select aria-label="Color 1" value={color1} onChange={e => setColor1(e.target.value)}>
+                          {PUMP_COLOR_BY_PALETTE.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+            </fieldset>
+          </>
+        )}
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <Buttons onOk={ok} onClose={onClose} />
+    </SimulatorDialog>
+  )
+}
+
+/** Optional Workshop 2 (pp. 290-291): Globals > User > Threshold Table dialog (e.g. flow_color). */
+function GlobalThresholdTableDialog({ initialName, onClose, onMessage }: { initialName?: string; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const existing = useFlowColors(s => (initialName ? s.tables[initialName] : undefined))
+  const [name, setName] = useState(initialName ?? 'flow_color')
+  const [noFlowHex, setNoFlowHex] = useState(existing?.noFlowColor ?? '#e2e5ea')
+  const [flowHex, setFlowHex] = useState(existing?.flowColor ?? '#4caf50')
+  const [error, setError] = useState<string | null>(null)
+  const ok = (): void => {
+    const e = saveGlobalFlowTable7009(name, flowHex, noFlowHex)
+    if (e) setError(e); else { onMessage(`Global threshold table "${name.trim()}" saved`); onClose() }
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Global User Threshold Table" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label>Threshold Table Name:
+          <input aria-label="Threshold Table Name" disabled={!!existing} value={name} onChange={e => { setName(e.target.value); setError(null) }} placeholder="flow_color" />
+        </label>
+        <table className="studio-param-table" aria-label="Threshold Table Colors">
+          <thead><tr><th>Value</th><th>Meaning</th><th>Color</th><th>Swatch</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>0</td>
+              <td>No Flow</td>
+              <td>
+                <select aria-label="No Flow Color" value={noFlowHex} onChange={e => setNoFlowHex(e.target.value)}>
+                  {PUMP_COLOR_BY_PALETTE.map(p => <option key={p.hex} value={p.hex}>{p.name}</option>)}
+                </select>
+              </td>
+              <td><input type="color" aria-label="No Flow Hex" value={noFlowHex} onChange={e => setNoFlowHex(e.target.value)} /></td>
+            </tr>
+            <tr>
+              <td>1</td>
+              <td>Product Flow</td>
+              <td>
+                <select aria-label="Product Flow Color" value={flowHex} onChange={e => setFlowHex(e.target.value)}>
+                  {PUMP_COLOR_BY_PALETTE.map(p => <option key={p.hex} value={p.hex}>{p.name}</option>)}
+                </select>
+              </td>
+              <td><input type="color" aria-label="Product Flow Hex" value={flowHex} onChange={e => setFlowHex(e.target.value)} /></td>
+            </tr>
+          </tbody>
+        </table>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <Buttons onOk={ok} onClose={onClose} />
+    </SimulatorDialog>
+  )
+}
+
+/** Optional Workshop 2 (p. 291): link any Line (pipe), PumpAnimC1, Valve12, or Valve14 to a Global User Threshold Table. */
+function ObjectFlowTableDialog({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const tables = useFlowColors(s => s.tables)
+  const names = Object.keys(tables)
+  const [tableName, setTableName] = useState(el.flowAnimation?.table ?? names[0] ?? 'flow_color')
+  const [error, setError] = useState<string | null>(null)
+  const ok = (): void => {
+    const e = applyFlowTableToObject7009(pic, el.id, tableName)
+    if (e) setError(e); else { onMessage(`Linked to global threshold table "${tableName}"`); onClose() }
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Shared Threshold Table Animation" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <p>Animate <b>{el.dynamoSet ?? el.type}</b> color using a Global User Threshold Table (<code>Globals ▸ User</code>):</p>
+        <label>Global Threshold Table:
+          <select aria-label="Global Threshold Table" value={tableName} onChange={e => setTableName(e.target.value)}>
+            {names.length === 0 ? <option value="">(none — create flow_color in Globals &gt; User)</option> : names.map(k => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </label>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <Buttons onOk={ok} onClose={onClose} />
+    </SimulatorDialog>
+  )
+}
+
+/** Optional Workshop 3 (pp. 292-293): animate MODE.A_ACTUAL datalink with ISAN (flashes red when not AUTO, invisible when AUTO). */
+function ModeNotNormalDialog({ pic, el, onClose, onMessage }: { pic: string; el: PicElement; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const [expr, setExpr] = useState(`DVSYS.${el.tag ?? 'FIC-102'}/PID1/MODE.F_ISAN = 0`)
+  const [error, setError] = useState<string | null>(null)
+  const ok = (): void => {
+    const e = setModeNotNormalAnimation7009(pic, el.id, expr)
+    if (e) setError(e); else { onMessage('Mode not Normal (ISAN) animation applied'); onClose() }
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Mode Datalink Animations (ISAN)" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <p>Flash <b>{el.tag}/{el.path}</b> red whenever actual mode is not Normal (<code>AUTO</code>), and make it invisible when Normal:</p>
+        <label>ISAN Condition Expression:
+          <input aria-label="ISAN Expression" value={expr} onChange={e => { setExpr(e.target.value); setError(null) }} placeholder="DVSYS.FIC-102/PID1/MODE.F_ISAN = 0" />
+        </label>
+        <p className="exp-hint"><code>F_ISAN</code> (Is Actual Normal) is <code>1</code> when <code>MODE.ACTUAL = MODE.NORMAL</code> (<code>AUTO</code>) and <code>0</code> otherwise.</p>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <Buttons onOk={ok} onClose={onClose} />
+    </SimulatorDialog>
+  )
 }

@@ -482,15 +482,21 @@ useStore.subscribe(s => {
   }
 })
 
-// Evidence for the operating workshop (chapter 6): after a new setpoint the first scan in which the PV of an AUTO loop is within 2 % of its span.
+// Evidence for the operating workshop (chapter 6): after a new setpoint (or switching to AUTO away from SP) the first scan in which the PV of an AUTO loop is within 2 % of its span.
 const pidSetpoint = new Map<string, number>()
+const pidActualMode = new Map<string, string>()
 const pidSettleArmed = new Set<string>()
 useStore.subscribe(s => {
   for (const cm of Object.values(useDv09Cm.getState().cms)) {
     const m = s.modules[cm.tag]
-    if (m?.type !== 'PID' || !m.downloaded || !cm.blocks.some(b => b.type === 'PID')) { pidSetpoint.delete(cm.tag); pidSettleArmed.delete(cm.tag); continue }
+    if (m?.type !== 'PID' || !m.downloaded || !cm.blocks.some(b => b.type === 'PID')) { pidSetpoint.delete(cm.tag); pidActualMode.delete(cm.tag); pidSettleArmed.delete(cm.tag); continue }
+    const tol = 0.02 * (m.pvMax - m.pvMin)
     if (pidSetpoint.get(cm.tag) !== m.sp) { if (pidSetpoint.has(cm.tag)) pidSettleArmed.add(cm.tag); pidSetpoint.set(cm.tag, m.sp) }
-    if (pidSettleArmed.has(cm.tag) && m.actualMode === 'AUTO' && !m.pvBad && Math.abs(m.pv - m.sp) <= 0.02 * (m.pvMax - m.pvMin)) {
+    if (pidActualMode.get(cm.tag) !== m.actualMode) {
+      if (m.actualMode === 'AUTO' && m.sp > m.pvMin && Math.abs(m.pv - m.sp) > tol) pidSettleArmed.add(cm.tag)
+      pidActualMode.set(cm.tag, m.actualMode)
+    }
+    if (pidSettleArmed.has(cm.tag) && m.actualMode === 'AUTO' && !m.pvBad && Math.abs(m.pv - m.sp) <= tol) {
       pidSettleArmed.delete(cm.tag)
       log(cm.tag, `${cm.tag}/PID1/PV reached the setpoint (PV ${m.pv.toFixed(1)} ${m.unit}, SP ${m.sp.toFixed(1)} ${m.unit}, OUT ${m.out.toFixed(1)} %)`, 'DIAGNOSTIC')
     }

@@ -1,0 +1,195 @@
+<h2 data-toc="Module 7 · DeltaV Regulatory Control">Module 7 · DeltaV Regulatory Control</h2>
+<p class="ref">Course pages 259 to 294 · Trainer workshops: <code>7009-ch7-reading</code>, <code>7009-ch7-fic102</code> (steps <code>7009-7a-1</code> to <code>7009-7a-27n</code>), <code>7009-ch7-opt-tune</code> (<code>7009-7b-1..3</code>), <code>7009-ch7-opt-colors</code> (<code>7009-7c-1..3</code>), <code>7009-ch7-opt-mode</code> (<code>7009-7d-1..2</code>)</p>
+
+<h3 data-toc="The big picture: closed-loop regulatory control on Tank 101">The big picture: closed-loop regulatory control on Tank 101</h3>
+<p>In Modules 3 through 6 you built open-loop and discrete protection around Tank 101: block valve <code>XV-101</code>, level source/indicator <code>LEVEL-101</code> and <code>LI-101</code>, and interlocked discharge pump <code>MTR-102</code>. Once <code>MTR-102</code> runs and <code>XV-101</code> is open, liquid leaves Tank 101 toward Tank 201 through flow transmitter <code>FT-2</code> and fail-closed control valve <code>FY-2</code>. Without feedback control, changes in upstream tank head or downstream pressure make that flow drift continuously.</p>
+<p>Module 7 closes the continuous feedback loop with regulatory flow controller <code>FIC-102</code> (built from the <code>PID_LOOP</code> template), tracks how every physical I/O reference consumes <b>Device Signal Tag (DST)</b> licenses, explains all eight DeltaV <b>Function Block Modes</b> and four <b>Mode Fields</b>, and shows how to <b>Upload</b> online tuning changes back to the configuration database so future downloads never wipe out field tuning.</p>
+
+<div class="diagram">Tank 101 ──► MTR-102 (ZX-2/XI-2) ──► XV-101 (XV-1/LSO-1) ──► Control Valve FY-2 ──► Flow Meter FT-2 ──► Tank 201
+                                                                   ▲                     │
+                                                       IO_OUT (0–100%, 4–20 mA)          │ IO_IN (0–100 GPM)
+                                                                   │                     ▼
+                                                            ┌──────┴─────────────────────┴──────┐
+                                                            │     FIC-102 (PID_LOOP · PID1)     │
+                                                            │ PV_SCALE: 0–100 GPM · GAIN: 0.5   │
+                                                            │ RESET: 3 s/rep · Reverse Acting   │
+                                                            │ IO_OPTS: Increase to Open         │
+                                                            │ HI_ALM: 90 GPM · LO_ALM: 10 GPM   │
+                                                            └───────────────────────────────────┘</div>
+
+<h3 data-toc="DST licensing, substitution, and System ID Keys">DST licensing, substitution, and System ID Keys (pp 262 to 266)</h3>
+<p>DeltaV sizes controller and system software licenses by <b>Device Signal Tags (DSTs)</b>—distinct physical inputs and outputs referenced by control modules—grouped into four functional tiers:</p>
+<table>
+  <tr><th>DST Tier (highest to lowest functionality)</th><th>Typical Instruments</th><th>Counted before <code>FIC-102</code></th><th>Counted after <code>FIC-102</code></th></tr>
+  <tr><td><b>Analog Output (AO)</b></td><td>Control valves, VFD speed references (<code>LY-1</code>, <code>FY-2</code>)</td><td><code>1</code> (<code>LEVEL-101 ▸ LY-1</code>)</td><td><code>2</code> (<code>+ FIC-102 ▸ FY-2</code>)</td></tr>
+  <tr><td><b>Analog Input (AI)</b></td><td>Flow, level, pressure, temperature transmitters (<code>LT-1</code>, <code>FT-2</code>)</td><td><code>1</code> (<code>LI-101 ▸ LT-1</code>)</td><td><code>2</code> (<code>+ FIC-102 ▸ FT-2</code>)</td></tr>
+  <tr><td><b>Discrete Output (DO)</b></td><td>Solenoid coils, motor starter commands (<code>XV-1</code>, <code>ZX-2</code>)</td><td><code>2</code> (<code>XV-101</code>, <code>MTR-102</code>)</td><td><code>2</code> (unchanged)</td></tr>
+  <tr><td><b>Discrete Input (DI)</b></td><td>Limit switches, motor run aux contacts (<code>LSO-1</code>, <code>XI-2</code>)</td><td><code>2</code> (<code>XV-101</code>, <code>MTR-102</code>)</td><td><code>2</code> (unchanged)</td></tr>
+</table>
+<div class="box why"><span class="label">Why DSTs count referenced signals—and why AO substitutes for AI</span>
+Enabling 8 channels on an AI card does <b>not</b> consume 8 DSTs; a DST is counted only when at least one control module references that hardware signal, and multiple modules reading the same transmitter share that single DST. Furthermore, DeltaV allows <b>downward license substitution</b>: a more functional unused DST license (such as an <b>Analog Output</b> license) automatically covers a shortfall in a less functional category (such as an <b>Analog Input</b>), whereas a DI license can never cover an AO valve. You inspect live demand in <b class="ui">DeltaV Explorer ▸ System Configuration ▸ Setup ▸ Licenses ▸ right-click ▸ I/O License Demand…</b>. License files (<code>.lia</code>) are tied to your unique <b>System ID Key</b> (USB/dongle hardware key, or <b>Soft key licensing</b> introduced in DeltaV v15.LTS) and dragged onto target nodes.</div>
+
+<h3 data-toc="Function Block Modes, numeric Fieldbus codes, and Mode Fields">Function Block Modes, numeric Fieldbus codes, and Mode Fields (pp 267 to 269)</h3>
+<p>A PID block's <b>Mode</b> determines two things on every scan: <b>where its setpoint (<code>SP</code>) comes from</b> and <b>how its output (<code>OUT</code>) is calculated</b>:</p>
+<table>
+  <tr><th>Mode</th><th>Numeric Target / Actual</th><th>Where <code>SP</code> comes from &amp; how <code>OUT</code> behaves</th></tr>
+  <tr><td><code>OOS</code> (Out of Service)</td><td><code>1.0</code> / <code>1.0</code></td><td>Block algorithm does not execute; output holds last value (or fail state) and status is <code>Bad - Out of Service</code>.</td></tr>
+  <tr><td><code>IMAN</code> (Initialize Manual)</td><td><i>N/A</i> / <code>2.0</code></td><td>Actual-only mode entered automatically when downstream output path is broken (e.g., secondary cascade loop leaves <code>CAS</code>). <code>OUT</code> tracks <code>BKCAL_IN</code> to prevent integral windup.</td></tr>
+  <tr><td><code>LO</code> (Local Override)</td><td><i>N/A</i> / <code>4.0</code></td><td>Actual-only mode active when forced tracking (<code>TRK_IN_D</code>) overrides PID calculation and drives <code>OUT</code> to <code>TRK_VAL</code>.</td></tr>
+  <tr><td><code>MAN</code> (Manual)</td><td><code>8.0</code> / <code>8.0</code></td><td>Operator writes <code>OUT</code> (%) directly; PID algorithm tracks so switching back to <code>AUTO</code> is bumpless.</td></tr>
+  <tr><td><code>AUTO</code> (Automatic)</td><td><code>16.0</code> / <code>16.0</code></td><td>Operator (or SFC) writes <code>SP</code> locally; PID algorithm computes <code>OUT</code> from error between <code>PV</code> and <code>SP</code>.</td></tr>
+  <tr><td><code>CAS</code> (Cascade)</td><td><code>48.0</code> / <code>32.0</code></td><td>Upstream primary block drives <code>SP</code> through <code>CAS_IN</code>; PID computes <code>OUT</code> and sends anti-windup feedback out <code>BKCAL_OUT</code>.</td></tr>
+  <tr><td><code>RCAS</code> (Remote Cascade)</td><td><code>80.0</code> / <code>64.0</code></td><td>External supervisory host/MPC program writes <code>SP</code> via <code>RCAS_IN</code>.</td></tr>
+  <tr><td><code>ROUT</code> (Remote Out)</td><td><code>144.0</code> / <code>128.0</code></td><td>External supervisory host computer writes <code>OUT</code> directly via <code>ROUT_IN</code>.</td></tr>
+</table>
+<div class="box why"><span class="label">Why CAS Target is 48.0 while Actual is 32.0—and the Fieldbus rule</span>
+DeltaV encodes modes as bitmasks! Bit <code>16.0</code> is <code>AUTO</code> and bit <code>32.0</code> is <code>CAS</code>. Requesting <code>CAS</code> sets Target = <code>32 + 16 = 48.0</code> ("run in Cascade when healthy, and permit fallback to Automatic if upstream sheds"), while the single active execution bit is Actual = <code>32.0</code> (similarly <code>RCAS</code> Target is <code>64 + 16 = 80.0</code> and <code>ROUT</code> Target is <code>128 + 16 = 144.0</code>). <b>Critical rule (p 268):</b> whenever you write a mode parameter to a FOUNDATION Fieldbus block from an expression or SFC, always write the <b>numeric value</b> (e.g. <code>16</code>), never the ASCII string <code>"AUTO"</code>!</div>
+
+<p>Every block's <code>MODE</code> parameter exposes four sub-fields (p 269):</p>
+<ul>
+  <li><b>Target (<code>MODE.TARGET</code>):</b> the mode requested by the operator (restricted to choices checked in <b>Permitted</b>).</li>
+  <li><b>Actual (<code>MODE.ACTUAL</code>):</b> the mode the block is genuinely executing right now (can differ from Target—for example Target = <code>CAS</code> while Actual = <code>IMAN</code> or shed to <code>AUTO</code>).</li>
+  <li><b>Normal (<code>MODE.NORMAL</code>):</b> the expected mode during normal operation (e.g., <code>AUTO</code> for <code>FIC-102</code>). The PID algorithm does not use <code>NORMAL</code> for math, but graphics and alarm summaries compare <code>ACTUAL</code> against <code>NORMAL</code> via the boolean field <code>F_ISAN</code> (<b>Is Actual Normal</b> = <code>1</code> when <code>ACTUAL == NORMAL</code>, <code>0</code> otherwise—used in Optional Workshop 3!).</li>
+  <li><b>Permitted (<code>MODE.PERMITTED</code>):</b> the allowed Target mode buttons shown on the operator's faceplate.</li>
+</ul>
+
+<h3 data-toc="PID_LOOP options: Reverse vs Direct Acting and Increase to Open">PID_LOOP options: why Reverse Acting + Increase to Open prevent runaway flow (p 271, p 273)</h3>
+<p>Two option parameters on <code>PID1</code> routinely trip up engineers if confused:</p>
+<table>
+  <tr><th>Parameter</th><th>Setting on <code>FIC-102</code></th><th>Physical question it answers</th></tr>
+  <tr><td><code>IO_OPTS</code></td><td><b>Increase to Open</b> (vs <i>Increase to Close</i>)</td><td><b>Fail-safe valve mechanics:</b> Does increasing signal (4 mA → 20 mA) open the valve or close it? Drawing <code>7009-PID01</code> marks <code>FY-2</code> as <b>FC (Fail Closed)</b>—air-to-open—so 0% (4 mA) = shut and 100% (20 mA) = wide open (<b>Increase to Open</b>). Thus <code>PID1/OUT</code> always displays <code>0% = closed, 100% = open</code> to the operator!</td></tr>
+  <tr><td><code>CONTROL_OPTS</code></td><td><b>Reverse Acting</b> (vs <i>Direct Acting</i>)</td><td><b>Process feedback sign:</b> If measured flow <code>PV</code> spikes <i>above</i> setpoint <code>SP</code>, must the controller <i>decrease</i> valve opening <code>OUT</code> (<b>Reverse Acting</b>) or <i>increase</i> valve opening <code>OUT</code> (<b>Direct Acting</b>, e.g. a tank drain level controller)? For flow loop <code>FIC-102</code>, too much flow requires closing the valve—so it <b>must</b> be <b>Reverse Acting</b>!</td></tr>
+</table>
+<div class="box why"><span class="label">What happens if you leave PID_LOOP template defaults untouched</span>
+The raw <code>PID_LOOP</code> template starts with <code>GAIN = 1</code>, <code>RESET = 10</code>, <code>IO_OPTS = Increase to Close</code> (Decrease to Open), <code>CONTROL_OPTS = Direct Acting</code>, and alarms disabled. If you forgot to switch <code>CONTROL_OPTS</code> to <b>Reverse Acting</b>, positive error (flow too high) would drive the valve even wider open—positive feedback saturation to 100% or 0%! Setting <code>GAIN = 0.5</code> (proportional change = 0.5% output per 1% PV error) and <code>RESET = 3 seconds/repeat</code> (integral action repeats the proportional step every 3 seconds until steady-state offset reaches zero) gives smooth, non-oscillatory flow tracking across <code>0 – 100 GPM</code>.</div>
+
+<h3 data-toc="Uploading Parameter Changes vs Downloading with an Upload">Uploading Parameter Changes vs Downloading with an Upload (pp 280 to 287)</h3>
+<p>When you tune <code>FIC-102</code> online from its Detail display or DeltaV Tune (say changing <code>GAIN</code> from <code>0.5</code> to <code>0.8</code> and <code>RESET</code> from <code>3.0</code> to <code>2.3</code>), those numbers exist <b>only in the running controller's RAM</b>. The offline configuration database on the ProfessionalPLUS still holds <code>0.5</code> and <code>3.0</code>! Next week, if someone edits an alarm limit in Control Studio and downloads <code>FIC-102</code>, the old database tuning would overwrite your hard-won online tuning unless you <b>Upload</b> first:</p>
+<ul>
+  <li><b>Explicit Upload (<b class="ui">Explorer ▸ right-click FIC-102 ▸ Upload</b>, pp 281–284):</b> lists every uploadable parameter changed online (<code>Parameter Path</code>, <code>Field Name</code>, <code>Operator Change Value</code>, <code>Online Value</code>, <code>User Name</code>, <code>Lock</code>). Clicking <b class="ui">Read Online Value</b> queries the live controller right now (crucial if an SFC or logic block changed a parameter after the last manual operator write). Tick the parameters you want saved (such as <code>PID1/GAIN</code> and <code>PID1/RESET</code>, while leaving transient operating values like <code>PID1/OUT</code> unchecked!) and click <b class="ui">OK</b>, then <b class="ui">Close</b> on <b class="ui">Upload complete</b>. (If Cold Restart is enabled, also update Controller Cold Restart Memory.)</li>
+  <li><b>Downloading with an Upload prompt (pp 285–286):</b> if you initiate a Download on a module with un-uploaded online changes, DeltaV automatically pops up the <b class="ui">Upload</b> dialog first with <b>zero checkboxes ticked by default</b>. If you want to keep your online tuning, tick those rows before clicking <b class="ui">OK</b>; if you do <i>not</i> want to upload anything, simply click <b class="ui">OK</b> with nothing selected (DeltaV still runs its upload housekeeping pass without modifying the database, then proceeds with the Download).</li>
+  <li><b>Parameter Upload Behavior (<b class="ui">Setup ▸ Security ▸ Parameter Security</b>, p 287):</b> defines which parameter categories are permitted to be uploaded when changed online.</li>
+</ul>
+
+<h3 data-toc="Workshop – Creating FIC-102: exact step-by-step actions">Workshop – Creating FIC-102 (pp 270 to 279) — exact step-by-step actions</h3>
+<p>Prerequisite: Modules 2–6 completed (<code>CTLR</code> commissioned with <code>FT-2</code> on <code>C01/CH02</code> or <code>FT-2C</code> on <code>CHM1-03</code> and <code>FY-2</code> on <code>C02/CH02</code> or <code>FY-2C</code> on <code>CHM1-04</code>; <code>XV-101</code>, <code>LEVEL-101</code>, <code>LI-101</code>, and <code>MTR-102</code> downloaded; <code>Tank101.grf</code> saved).</p>
+
+<ol class="steps">
+  <li><b>Steps 1–3 (<code>7009-7a-1</code>, <code>7009-7a-2</code>, <code>7009-7a-3</code>) — Record DST usage prior to configuring FIC-102:</b>
+    <br />Open <b class="ui">DeltaV Explorer</b>. Expand <b class="ui">System Configuration ▸ Setup</b>, right-click <b class="ui">Licenses</b>, and click <b class="ui">I/O License Demand…</b>.
+    <br /><i>You should see:</i> <code>Configured</code> row showing <b>DI = 2</b> (<code>LSO-1</code>, <code>XI-2</code>), <b>DO = 2</b> (<code>XV-1</code>, <code>ZX-2</code>), <b>AI = 1</b> (<code>LT-1</code>), <b>AO = 1</b> (<code>LY-1</code>) (or +1 DI / +1 DO if you kept <code>XV-OPTION</code> from Module 6). Record the four numbers and click <b class="ui">Exit</b>.</li>
+
+  <li><b>Steps 4–5 (<code>7009-7a-4</code>, <code>7009-7a-5</code>) — Create and rename FIC-102 from PID_LOOP:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Library ▸ ModuleTemplates ▸ Analog Control</b>. Drag <b class="ui">PID_LOOP</b> onto <b class="ui">PLANT_AREA_A</b> (under <b class="ui">Control Strategies</b>). Right-click the new <code>PID_LOOP</code> module ▸ <b class="ui">Rename</b>, type <code>FIC-102</code>, and press <b>Enter</b>.</li>
+
+  <li><b>Step 6 (<code>7009-7a-6</code>) — Open FIC-102 in Control Studio:</b>
+    <br />Right-click <b class="ui">FIC-102 ▸ Open ▸ Open with Control Studio</b>. Click the <code>PID1</code> block on the diagram (or in Hierarchy View).</li>
+
+  <li><b>Step 6a (<code>7009-7a-6a</code>) — Bind IO_IN and IO_OUT:</b>
+    <br />In Parameter View double-click <code>IO_IN</code>, click <b class="ui">Browse…</b>, double-click <code>FT-2</code> (or <code>FT-2C</code> for CHARMs), double-click <code>FIELD_VAL_PCT</code>, and click <b class="ui">OK</b>.
+    <br />Double-click <code>IO_OUT</code>, click <b class="ui">Browse…</b>, double-click <code>FY-2</code> (or <code>FY-2C</code> for CHARMs), double-click <code>OUT</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 6b (<code>7009-7a-6b</code>) — Set GAIN and RESET:</b>
+    <br />Double-click <code>GAIN</code>, enter <code>0.5</code>, and click <b class="ui">OK</b>.
+    <br />Double-click <code>RESET</code>, enter <code>3</code> (seconds/repeat), and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 6c (<code>7009-7a-6c</code>) — Set PV_SCALE to 0 – 100 GPM:</b>
+    <br />Double-click <code>PV_SCALE</code>. Set <b class="ui">100%</b> = <code>100</code>, <b class="ui">0%</b> = <code>0</code>, <b class="ui">Units</b> = <code>GPM</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 6d (<code>7009-7a-6d</code>) — Configure IO_OPTS and CONTROL_OPTS:</b>
+    <br />Double-click <code>IO_OPTS</code>, select <b class="ui">Increase to Open</b>, and click <b class="ui">OK</b>.
+    <br />Double-click <code>CONTROL_OPTS</code>, select <b class="ui">Reverse Acting</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 7–8 (<code>7009-7a-7</code>, <code>7009-7a-8</code>) — Enable HI_ALM = 90 and LO_ALM = 10:</b>
+    <br />In the bottom <b class="ui">Alarm View</b> double-click <code>HI_ALM</code> (or right-click <code>PID1</code> ▸ <b class="ui">Assign Alarm…</b>). Check <b class="ui">Enabled</b> for <code>HI_ALM</code> and set <b class="ui">Limit value</b> = <code>90</code>. Select <code>LO_ALM</code>, check <b class="ui">Enabled</b>, set <b class="ui">Limit value</b> = <code>10</code>, and click <b class="ui">OK</b>.
+    <br /><i>You should see:</i> <code>HI_ALM</code> shows <code>Limit value = 90</code>, <code>Enable = True</code>; <code>LO_ALM</code> shows <code>Limit value = 10</code>, <code>Enable = True</code>.</li>
+
+  <li><b>Steps 9–11 (<code>7009-7a-9</code>, <code>7009-7a-10</code>, <code>7009-7a-11</code>) — Assign, set Primary Display, Save &amp; Download:</b>
+    <br />Click <b class="ui">Assign To Node</b> on the ribbon, choose <code>CTLR</code>, and click <b class="ui">OK</b>.
+    <br />Click <b class="ui">Properties</b> on the ribbon, select the <b class="ui">Displays</b> tab, enter <code>Tank101</code> in <b class="ui">Primary control</b>, and click <b class="ui">OK</b>.
+    <br />Click <b class="ui">Save</b> (disk icon on top-left Quick Access Toolbar), then click <b class="ui">Download</b> ▸ <b class="ui">Yes</b> ▸ wait for 100% ▸ <b class="ui">Close</b>.</li>
+
+  <li><b>Steps 12–14 (<code>7009-7a-12</code>, <code>7009-7a-13</code>, <code>7009-7a-14</code>) — Record DST usage after FIC-102:</b>
+    <br />Switch back to <b class="ui">DeltaV Explorer</b>, expand <b class="ui">System Configuration ▸ Setup</b>, right-click <b class="ui">Licenses ▸ I/O License Demand…</b>.
+    <br /><i>You should see:</i> <b>AI</b> increased by <code>+1</code> (now <code>2</code>, adding <code>FT-2</code>) and <b>AO</b> increased by <code>+1</code> (now <code>2</code>, adding <code>FY-2</code>), while <b>DI</b> and <b>DO</b> stayed unchanged! Click <b class="ui">Exit</b>.</li>
+
+  <li><b>Steps 15–16 (<code>7009-7a-15</code>, <code>7009-7a-16</code>) — Add FIC-102 alarm datalink to Tank101:</b>
+    <br />Open <b class="ui">DeltaV Operate (Configure)</b> and double-click <b class="ui">Pictures ▸ Tank101</b> in the System Tree.
+    <br />Click <b class="ui">Datalink Stamper</b> (<code>ABC 100</code>) on <b class="ui">DeltaV_ToolBox</b>, enter Data Source <code>DVSYS.FIC-102/ALARMS[1].A_LAALM</code>, click <b class="ui">OK</b>, and click above the discharge piping on <code>Tank101</code> to stamp it.
+    <br />With that datalink selected, click <b class="ui">Visibility Expert</b> (<code>👁</code>) on <b class="ui">DeltaV_ToolBox</b>, enter Data Source <code>FIC-102/ALARMS[1].F_LAALM</code>, set operator to <code>&gt;</code> and value to <code>0</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 17 (<code>7009-7a-17</code>) — Add Valve14 dynamo from Valves2:</b>
+    <br />In the System Tree expand <b class="ui">Dynamo Sets</b> and double-click <b class="ui">Valves2</b> to open <code>Valves2.fds</code>. Drag <b class="ui">Valve14</b> onto <code>Tank101</code> downstream of <code>XV-101</code> (close <code>Valves2.fds</code> tab if desired).</li>
+
+  <li><b>Steps 18–20 (<code>7009-7a-18</code>) — Animate Valve14 color:</b>
+    <br />Select <code>Valve14</code> on <code>Tank101</code>, right-click it, and click <b class="ui">Animations</b>. In <b class="ui">Valve14 Animations</b> ensure the <b class="ui">Color</b> tab is active, verify <b class="ui">Data Source</b> is <code>DVSYS.FIC-102/PID1/OUT.F_CV &gt;= 1</code>, set Row 1 (<code>0.00 False</code>) to <code>Shades of Silver Theme – Blank1</code> and Row 2 (<code>1.00 True</code>) to <code>Shades of Silver Theme – UDF112</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 21–22 (<code>7009-7a-21</code>) — Bind Faceplate Expert to DVSYS.FIC-102:</b>
+    <br />With <code>Valve14</code> still selected, click <b class="ui">Faceplate Expert</b> (<code>🎛</code>) in <b class="ui">DeltaV_ToolBox</b>, type <code>DVSYS.FIC-102</code> in <b class="ui">MODULE:</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 23–24 (<code>7009-7a-23</code>, <code>7009-7a-24</code>) — Connect equipment with Lines and Save:</b>
+    <br />Click the <b class="ui">Line</b> button (<code>╱</code>) in <b class="ui">DeltaV_ToolBox</b> and click between <code>Tank1</code> and <code>PumpAnimC1</code> to place the suction line; click <b class="ui">Line</b> (<code>╱</code>) again and click between <code>PumpAnimC1</code>, <code>XV-101</code>, and <code>Valve14</code> to place at least 2 connecting lines.
+    <br />Click <b class="ui">Save</b> (<code>💾</code> on the button bar).</li>
+
+  <li><b>Steps 25–27 &amp; Note (<code>7009-7a-25</code>, <code>7009-7a-26</code>, <code>7009-7a-27</code>, <code>7009-7a-27n</code>) — Operate FIC-102, Detail Tuning, and Real-Time Trend:</b>
+    <br />Click <b class="ui">WorkSpace ▸ Switch to Run</b>. Click <code>Valve14</code> to open the <code>FIC-102</code> faceplate.
+    <br />Click the <b class="ui">AUTO</b> mode button on the faceplate, then enter <code>50</code> in <b class="ui">Setpoint</b> and press <b>Enter</b> (or use the stepper). Watch <code>OUT</code> open <code>Valve14</code> (turning green!) and <code>PV</code> settle smoothly at <code>50.0 GPM</code>!
+    <br />Click <b class="ui">Detail</b> at the bottom of the <code>FIC-102</code> faceplate to open <b class="ui">FIC-102 - PID Detail</b>, adjust <b class="ui">GAIN</b> or <b class="ui">RESET</b> (for example <code>GAIN = 0.7</code>, <code>RESET = 2.5</code>), and click <b class="ui">Real-Time Trend</b> (or the <code>📈</code> icon on the faceplate) to inspect the live loop trend!</li>
+</ol>
+
+<h3 data-toc="Optional Workshops 1, 2 &amp; 3: exact step-by-step actions">Optional Workshops 1, 2 &amp; 3 (pp 288 to 293) — exact step-by-step actions</h3>
+
+<h4>Optional Workshop 1 – Tune FIC-102 (pp 288–289)</h4>
+<ol class="steps">
+  <li><b>Hint 1 (<code>7009-7b-1</code>) — Apply 2.6 s input FILTER and download:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">System Configuration ▸ Physical Network ▸ Control Network ▸ CTLR ▸ I/O ▸ C01</b> and double-click <b class="ui">CH02</b> (<code>FT-2</code>). Set <b class="ui">FILTER (sec)</b> to <code>2.6</code> and click <b class="ui">OK</b>. Right-click <b class="ui">C01 ▸ Download ▸ Card</b> (or right-click <b class="ui">Control Network ▸ Download ▸ Control Network</b>). <i>(Why? Without an input lag filter, the simulated rig tieback responds almost instantaneously; a 2.6 s first-order lag emulates realistic pipe/sensor dynamics for auto-tuning.)</i></li>
+  <li><b>Hints 2–3 (<code>7009-7b-2</code>) — Test &amp; Update in DeltaV Tune:</b>
+    <br />In <b class="ui">DeltaV Operate (Run)</b> open <code>FIC-102</code>'s faceplate, click <b class="ui">MAN</b>, click <b class="ui">Detail</b>, and click <b class="ui">Tune Process</b>. Click <b class="ui">Test Process</b>, type a new <b class="ui">Manual output (%)</b> step (e.g. <code>65</code>), click <b class="ui">Apply Manual Output</b>, wait at least <b>10 simulated seconds</b> while the blue PV response curve settles, click <b class="ui">Review Test</b>, click <b class="ui">Use Suggested Values</b>, and click <b class="ui">Update Tuning</b>. Return <code>FIC-102</code> to <b class="ui">AUTO</b>.</li>
+  <li><b>Upload (<code>7009-7b-3</code>) — Upload new tuning to the database:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> right-click <b class="ui">FIC-102</b> (under <code>PLANT_AREA_A</code> or <code>CTLR ▸ Assigned Modules</code>) and click <b class="ui">Upload</b>. Tick <code>PID1/GAIN</code> and <code>PID1/RESET</code> (click <b class="ui">Read Online Value</b> if desired), click <b class="ui">OK</b>, then click <b class="ui">Close</b> on <b class="ui">Upload complete</b>.</li>
+</ol>
+
+<h4>Optional Workshop 2 – Global Color Tables (pp 290–291)</h4>
+<ol class="steps">
+  <li><b>Hint 1 (<code>7009-7c-1</code>) — Create Global User Threshold Table <code>flow_color</code>:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> expand <b class="ui">THISNODE ▸ Globals</b> in the System Tree, right-click <b class="ui">User ▸ New Threshold Table…</b> (or double-click <b class="ui">User</b>). Keep <b class="ui">Threshold Table Name</b> = <code>flow_color</code>, set <code>0 (No Flow)</code> and <code>1 (Product Flow)</code> colors, and click <b class="ui">OK</b>.</li>
+  <li><b>Hint 2 (<code>7009-7c-2</code>) — Link Lines, PumpAnimC1, and Valve14 to <code>flow_color</code>:</b>
+    <br />On <code>Tank101</code>, right-click your connecting <b class="ui">Line</b> ▸ <b class="ui">Animations</b>, pick <code>flow_color</code>, and click <b class="ui">OK</b>. Right-click <b class="ui">PumpAnimC1 ▸ Animations</b>, pick <code>flow_color</code>, and click <b class="ui">OK</b>. Right-click <b class="ui">Valve14 ▸ Animations</b>, change <b class="ui">Data Conversion</b> to <b class="ui">Shared Threshold Table (Globals &gt; User)</b>, select <code>flow_color</code>, and click <b class="ui">OK</b>. Click <b class="ui">Save</b> (<code>💾</code>).</li>
+  <li><b>Hint 3 (<code>7009-7c-3</code>) — Update <code>flow_color</code> once and update every object:</b>
+    <br />Expand <b class="ui">Globals ▸ User</b>, double-click <b class="ui">flow_color</b>, choose a new <b class="ui">Product Flow</b> color (e.g. <code>Cyan</code> or <code>Yellow</code>), and click <b class="ui">OK</b>—every linked line, pump, and valve updates immediately without editing individual objects!</li>
+</ol>
+
+<h4>Optional Workshop 3 – Mode not Normal (pp 292–293)</h4>
+<ol class="steps">
+  <li><b>Hint 1 (<code>7009-7d-1</code>) — Add <code>FIC-102/PID1/MODE.A_ACTUAL</code> datalink:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> open <code>Tank101</code>, click <b class="ui">Datalink Stamper</b> (<code>ABC 100</code>), enter Data Source <code>DVSYS.FIC-102/PID1/MODE.A_ACTUAL</code>, click <b class="ui">OK</b>, and stamp it directly above <code>Valve14</code>.</li>
+  <li><b>Hint 2 (<code>7009-7d-2</code>) — Animate with <code>ISAN</code> (Is Actual Normal) and Save:</b>
+    <br />Right-click the <code>MODE.A_ACTUAL</code> datalink and click <b class="ui">Animations</b>. Confirm <b class="ui">ISAN Condition Expression</b> is <code>DVSYS.FIC-102/PID1/MODE.F_ISAN = 0</code>, click <b class="ui">OK</b>, and click <b class="ui">Save</b> (<code>💾</code>). Switch to <b class="ui">Run</b>: when <code>FIC-102</code> is in <code>MAN</code>, <code>MAN</code> flashes red above the valve; when in <code>AUTO</code> (Normal), the label disappears cleanly so normal screens stay clutter-free (High-Performance HMI exception reporting)!</li>
+</ol>
+
+<div class="box stuck"><span class="label">If you get stuck in Module 7</span>
+<ul>
+  <li><b><code>7009-7a-2 / 7a-3</code> stays "Not yet" after creating FIC-102:</b> Steps 1–3 verify that you checked <b class="ui">I/O License Demand…</b> <i>before</i> dragging <code>PID_LOOP</code> onto <code>PLANT_AREA_A</code>. If you created <code>FIC-102</code> first, delete <code>FIC-102</code> (or start before creating it), view <b class="ui">Setup ▸ Licenses ▸ I/O License Demand…</b>, and then create <code>FIC-102</code>.</li>
+  <li><b><code>FIC-102</code> PV moves the wrong way or pins at 0% / 100%:</b> Check both <code>IO_OPTS = Increase to Open</code> and <code>CONTROL_OPTS = Reverse Acting</code> in Control Studio, then <b>Save</b> and <b>Download</b>.</li>
+  <li><b><code>Test Process</code> in DeltaV Tune says to select MAN or wait longer:</b> Put <code>FIC-102</code> in <b class="ui">MAN</b> first, click <b class="ui">Test Process</b>, step <b class="ui">Manual output (%)</b> by at least 10–20%, and let at least <b>10 simulated seconds</b> elapse before clicking <b class="ui">Review Test</b>.</li>
+</ul></div>
+
+<h3 data-toc="Module 7 self-check questions &amp; worked answers">Self-check questions &amp; worked answers</h3>
+<ol>
+  <li><b>A plant has licensed 10 AO and 10 AI DSTs, and currently uses 8 AO and 12 AI DSTs. Will DeltaV block downloads?</b>
+    <br /><i>Answer:</i> <b>No.</b> The 2 unused Analog Output DST licenses automatically substitute downward for the 2 extra Analog Input DSTs, leaving 0 shortfall.</li>
+  <li><b>Why must you write <code>16</code> instead of <code>"AUTO"</code> when commanding a Fieldbus PID block's mode from an expression?</b>
+    <br /><i>Answer:</i> Fieldbus mode parameters transfer IEEE numeric bitmasks over the H1 wire (<code>OOS=1, IMAN=2, LO=4, MAN=8, AUTO=16, CAS=48/32, RCAS=80/64, ROUT=144/128</code>), not ASCII text strings.</li>
+  <li><b>What is the difference between <code>MODE.TARGET</code>, <code>MODE.ACTUAL</code>, and <code>MODE.NORMAL</code>?</b>
+    <br /><i>Answer:</i> <code>TARGET</code> is what the operator requested; <code>ACTUAL</code> is what the block is currently executing (which may be <code>IMAN</code> or <code>LO</code> due to downstream/interlock conditions); <code>NORMAL</code> is expected design metadata used by <code>F_ISAN</code> exception displays without affecting control math.</li>
+  <li><b>Fail-closed flow valve <code>FY-2</code> opens as mA increases. Why is <code>FIC-102</code> configured as <i>Reverse Acting</i>?</b>
+    <br /><i>Answer:</i> <code>IO_OPTS = Increase to Open</code> already maps 0–100% <code>OUT</code> to 0–100% valve opening. When flow <code>PV</code> rises above <code>SP</code>, the PID must <i>reduce</i> valve opening <code>OUT</code>—which is the definition of <b>Reverse Acting</b>.</li>
+  <li><b>After tuning <code>FIC-102</code> in DeltaV Operate, why shouldn't you tick <code>PID1/OUT</code> in the Upload dialog?</b>
+    <br /><i>Answer:</i> <code>GAIN</code> and <code>RESET</code> are persistent tuning constants that belong in the database, whereas <code>OUT</code> is a momentary valve position that changes every second with load.</li>
+  <li><b>When you click Download on a module that has un-uploaded online changes, how many rows are checked by default in the Upload prompt—and what happens if you click OK immediately?</b>
+    <br /><i>Answer:</i> <b>Zero</b> rows are checked by default. Clicking <b class="ui">OK</b> runs internal housekeeping without writing any online values into the database, then continues with the Download.</li>
+  <li><b>When should you click <i>Read Online Value</i> inside the Upload dialog?</b>
+    <br /><i>Answer:</i> Whenever automated logic (such as an SFC or calculation block) may have modified a parameter online after the last recorded manual operator write.</li>
+  <li><b>Why does High-Performance HMI design make <code>FIC-102/PID1/MODE.A_ACTUAL</code> invisible when <code>F_ISAN = 1</code> and flashing red when <code>F_ISAN = 0</code>?</b>
+    <br /><i>Answer:</i> Showing <code>AUTO</code> permanently on 40 loops creates visual noise so operators miss the one loop left in <code>MAN</code>; exception-only visibility makes abnormal modes jump off the screen immediately.</li>
+</ol>

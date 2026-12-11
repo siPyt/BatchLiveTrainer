@@ -16,6 +16,8 @@ import { Canvas } from './DisplayBuilder'
 import { UserSettingsHost, useUsUi } from '../components/Dv09UserSettingsUi'
 import { ExtDialogs, ExtButtons, expertOpened, type ExtDialog } from './OperateDv09Ext'
 import { addRectangle, addTank, addAnimDynamo, lastElement } from '../engine/dv09OperateEx'
+import { addLine7009 } from '../engine/course7009M7'
+import { useFlowColors } from '../engine/flowColorStore'
 import { Dv09ProcessDiagram } from './Dv09ProcessDiagram'
 import { FRS_ITEMS, FrsDynamoDialog, askFrsProperties } from './OperateDv09Frs'
 
@@ -62,7 +64,7 @@ const THEME_COLOR_SETS: Record<string, { name: string; color: string }[]> = {
     { name: 'Title Text', color: '#ffffff' }
   ]
 }
-const MODELED_VALVES2 = new Set(['Valve12', 'Valve17'])
+const MODELED_VALVES2 = new Set(['Valve12', 'Valve14', 'Valve17'])
 const DYNAMO_SET_NAMES = ['frsModules', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks1', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
 /** The dynamos of the sets the chapters 4-6 workshops use (name in the set -> what is dropped on the picture). */
 const SET_ITEMS: Record<string, string[]> = { frsModules: FRS_ITEMS, Tanks: ['Tank'], Tanks1: ['Tank1'], PumpsAnim: ['PumpAnimC1'], ValvesAnim: ['ValveHorizontalControlD1'], PipesAnim: ['PipeAnimH'] }
@@ -80,7 +82,7 @@ export function displayName(key: string): string {
 }
 
 type Dialog = null | 'new' | 'open' | 'picture' | 'prevnext' | 'datalink' | 'colors' | 'font' | 'font-toolbox' | 'openmain'
-type Tool = null | { kind: 'datalink'; source: string; inPlace: boolean; refresh: number } | { kind: 'text' } | { kind: 'rectangle' }
+type Tool = null | { kind: 'datalink'; source: string; inPlace: boolean; refresh: number } | { kind: 'text' } | { kind: 'rectangle' } | { kind: 'line' }
 
 export function OperateDv09(): JSX.Element {
   useDatabaseClient('DeltaV Operate (Configure)')
@@ -188,6 +190,12 @@ export function OperateDv09(): JSX.Element {
       setMessage(e ?? 'Rectangle added')
       if (!e) setSelEl(lastElement(active))
       setTool(null)
+    } else if (tool.kind === 'line') {
+      const lx = Math.max(0, Math.min(880, x)), ly = Math.max(0, Math.min(600, y))
+      const e = addLine7009(active, lx, ly, lx + 110, ly)
+      setMessage(e ?? 'Line added')
+      if (!e) setSelEl(lastElement(active))
+      setTool(null)
     }
   }
   const dropDynamo = (value: string, x: number, y: number): void => {
@@ -196,6 +204,7 @@ export function OperateDv09(): JSX.Element {
     let e: string | null
     if (FRS_ITEMS.includes(value)) { askFrsProperties({ pic: active, item: value, x: px, y: py }); return }
     if (value === 'Valve12') e = addDynamo(active, 'VALVE12', px, py)
+    else if (value === 'Valve14') e = addDynamo(active, 'VALVE14', px, py)
     else if (value === 'Valve17') e = addDynamo(active, 'VALVE17', px, py)
     else if (value === 'Tank' || value === 'Tank1') e = addTank(active, px, py)
     else if (value === 'PumpAnimC1') e = addAnimDynamo(active, 'PUMPS_ANIM', px, py)
@@ -263,7 +272,8 @@ export function OperateDv09(): JSX.Element {
       </div>
       <div className="dv09-op-body">
         {configure && <SystemTree pictures={pictures} active={active} selEl={selEl} onOpen={openPicture} onSelect={setSelEl}
-          onOpenDynamoSet={setName => { setDynamoWindow(setName); logOperate(`Dynamo set ${setName} opened`) }} />}
+          onOpenDynamoSet={setName => { setDynamoWindow(setName); logOperate(`Dynamo set ${setName} opened`) }}
+          onEditFlowTable={tableName => setExt({ kind: 'flowtable', tableName })} />}
         <div className="dv09-op-work">
           <div className="dv09-op-tabs" role="tablist" aria-label="Open pictures">
             {open.map(k => <span key={k} role="tab" aria-selected={k === active} className={'dv09-op-tab' + (k === active ? ' on' : '')}>
@@ -314,7 +324,10 @@ export function OperateDv09(): JSX.Element {
               onColor={() => { if (selEl) setDialog('colors'); else setMessage('Select an object on the picture first.') }}
               onFont={() => { if (selected?.type === 'text') setDialog('font-toolbox'); else setMessage('Select a text object first.') }}
               onNew={() => setDialog('new')} onOpen={() => setDialog('open')} onSave={save}
-              extra={<ExtButtons pic={active} selected={selected} onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
+              extra={<ExtButtons pic={active} selected={selected}
+                onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
+                onLine={useUi.getState().course === '7009' ? () => { if (active) { setTool({ kind: 'line' }); setMessage('Click on the picture to place a connecting line.') } } : undefined}
+                lineActive={tool?.kind === 'line'}
                 onExpert={kind => {
                   if (active && selected) {
                     const expName = kind === 'entry' ? 'Data Entry Expert' : kind === 'fill-direct' ? 'Fill Expert' : kind === 'faceplate' ? 'Faceplate Expert' : 'Visibility Expert'
@@ -327,14 +340,27 @@ export function OperateDv09(): JSX.Element {
           </div>
         </div>
       </div>
-      {ctx && selected && (selected.type === 'rectangle' || selected.type === 'dynamo' || selected.type === 'tank') && configure && active && <div className="ctx-menu dv09-op-ctx" style={{ left: ctx.x, top: ctx.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
+      {ctx && selected && (selected.type === 'rectangle' || selected.type === 'dynamo' || selected.type === 'tank' || selected.type === 'pipe') && configure && active && <div className="ctx-menu dv09-op-ctx" style={{ left: ctx.x, top: ctx.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
         {selected.type === 'rectangle' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'rectcolor', id: selected.id }) }}>Color...</button>}
         {selected.type === 'rectangle' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'animations', id: selected.id }) }}>Animations...</button>}
+        {selected.type === 'dynamo' && selected.dynamoSet === 'VALVE14' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'valve14anim', id: selected.id }) }}>Animations</button>}
+        {(selected.type === 'pipe' || (selected.type === 'dynamo' && (selected.dynamoSet === 'PUMPS_ANIM' || selected.dynamoSet === 'VALVE12'))) && useUi.getState().course === '7009' && (
+          <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'objflow', id: selected.id }) }}>Animations</button>
+        )}
         {selected.type === 'dynamo' && selected.dynamoSet === 'PUMPS_ANIM' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'pump', id: selected.id }) }}>Dynamo Properties...</button>}
         {selected.type === 'dynamo' && selected.dynamoSet === 'VALVE_HORIZONTAL_CONTROL_D1' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'valve', id: selected.id }) }}>Dynamo Properties...</button>}
         <button className="ctx-item" onClick={() => { setCtx(null); remove() }}>Delete</button>
       </div>}
-      {active && <ExtDialogs pic={active} ext={ext} setExt={setExt} setMessage={setMessage} />}
+      {ctx && selected && selected.type === 'datalink' && configure && active && useUi.getState().course === '7009' && (
+        <div className="ctx-menu dv09-op-ctx" style={{ left: ctx.x, top: ctx.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
+          {/MODE\.A_ACTUAL/i.test(selected.path ?? '') && (
+            <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'modeisan', id: selected.id }) }}>Animations</button>
+          )}
+          <button className="ctx-item" onClick={() => { setCtx(null); expertOpened(active, 'Visibility Expert'); setExt({ kind: 'visibility', id: selected.id }) }}>Visibility Expert...</button>
+          <button className="ctx-item" onClick={() => { setCtx(null); remove() }}>Delete</button>
+        </div>
+      )}
+      {(active || ext?.kind === 'flowtable') && <ExtDialogs pic={active ?? ''} ext={ext} setExt={setExt} setMessage={setMessage} />}
       <FrsDynamoDialog onMessage={setMessage} onPlaced={pic => { const els = usePictures.getState().pictures[pic]?.elements ?? []; setSelEl(els[els.length - 1]?.id ?? null) }} />
       {ctx && selected && selected.type === 'text' && configure && <div className="ctx-menu dv09-op-ctx" style={{ left: ctx.x, top: ctx.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
         <button className="ctx-item" onClick={() => { setCtx(null); setDialog('colors') }}>Color...</button>
@@ -344,7 +370,7 @@ export function OperateDv09(): JSX.Element {
       </div>}
       {dialog === 'new' && <NewPictureDialog onClose={() => setDialog(null)} onCreated={key => { openPicture(key); setMessage(`${displayName(key)}.grf created from the main template`) }} />}
       {dialog === 'open' && <OpenDialog label="Open" pictures={pictures} onClose={() => setDialog(null)} onOpen={name => { openPicture(name); setDialog(null) }} />}
-      <UserSettingsHost active={active} configure={configure} menuAt={ctx && !(selected && (selected.type === 'text' || selected.type === 'rectangle' || selected.type === 'dynamo' || selected.type === 'tank')) ? ctx : null} closeMenu={() => setCtx(null)} />
+      <UserSettingsHost active={active} configure={configure} menuAt={ctx && !(selected && (selected.type === 'text' || selected.type === 'rectangle' || selected.type === 'dynamo' || selected.type === 'tank' || selected.type === 'pipe' || (useUi.getState().course === '7009' && selected.type === 'datalink'))) ? ctx : null} closeMenu={() => setCtx(null)} />
       {dialog === 'openmain' && <OpenDialog label="Open Main Display" pictures={pictures} onClose={() => setDialog(null)} onOpen={name => { openMain(name); setDialog(null) }} />}
       {dialog === 'picture' && active && pic && <PictureDialog pic={pic} onClose={() => setDialog(null)} />}
       {dialog === 'prevnext' && active && pic && <PrevNextDialog pic={pic} pictures={pictures} onClose={() => setDialog(null)} />}
@@ -382,7 +408,7 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
     <div className={'dv09-op-pic' + (tool ? ' stamping' : '')} ref={wrap} data-picture={name} aria-label={`${displayName(name)}.grf`}
       onClick={e => {
         if (!configure || !tool) return
-        if (tool.kind === 'datalink' || tool.kind === 'rectangle') onStamp(pos(e).x, pos(e).y)
+        if (tool.kind === 'datalink' || tool.kind === 'rectangle' || tool.kind === 'line') onStamp(pos(e).x, pos(e).y)
         else if (tool.kind === 'text' && !textAt) { setTextAt(pos(e)); setText('') }
       }}
       onContextMenu={e => { if (configure) { e.preventDefault(); onContext(e.clientX, e.clientY) } }}
@@ -402,17 +428,28 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
   )
 }
 
-function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet }: {
-  pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void; onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim') => void
+function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet, onEditFlowTable }: {
+  pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void
+  onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim') => void
+  onEditFlowTable: (tableName?: string) => void
 }): JSX.Element {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ ROOT: true })
+  const [userMenu, setUserMenu] = useState<{ x: number; y: number; table?: string } | null>(null)
+  const flowTables = useFlowColors(s => s.tables)
+  const course7009 = useUi(s => s.course) === '7009'
+  useEffect(() => {
+    if (!userMenu) return
+    const close = (): void => setUserMenu(null)
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [userMenu])
   const flip = (k: string): void => setExpanded(e => ({ ...e, [k]: !e[k] }))
-  const node = (key: string, depth: number, label: string, opts: { children?: boolean; onDouble?: () => void; onClick?: () => void; drag?: string; selected?: boolean; data?: string } = {}): JSX.Element =>
+  const node = (key: string, depth: number, label: string, opts: { children?: boolean; onDouble?: () => void; onClick?: () => void; onContext?: (e: React.MouseEvent) => void; drag?: string; selected?: boolean; data?: string; icon?: string } = {}): JSX.Element =>
     <div key={key} className={'dv09-tree-row' + (opts.selected ? ' sel' : '')} style={{ paddingLeft: 4 + depth * 14 }} data-tree-node={opts.data ?? key}
       draggable={!!opts.drag} onDragStart={opts.drag ? e => { e.dataTransfer.setData(DND_DYNAMO, opts.drag as string); e.dataTransfer.effectAllowed = 'copy' } : undefined}
-      onClick={opts.onClick} onDoubleClick={opts.onDouble}>
+      onClick={opts.onClick} onDoubleClick={opts.onDouble} onContextMenu={opts.onContext}>
       {opts.children !== undefined ? <span className="tv-box" role="button" aria-label={`${expanded[key] ? 'Collapse' : 'Expand'} ${label}`} onClick={e => { e.stopPropagation(); flip(key) }}>{expanded[key] ? '−' : '+'}</span> : <span className="tv-box none" />}
-      <span className="dv09-tree-icon">{opts.children !== undefined ? '📁' : '▫'}</span><span>{label}</span></div>
+      <span className="dv09-tree-icon">{opts.icon ?? (opts.children !== undefined ? '📁' : '▫')}</span><span>{label}</span></div>
   const rows: JSX.Element[] = [node('ROOT', 0, 'THISNODE', { children: true })]
   if (expanded.ROOT) {
     rows.push(node('DYN', 1, 'Dynamo Sets', { children: true }))
@@ -421,7 +458,26 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
       if (set in SET_ITEMS && expanded[`DYN:${set}`]) for (const v of SET_ITEMS[set]) rows.push(node(`DYN:${set}:${v}`, 3, v, { drag: v, data: `dynamo:${v}` }))
       if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: MODELED_VALVES2.has(v) ? v : undefined, data: `dynamo:${v}` }))
     }
-    rows.push(node('GLOB', 1, 'Globals', { children: true }), node('HELP', 1, 'Help & Information', { children: true }))
+    rows.push(node('GLOB', 1, 'Globals', { children: true }))
+    if (expanded.GLOB && course7009) {
+      rows.push(node('GLOB:USER', 2, 'User', {
+        children: true,
+        icon: '🌐',
+        data: 'globals:User',
+        onDouble: () => onEditFlowTable(undefined),
+        onContext: e => { e.preventDefault(); setUserMenu({ x: e.clientX, y: e.clientY }) }
+      }))
+      if (expanded['GLOB:USER']) {
+        for (const tName of Object.keys(flowTables)) {
+          rows.push(node(`GLOB:USER:${tName}`, 3, tName, {
+            data: `threshold-table:${tName}`,
+            onDouble: () => onEditFlowTable(tName),
+            onContext: e => { e.preventDefault(); setUserMenu({ x: e.clientX, y: e.clientY, table: tName }) }
+          }))
+        }
+      }
+    }
+    rows.push(node('HELP', 1, 'Help & Information', { children: true }))
     rows.push(node('PICS', 1, 'Pictures', { children: true }))
     if (expanded.PICS) for (const p of Object.values(pictures)) {
       const k = `PIC:${p.name}`
@@ -431,7 +487,18 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
     }
     rows.push(node('SCHED', 1, 'Schedules', { children: true }))
   }
-  return <div className="dv09-op-tree" role="tree" aria-label="System Tree">{rows}</div>
+  return <div className="dv09-op-tree" role="tree" aria-label="System Tree">
+    {rows}
+    {userMenu && (
+      <div className="ctx-menu dv09-op-ctx" style={{ left: userMenu.x, top: userMenu.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
+        {userMenu.table ? (
+          <button className="ctx-item" onClick={() => { const t = userMenu.table; setUserMenu(null); onEditFlowTable(t) }}>Edit Threshold Table...</button>
+        ) : (
+          <button className="ctx-item" onClick={() => { setUserMenu(null); onEditFlowTable(undefined) }}>New Threshold Table...</button>
+        )}
+      </div>
+    )}
+  </div>
 }
 
 function elementLabel(el: PicElement): string {
