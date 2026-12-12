@@ -59,7 +59,9 @@ export const COURSE_7009_INSTALLED_CHARMS: { slot: number; functionality: CharmF
   { slot: 7, functionality: 'Discrete Input', hardwareType: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM' },
   { slot: 8, functionality: 'Discrete Output', hardwareType: 'DO 24V DC High-Side CHARM' },
   { slot: 9, functionality: 'Discrete Input', hardwareType: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM' },
-  { slot: 10, functionality: 'Discrete Output', hardwareType: 'DO 24V DC High-Side CHARM' }
+  { slot: 10, functionality: 'Discrete Output', hardwareType: 'DO 24V DC High-Side CHARM' },
+  { slot: 11, functionality: 'Not Used', hardwareType: 'DI 24V DC Low-Side Sense (Dry Contact) CHARM' },
+  { slot: 12, functionality: 'Not Used', hardwareType: 'DO 24V DC High-Side CHARM' }
 ]
 
 export function initialCourse7009Cioc(): CiocNode {

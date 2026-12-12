@@ -109,7 +109,7 @@ export interface ModuleDisplayProperties {
 }
 
 export interface PidModule extends ModuleDisplayProperties {
-  templateId?: 'PID_LOOP'
+  templateId?: 'PID_LOOP' | 'CASCADE_MASTER' | 'CASCADE_SLAVE'
   outputAction?: 'INCREASE_TO_OPEN' | 'DECREASE_TO_OPEN'
   controllerTag?: string
   downloaded?: boolean
@@ -307,6 +307,11 @@ export interface AnalogIndicator extends ModuleDisplayProperties {
   /** Course DV-09 modules created in DeltaV Explorer are undownloaded: the AI block does not scan or alarm until the module is downloaded. */
   downloaded?: boolean
   controllerTag?: string
+  /** Course 7009 Module 9: INTEGRATOR simulation module metadata (e.g. LEV2-SIM). */
+  integratorBlock?: string
+  simOutParam?: string
+  opCmdInt?: number
+  integratorResetSeq?: number
 }
 
 export interface FloatingInputParameter {

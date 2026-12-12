@@ -1,0 +1,76 @@
+<h2 data-toc="Troubleshooting and quick reference">Troubleshooting and quick reference</h2>
+<p class="ref">Problems actually met while walking every Module 1 to 9 workshop through the trainer, plus the tables you look up most often.</p>
+
+<h3 data-toc="When a step stays Not yet">When a step stays "Not yet"</h3>
+<table>
+  <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
+  <tr><td>A Module 2 <i>Downloading Control Network</i> step drops back to "Not yet" later in the course</td><td>Its check is "no download pending now". Any later I/O change (for example enabling TT-1 in optional 4h or XI-3/ZX-3 in Module 9) brings back a blue triangle.</td><td>Right-click <b class="ui">Control Network</b> ▸ <b class="ui">Download ▸ Control Network</b> ▸ <b class="ui">Yes</b> ▸ <b class="ui">Close</b>. Real DeltaV needs this download too.</td></tr>
+  <tr><td>A module behaves as it did before your change</td><td>Saved but not downloaded</td><td>Click <b class="ui">Download</b> in Control Studio. Save writes the database, and Download updates the controller.</td></tr>
+  <tr><td>Run shows an old version of Tank101 or Tank201</td><td>The picture was not saved before switching to Run</td><td>Ctrl+W back to Configure, then <b class="ui">Save Picture</b>, <b class="ui">Window ▸ Close All</b>, and switch to Run again.</td></tr>
+  <tr><td>4d-5 or 9f-4 (HIGH and LOW acknowledged) stays "Not yet"</td><td><b class="ui">Acknowledge All</b> logs a single acknowledge event</td><td>Acknowledge each alarm on its own: double-click its banner tile, or use <b class="ui">Ack Page</b> while it is shown.</td></tr>
+  <tr><td>4e-11 (Event Chronicle logging) stays "Not yet"</td><td>The chronicle only records alarms that happen after it is enabled</td><td>PROPLUS ▸ <b class="ui">Alarms And Events</b> ▸ <b class="ui">Properties</b>: tick <b class="ui">Enable Event Chronicle</b> and <b class="ui">Download workstation Event Chronicle now</b>. Then trip an LI-101 alarm again.</td></tr>
+  <tr><td>2c-6 never verifies</td><td>The controller was not commissioned onto the placeholder</td><td>Drag CTLR-02F896 onto the <b>placeholder</b> CTLR, or right-click the placeholder ▸ <b class="ui">Commission Controller...</b></td></tr>
+  <tr><td>2c-2 or 2m-1 stays "Not yet" with a hint about the default name</td><td>CTLR-02F896 or CIOC-33343A kept its default name</td><td>Rename the CIOC in its <b class="ui">Properties</b>. A controller cannot be renamed once its cards are auto-sensed: start again with <b class="ui">File ▸ New Course 7009 Project</b>.</td></tr>
+  <tr><td>A DST card step (including 9a-3 for XI-3 / ZX-3) stays "Not yet"</td><td>Dragging an unassigned DST onto a channel assigns the tag, while leaving the channel disabled until you enable it</td><td>Open <b class="ui">Properties</b> on both channels (<code>C03/CH03</code> &amp; <code>C04/CH03</code>, or <code>CHM1-11</code> &amp; <code>CHM1-12</code>) and tick <b class="ui">Enabled</b>.</td></tr>
+  <tr><td>9e-4 stays "Not yet" after downloading LIC-20X</td><td>Slave module FIC-20X was not re-downloaded after renaming CASCADE_MAS_1 to LIC-20X</td><td>Right-click <b class="ui">FIC-20X ▸ Download ▸ Control Module…</b> so its cascade link points to <code>LIC-20X</code>.</td></tr>
+  <tr><td>LIC-20X stays in <code>IMAN</code> instead of <code>AUTO</code></td><td>Slave loop FIC-20X is still in <code>AUTO</code> or <code>MAN</code> rather than <code>CAS</code></td><td>Open the <code>FIC-20X</code> faceplate and change its mode to <code>CAS</code>; <code>BKCAL_OUT</code> invites <code>LIC-20X</code> into closed-loop <code>AUTO</code>.</td></tr>
+</table>
+
+<h3 data-toc="Trainer behaviors to know">Trainer behaviors to know</h3>
+<ul>
+  <li><b>Controller power (Module 5).</b> <b class="ui">Power Loss</b> and <b class="ui">Restore Power</b> are on the controller's panel of the <b class="ui">Physical Network</b> page. The controller acts on the cold restart time it was last <i>downloaded</i> with (Download ▸ Changed Setup Data), and it measures the real time power was off.</li>
+  <li><b>Floating windows.</b> DeltaV Explorer and Control Studio float over other displays. Minimize them with <b class="ui">_</b>. Choosing the display again, or the ribbon button, brings them back.</li>
+  <li><b>Identify.</b> <i>Flash lights</i> and <i>Stop flashing</i> are option buttons in the <b class="ui">Identify</b> group of the controller's Properties (the <b class="ui">Controller</b> tab once it is commissioned). Each choice takes effect at once, as in DeltaV.</li>
+  <li><b>Menus with ▸.</b> Right-click menus in DeltaV Explorer such as <b class="ui">Open ▸</b>, <b class="ui">Download ▸</b>, and Control Network ▸ <b class="ui">Download</b> open a cascading submenu when pointed at. Greyed entries show why out-of-scope DeltaV items aren't needed for Class 7009.</li>
+  <li><b><code>IO_IN</code> and <code>IO_OUT</code> Browse dialogs &amp; Top-Down Unassigned I/O.</b> Double-clicking <code>IO_IN</code> or <code>IO_OUT</code> opens a Properties dialog with a <b class="ui">Browse...</b> button. For <code>MTR-203</code> (Module 9), typing <code>XI-3</code> and <code>ZX-3</code> directly before hardware exists places them in <b class="ui">Control Strategies ▸ Unassigned I/O References</b> until you drag them onto <code>C03/CH03</code> &amp; <code>C04/CH03</code> (or <code>CHM1-11</code> &amp; <code>CHM1-12</code>).</li>
+  <li><b>Control Studio On-Line vs. Edit lock.</b> Clicking <b class="ui">On-Line</b> streams live controller telemetry, but blocks structural edits (<b class="ui">Filtered by:</b>, <b class="ui">Drill Down</b>, wiring). Always click <b class="ui">Close On-Line View</b> on the Home ribbon before modifying logic or alarms, then <b class="ui">Save</b> and <b class="ui">Download</b>.</li>
+  <li><b>Alarm Help tab unlock.</b> In <code>LI-101/HI_ALM Properties</code>, the <b class="ui">Alarm Help</b> tab stays hidden until you check <b class="ui">Enable alarm help</b> on the <b class="ui">General</b> tab. Both <b class="ui">LI-101</b> (module) and <b class="ui">PROPLUS ▸ Download ▸ Alarm Help...</b> (workstation) must be downloaded.</li>
+  <li><b>Operate Run input dialogs.</b> Clicking writable datalinks in DeltaV Operate (Run) opens structured dialogs: <b class="ui">Apply Command</b> (with <code>NORMAL</code> = 0 / <code>ACTIVE</code> = 1) for discrete tags like <code>XV-101/DO1/SP_D</code>, and <b class="ui">Apply Value</b> for analog values like <code>LEVEL-101/CAS_SP</code> or <code>LEV2-SIM/INTEGRATOR/OP_CMD_INT</code>.</li>
+  <li><b>Process History View vs Event Chronicle toolbar buttons.</b> On the DeltaV Operate (Run) toolbar, 🕘 opens the Event Chronicle (Module 4) and 📈 opens Process History View Continuous Historian Charts (Module 9).</li>
+  <li><b>Where stamped objects land.</b> Objects are kept inside the drawing area: a rectangle no lower than y 450, a dynamo 560, a datalink 610. Place new objects in the upper and middle part of Tank101 / Tank201.</li>
+  <li><b>Fill Expert is greyed out</b> until the rectangle is selected. Click the rectangle first.</li>
+  <li><b>ALARMS[1] text.</b> The trainer shows <b>ALARM</b> while the alarm is active, <b>RTN</b> after it clears but before it is acknowledged, and nothing when normal. Real DeltaV shows the alarm word, such as HIGH.</li>
+  <li><b>Visibility Expert</b> accepts <code>&gt; 0</code> for "visible while an alarm is active". <code>= 0</code> is rejected, because it would mean the opposite.</li>
+</ul>
+
+<h3 data-toc="Quick reference: I/O and modules">Quick reference: I/O and modules</h3>
+<table>
+  <tr><th>Card / CHARM</th><th>Type</th><th>CH01 / slot tag</th><th>CH02 / slot tag</th><th>Additional / Used by</th></tr>
+  <tr><td>C01</td><td>AI</td><td><code>LT-1</code></td><td><code>FT-2</code></td><td>LI-101 (LT-1), FIC-102 (FT-2); CH05 <code>TT-1</code> for TI-101 (optional)</td></tr>
+  <tr><td>C02</td><td>AO</td><td><code>LY-1</code></td><td><code>FY-2</code></td><td>LEVEL-101 (LY-1), FIC-102 (FY-2)</td></tr>
+  <tr><td>C03</td><td>DI</td><td><code>LSO-1</code></td><td><code>XI-2</code></td><td>CH03 <code>XI-3</code> (MTR-203); CH04 for XV-OPTION (optional)</td></tr>
+  <tr><td>C04</td><td>DO</td><td><code>XV-1</code></td><td><code>ZX-2</code></td><td>CH03 <code>ZX-3</code> (MTR-203); CH04 for XV-OPTION (optional)</td></tr>
+  <tr><td>CHM1-01..04</td><td>AI, AO, AI, AO</td><td colspan="2"><code>LT-1C</code>, <code>LY-1C</code>, <code>FT-2C</code>, <code>FY-2C</code></td><td>The CHARM alternatives for Tank 101</td></tr>
+  <tr><td>CHM1-05, 06</td><td>Not Used</td><td colspan="2">unchecked (CHM1-05 becomes TT-1 in the CHARM version of 4h)</td><td>Spare AI CHARMs</td></tr>
+  <tr><td>CHM1-07..10</td><td>DI, DO, DI, DO</td><td colspan="2"><code>LSO-1C</code>, <code>XV-1C</code>, <code>XI-2C</code>, <code>ZX-2C</code></td><td>XV-101 &amp; MTR-102 CHARMs</td></tr>
+  <tr><td>CHM1-11, 12</td><td>DI, DO</td><td colspan="2"><code>XI-3</code>, <code>ZX-3</code></td><td>MTR-203 top-down Unassigned I/O CHARM alternatives</td></tr>
+</table>
+<table>
+  <tr><th>Module</th><th>Built from</th><th>Key settings</th></tr>
+  <tr><td>XV-101</td><td>Monitoring ▸ DISCRETE + Discrete Output</td><td>DI1 IO_IN LSO-1; DISC_ALM on 0; DO1 IO_OUT XV-1, MODE Auto; primary display Tank101</td></tr>
+  <tr><td>LEVEL-101</td><td>New Control Module + Analog Output</td><td>AO1 IO_OUT LY-1; PV_SCALE 0 to 1000 gal; SP limits 0 / 1000; CAS_SP wired to CAS_IN (MODE stays Cascade)</td></tr>
+  <tr><td>LI-101</td><td>Monitoring ▸ ANALOG</td><td>IO_IN LT-1; OUT_SCALE 0 to 1000 gal; HI_ALM 950, LO_ALM 100; primary display TANK101</td></tr>
+  <tr><td>TI-101 (optional)</td><td>Monitoring ▸ ANALOG</td><td>IO_IN TT-1; OUT_SCALE 0 to 100 degF; HI_ALM 80</td></tr>
+  <tr><td>MTR-102</td><td>Motors-2State ▸ MTR-11_ILOCK</td><td>DC1 IO_IN_1 XI-2, IO_OUT_1 ZX-2; DEVICE_OPTS adds Reset required; CND1 <code>'//XV-101/DI1/PV_D.CV'=0</code>; CND2 <code>'//LI-101/AI1/PV.CV'&lt;50</code> (4 s); primary Tank101, detail ILOCK2_DETAIL</td></tr>
+  <tr><td>FIC-102</td><td>Analog Control ▸ PID_LOOP</td><td>PID1 IO_IN FT-2, IO_OUT FY-2; GAIN 0.5, RESET 3; PV_SCALE 0–100 GPM; IO_OPTS Increase to Open; CONTROL_OPTS Reverse Acting; HI_ALM 90, LO_ALM 10; primary Tank101</td></tr>
+  <tr><td>STARTUP_T101 / SHUTDOWN_T101</td><td>New Control Module (SFC)</td><td>4-step startup &amp; 3-step shutdown + Termination; INITIAL_STATE Sequence Idle; assigned to CTLR</td></tr>
+  <tr><td>MTR-203</td><td>Motors-2State ▸ MTR-11</td><td>PLANT_AREA_B; top-down IO_IN_1 = XI-3 (C03/CH03 or CHM1-11), IO_OUT_1 = ZX-3 (C04/CH03 or CHM1-12); primary Tank201</td></tr>
+  <tr><td>FIC-20X</td><td>CASCADE_MASTER slave Module Block</td><td>PLANT_AREA_B; PID1 0–100 GPM (or 0–150 GPM opt.), Gain 0.5, Reset 3, Reverse Acting, Increase to Open; Embedded Composite <code>FLOWSIM</code> (CALC1 + FILTER τ=2 s); primary Tank201</td></tr>
+  <tr><td>LEV2-SIM</td><td>New Control Module + Math ▸ Integrator</td><td>PLANT_AREA_B; ENABLE_IN_2=1, 0 to ? - demand reset, REV_FLOW2=1, Minutes; External Refs <code>TANK_INLET</code> (FIC-102/PID1/PV) &amp; <code>TANK_OUTLET</code> (FIC-20X/PID1/PV) → <code>201_LEV</code></td></tr>
+  <tr><td>LIC-20X</td><td>Analog Control ▸ CASCADE_MASTER</td><td>PLANT_AREA_B; PID1 0–1000 gal, OUT_SCALE 0–100 GPM (or 0–150 GPM opt.), Gain 8, Reset 30, Direct Acting, Increase to Open; HI_ALM 950, LO_ALM 100; External Ref <code>201_LEV</code> (LEV2-SIM/201_LEV); History Collection adds PID1/OUT.CV; primary Tank201</td></tr>
+</table>
+
+<h3 data-toc="Quick reference: paths and alarms">Quick reference: parameter paths and alarms</h3>
+<table>
+  <tr><th>Object on Tank101 / Tank201</th><th>Data entry / expert / substitution</th></tr>
+  <tr><td><code>DVSYS.XV-101/DO1/SP_D.F_CV</code></td><td>In-Place (Run: Discrete command NORMAL / ACTIVE)</td></tr>
+  <tr><td><code>DVSYS.LI-101/AI1/PV.F_CV</code></td><td>None. Also the Fill Expert source (Vertical, fetch limits)</td></tr>
+  <tr><td><code>DVSYS.LEVEL-101/CAS_SP.F_CV</code></td><td>Data Entry Expert: Numeric Entry, limits 0 to 1000</td></tr>
+  <tr><td><code>DVSYS.LI-101/ALARMS[1].A_LAALM</code></td><td>Visibility Expert: <code>LI-101/ALARMS[1].F_LAALM &gt; 0</code></td></tr>
+  <tr><td><code>DVSYS.STARTUP_T101/COMMAND.A_CV</code>, <code>SHUTDOWN_T101/COMMAND.A_CV</code></td><td>Data Entry Expert: Multi-Item Select (Get Named Set at Runtime → Start / Stop / Reset Sequence)</td></tr>
+  <tr><td><code>dynSFC_</code> (<code>frsSFCandPhases</code>)</td><td>Dynamo Properties: <code>MODULE</code> = <code>STARTUP_T101</code> and <code>SHUTDOWN_T101</code></td></tr>
+  <tr><td><code>HP_MA1_VLV_</code>, <code>HP_MD1_PMP_</code>, <code>HP_MA3_CV_ML_</code> (<code>frsModules_HighPerf</code>)</td><td>Tank201 High-Performance dynamos: <code>MODULE</code> = <code>FIC-20X</code>, <code>MTR-203</code>, and <code>LIC-20X</code></td></tr>
+  <tr><td><code>DVSYS.LEV2-SIM/INTEGRATOR/OP_CMD_INT.F_CV</code></td><td>Tank201 (optional 9l): Data Entry Expert → Numeric Entry (write <code>1</code> in Run to reset Tank 201 simulated level to <code>0</code>)</td></tr>
+</table>
+<p class="kv"><b>Path:</b> <code>Server.Module/Block/Parameter.Type_Field</code>. Type F = number, A = text. Field CV = current value, ST = status. <b>Alarm fields:</b> CUALM current, LAALM latched (same as CV), NALM new/unacknowledged, PRI priority, ENAB enabled. A_ reads OK/HIGH and F_ reads 0/16 for HIGH (17 for LOW). <b>Priorities:</b> CRITICAL 15, WARNING 11, ADVISORY 7, LOG 3 (event record only). <b>Ranking:</b> unacknowledged before acknowledged, then active before inactive, then higher priority, then newer.</p>
+<p class="kv"><b>Logon:</b> <code>admin123</code> / <code>admin123</code>. <b>Workstation:</b> PROPLUS (Alarms And Events covers PLANT_AREA_A &amp; PLANT_AREA_B; Continuous Historian covers PLANT_AREA_B). <b>Controller:</b> CTLR (hardware CTLR-02F896). <b>CHARM card:</b> CIOC (hardware CIOC-33343A).</p>

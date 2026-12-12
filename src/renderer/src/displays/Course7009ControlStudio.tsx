@@ -12,6 +12,8 @@ import { controllerIsDown } from '../engine/hardware'
 import { SimulatorDialog } from '../components/SimulatorDialog'
 import { DvRobot, W10MessageBox, W10PickDialog } from '../components/W10Dialogs'
 import { RibbonGlyph, type GlyphName } from '../components/StudioRibbonIcons'
+import { useUi } from '../ui/uiStore'
+import { useM9ExplorerUi } from '../components/Course7009M9ExplorerUi'
 
 // Course 7009 Module 3, Workshop "Creating Module XV-101" (slides 113 - 123, 135): the Control Studio screens the workshop steps use,
 // drawn like DeltaV v15 Control Studio. Scope is the workshop only: commands no step needs are shown greyed with a tooltip.
@@ -638,16 +640,17 @@ export type Cs7Tab = 'Home' | 'On-Line' | 'Diagram' | 'View'
 
 /** The frame of a Course 7009 Control Studio window (slides 113 / 135): quick access toolbar + title, tabs, ribbon, and the blue
  *  status bar. `children` is the main area (Hierarchy / Parameter / Diagram / Palette / Alarm views) and the dialogs. */
-export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, controller, onSave, onDownload, onAssign, onProps, goOnline, alarmOff, setValue, children }: {
+export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, controller, onSave, onDownload, onAssign, onProps, goOnline, alarmOff, setValue, onDrillDown, onBackOut, children }: {
   tag: string; title: string; online: boolean; tab: Cs7Tab; setTab: (t: Cs7Tab) => void; zoom: number; setZoom: (f: (z: number) => number) => void
   controller: string | undefined; onSave: () => void; onDownload: () => void; onAssign: () => void; onProps: () => void; goOnline: (v: boolean) => void
-  alarmOff: string; setValue: { off?: string; run: () => void }; children: ReactNode
+  alarmOff: string; setValue: { off?: string; run: () => void }; onDrillDown?: () => void; onBackOut?: () => void; children: ReactNode
 }): JSX.Element {
+  const [fileOpen, setFileOpen] = useState(false)
   const zoomIn = (): void => setZoom(z => Math.min(2, +(z + 0.1).toFixed(2)))
   const zoomOut = (): void => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))
   const closeFirst = online ? 'Close the On-Line view first' : undefined
   return (
-    <div className="display studio cs7" data-dv09-studio={tag} data-cs7009-studio={tag}>
+    <div className="display studio cs7" data-dv09-studio={tag} data-cs7009-studio={tag} onClick={() => { if (fileOpen) setFileOpen(false) }}>
       <div className="cs7-titlebar">
         <div className="cs7-qat" role="toolbar" aria-label="Quick access">
           <span className="cs7-appicon" aria-hidden="true"><i /><i /><i /></span>
@@ -659,8 +662,18 @@ export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, cont
         </div>
         <div className="cs7-title" data-cs7-title>{title}</div>
       </div>
-      <div className="cs7-tabs" role="tablist">
-        <button type="button" className="cs7-file" title={NOT_IN_WORKSHOP} disabled>File</button>
+      <div className="cs7-tabs" role="tablist" style={{ position: 'relative' }}>
+        <button type="button" className="cs7-file" aria-label="File" onClick={e => { e.stopPropagation(); setFileOpen(v => !v) }}>File</button>
+        {fileOpen && (
+          <div className="ctx-menu" role="menu" aria-label="Control Studio File menu" style={{ position: 'absolute', left: 4, top: 26, zIndex: 50 }} onClick={e => e.stopPropagation()}>
+            <button type="button" role="menuitem" className="ctx-item" onClick={() => { setFileOpen(false); useUi.setState({ studioTag: null }) }}>
+              New...
+            </button>
+            <button type="button" role="menuitem" className="ctx-item" disabled={online} onClick={() => { setFileOpen(false); onSave() }}>
+              Save
+            </button>
+          </div>
+        )}
         {(online ? ['On-Line', 'Home', 'Diagram', 'View'] as const : ['Home', 'Diagram', 'View'] as const).map(t =>
           <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
         <span className="cs7-help" aria-hidden="true">?</span>
@@ -680,7 +693,7 @@ export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, cont
             <RBtn glyph="download" label="Download" onClick={onDownload} off={closeFirst} />
             <RBtn glyph="assign" label="Assign To Node" onClick={onAssign} off={closeFirst} />
             <RStack>
-              <RBtn small glyph="collection" label="History Collection" off={NOT_IN_WORKSHOP} />
+              <RBtn small glyph="collection" label="History Collection" onClick={() => useM9ExplorerUi.getState().open({ t: 'historyCollection', tag })} off={closeFirst} />
               <RBtn small glyph="recorder" label="History Recorder" off={NOT_IN_WORKSHOP} />
               <RBtn small glyph="properties" label="Properties" onClick={onProps} off={closeFirst} />
             </RStack>
@@ -695,7 +708,11 @@ export function Cs7Chrome({ tag, title, online, tab, setTab, zoom, setZoom, cont
             <RBtn glyph="alarmGroups" label="Alarm Groups Configuration" off={NOT_IN_WORKSHOP} />
             <RBtn glyph="alarmGroupRefs" label="Alarm Groups Assignment References" off={NOT_IN_WORKSHOP} />
           </RGroup>
-          <RGroup label="Algorithm"><RBtn glyph="editObject" label="Edit Object" off={NOT_IN_WORKSHOP} /><RBtn glyph="drillDown" label="Drill Down" off={NOT_IN_WORKSHOP} /><RBtn glyph="backOut" label="Back Out" off={NOT_IN_WORKSHOP} /></RGroup>
+          <RGroup label="Algorithm">
+            <RBtn glyph="editObject" label="Edit Object" onClick={onDrillDown} off={onDrillDown ? closeFirst : NOT_IN_WORKSHOP} />
+            <RBtn glyph="drillDown" label="Drill Down" onClick={onDrillDown} off={onDrillDown ? closeFirst : NOT_IN_WORKSHOP} />
+            <RBtn glyph="backOut" label="Back Out" onClick={onBackOut} off={onBackOut ? closeFirst : NOT_IN_WORKSHOP} />
+          </RGroup>
           <RGroup label="Diagram Mode">
             <RBtn glyph="onlineDebug" label="On-Line" active={online} onClick={() => goOnline(true)} off={online ? 'Already on-line' : undefined} />
             <RBtn glyph="onlineDebug" label="Debug" off={NOT_IN_WORKSHOP} />

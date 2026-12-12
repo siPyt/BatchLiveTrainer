@@ -206,6 +206,7 @@ export function downloadChannelCard7009(cardId: string): string | null {
     return useSecurity.getState().lastDenied ?? 'Requires the Can Download key.'
   }
   const ok = card.type === 'AI' ? s.downloadInputFilters(cardId) : true
+  if (ok) s.logEvent('CONFIGURE', cardId, `Card ${card.slot} downloaded`)
   return ok ? null : `Card ${cardId} could not be downloaded.`
 }
 

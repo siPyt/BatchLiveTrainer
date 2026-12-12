@@ -35,6 +35,8 @@ import { useM2Ui } from './Course7009M2Ui'
 import { useAlarmHelpUi } from './Course7009AlarmHelpUi'
 import { CARD_TYPE_LABEL, CHANNEL_TYPE_LABEL, assignCiocToController, assignWorkstationArea, charmSlotName, controllerMacAddress, recommissionToPlaceholder } from '../engine/course7009M2'
 import { downloadChannelCard7009 } from '../engine/course7009M7'
+import { assignAreaToContinuousHistorian7009, useCourse7009M9 } from '../engine/course7009M9'
+import { requestAssignUnassignedDst7009, useM9ExplorerUi } from './Course7009M9ExplorerUi'
 import { Course7009UploadDialog } from '../displays/Course7009PidStudio'
 import { W10ErrorBox } from './W10Dialogs'
 
@@ -45,6 +47,7 @@ export const DRAG_CLASS = 'application/x-bl-class'
 export const DRAG_AREA = 'application/x-bl-area'
 export const DRAG_CONTROLLER = 'application/x-bl-controller'
 export const DRAG_CIOC = 'application/x-bl-cioc'
+export const DRAG_UNASSIGNED_DST = 'application/x-bl-unassigned-dst'
 
 export type LibrarySelection =
   | { kind: 'library' }
@@ -59,6 +62,7 @@ export type LibrarySelection =
   | { kind: 'decom' }
   | { kind: 'ctlnet' }
   | { kind: 'alarmsEvents' }
+  | { kind: 'continuousHistorian' }
   | { kind: 'ionet' }
   | { kind: 'cioc'; tag: string }
   | { kind: 'ioFolder'; controller: string }
@@ -457,6 +461,9 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
   const placeholders = useStore(s => s.hardware.placeholders)
   const ciocs = useStore(s => s.hardware.ciocs)
   const workstationAreas = useStore(s => s.hardware.workstationAreas)
+  const histEnabled7009 = useCourse7009M9(s => s.historianEnabled)
+  const histAreas7009 = useCourse7009M9(s => s.historianAreas)
+  const histDownloaded7009 = useCourse7009M9(s => s.historianDownloaded)
   const course = useUi(s => s.course)
   const traditionalCards = useStore(s => s.hardware.traditionalCards)
   const serialCards = useStore(s => s.hardware.serialCards)
@@ -594,6 +601,16 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
             label={<span>{cardLabel}</span>} sub={course === '7009' ? CARD_TYPE_LABEL[card.type] : `${IO_CARD_LABEL[card.type]} card, 8 channels`} dataAttr={{ 'data-io-card': card.id }}>
             {card.channels.map(ch => <Row key={ch.channel} depth={d + 3} icon={<DvIcon kind="iochannel" />} label={<span>{channelName(ch.channel)}</span>}
               sub={`${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ''}`} dataAttr={{ 'data-io-channel': `${card.id}/${channelName(ch.channel)}` }}
+              drop={course === '7009' ? {
+                accepts: [DRAG_UNASSIGNED_DST],
+                onDrop: (_t, dst) => requestAssignUnassignedDst7009(dst, {
+                  kind: 'traditional',
+                  cardId: card.id,
+                  channel: ch.channel,
+                  prevDst: ch.dst,
+                  label: `${c.tag}/${cardLabel}/${channelName(ch.channel)}`
+                })
+              } : undefined}
               onClick={() => onSelect({ kind: 'ioCard', cardId: card.id, label: cardLabel })}
               onDoubleClick={() => useCtlUi.getState().open({ t: 'channel', cardId: card.id, channel: ch.channel })}
               onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: `${channelName(ch.channel)}`, items: [
@@ -732,6 +749,38 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
               { label: 'Assign Area...', onClick: () => useM2Ui.getState().open({ t: 'assignArea' }) },
               { label: 'Properties', onClick: () => useM2Ui.getState().open({ t: 'chronicleProps' }) }
             ] }) }} />}
+          {course === '7009' && <Row depth={depth + 3} icon={<DvIcon kind="item" />} label={<span>Continuous Historian</span>}
+            pending={histEnabled7009 && !histDownloaded7009 ? tri : undefined}
+            sub={`Subsystem · ${histEnabled7009 ? 'Enabled' : 'Disabled'}${histAreas7009.length ? ` · ${histAreas7009.join(', ')}` : ''}`}
+            selected={selection?.kind === 'continuousHistorian'}
+            dataAttr={{ 'data-continuous-historian': 'PROPLUS' }}
+            drop={{
+              accepts: [DRAG_AREA],
+              onDrop: (_t, area) => {
+                const err = assignAreaToContinuousHistorian7009(area)
+                if (err) setCardError7009(err)
+              }
+            }}
+            onClick={() => onSelect({ kind: 'continuousHistorian' })}
+            onDoubleClick={() => useM9ExplorerUi.getState().open({ t: 'historianProps' })}
+            onContextMenu={e => {
+              onSelect({ kind: 'continuousHistorian' })
+              setMenu({
+                x: e.clientX,
+                y: e.clientY,
+                label: 'Continuous Historian',
+                items: [
+                  { label: 'Explore', onClick: () => onSelect({ kind: 'continuousHistorian' }) },
+                  { label: 'Assign Area...', onClick: () => useM9ExplorerUi.getState().open({ t: 'historianAssignArea' }) },
+                  {
+                    label: 'Download',
+                    submenu: [{ label: 'Continuous Historian', onClick: () => useM9ExplorerUi.getState().open({ t: 'historianDownload' }) }]
+                  },
+                  sep,
+                  { label: 'Properties', onClick: () => useM9ExplorerUi.getState().open({ t: 'historianProps' }) }
+                ]
+              })
+            }} />}
           {batchOn && <ExecutiveRows depth={depth + 3} selection={selection} onSelect={onSelect} />}
           {batchOn && <Row depth={depth + 3} icon={<BatchIcon kind="subsystem" />} label={<span>Batch Historian</span>}
             sub="Subsystem" dataAttr={{ 'data-subsystem': 'Batch Historian' }} selected={selection?.kind === 'batch' && selection.sel.t === 'subsystem' && selection.sel.name === 'Batch Historian'}
@@ -799,6 +848,16 @@ export function PhysicalNetworkTree({ selection, onSelect, depth = 0, onWorkstat
                     label={<span>{charmSlotName(ch.slot)}{charmController(ci, ch) ? ` (${charmController(ci, ch)})` : ''}</span>}
                     sub={`${charmFunctionalityLabel(ch.functionality)} · ${ch.dst || '(unnamed)'}${ch.enabled ? ' · enabled' : ' · disabled'}`}
                     dataAttr={{ 'data-charm-slot': `${ci.tag}/${charmSlotName(ch.slot)}` }}
+                    drop={course === '7009' ? {
+                      accepts: [DRAG_UNASSIGNED_DST],
+                      onDrop: (_t, dst) => requestAssignUnassignedDst7009(dst, {
+                        kind: 'charm',
+                        ciocTag: ci.tag,
+                        slot: ch.slot,
+                        prevDst: ch.dst,
+                        label: `${ci.tag}/${charmSlotName(ch.slot)}`
+                      })
+                    } : undefined}
                     onDoubleClick={() => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot })}
                     onContextMenu={e => { setMenu({ x: e.clientX, y: e.clientY, label: charmSlotName(ch.slot), items: [
                       { label: 'Properties', onClick: () => useM2Ui.getState().open({ t: 'charm', cioc: ci.tag, slot: ch.slot }) }
@@ -988,6 +1047,20 @@ export function LibraryDetail({ selection, onSelect }: { selection: LibrarySelec
       }))} empty="No areas assigned." />,
       <><button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'assignArea' })}>Assign Area...</button>
         <button className="tbtn sm" onClick={() => useM2Ui.getState().open({ t: 'chronicleProps' })}>Properties...</button></>)
+    case 'continuousHistorian': {
+      const m9 = useCourse7009M9.getState()
+      return pane(
+        <ContentsList
+          rows={m9.historianAreas.map(a => ({ key: a, icon: <DvIcon kind="area" />, name: a, type: 'Plant Area' }))}
+          empty="No plant areas assigned to Continuous Historian yet. Drag PLANT_AREA_B onto Continuous Historian."
+        />,
+        <>
+          <button className="tbtn sm" onClick={() => useM9ExplorerUi.getState().open({ t: 'historianProps' })}>Properties...</button>
+          <button className="tbtn sm" onClick={() => useM9ExplorerUi.getState().open({ t: 'historianAssignArea' })}>Assign Area...</button>
+          <button className="tbtn sm" onClick={() => useM9ExplorerUi.getState().open({ t: 'historianDownload' })}>Download Continuous Historian...</button>
+        </>
+      )
+    }
     case 'ionet':
       return pane(<ContentsList rows={Object.values(main.hardware.ciocs ?? {}).filter(ci => ci.commissioned)
         .map(ci => ({ key: ci.tag, icon: <DvIcon kind="cioc" noConfig={ciocNoConfig(ci)} />, name: ci.tag, type: `CHARMs I/O Card${ciocDisplayController(ci) ? ` (${ciocDisplayController(ci)})` : ''}`, onOpen: () => onSelect({ kind: 'cioc', tag: ci.tag }) }))}

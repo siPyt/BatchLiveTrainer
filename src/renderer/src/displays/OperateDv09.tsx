@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
+import { useWindows } from '../ui/windowStore'
 import { usePictures, type PicElement, type Picture } from '../engine/pictureStore'
 import { FONT_FAMILIES, pictureSourcePaths, PICTURE_TEMPLATES, DYNAMO_SETS } from '../engine/pictureObjects'
 import {
@@ -17,6 +18,10 @@ import { UserSettingsHost, useUsUi } from '../components/Dv09UserSettingsUi'
 import { ExtDialogs, ExtButtons, expertOpened, type ExtDialog } from './OperateDv09Ext'
 import { addRectangle, addTank, addAnimDynamo, lastElement } from '../engine/dv09OperateEx'
 import { addLine7009 } from '../engine/course7009M7'
+import {
+  HIGH_PERF_ITEMS, THEME_PRESETS_7009, addEmbeddedTrend7009, browseHistorianPenPaths7009,
+  configureEmbeddedTrend7009, duplicateColorTables7009, renameUserColorTable7009, useCourse7009M9
+} from '../engine/course7009M9'
 import { useFlowColors } from '../engine/flowColorStore'
 import { Dv09ProcessDiagram } from './Dv09ProcessDiagram'
 import { FRS_ITEMS, FrsDynamoDialog, askFrsProperties } from './OperateDv09Frs'
@@ -65,9 +70,18 @@ const THEME_COLOR_SETS: Record<string, { name: string; color: string }[]> = {
   ]
 }
 const MODELED_VALVES2 = new Set(['Valve12', 'Valve14', 'Valve17'])
-const DYNAMO_SET_NAMES = ['frsModules', 'frsSFCandPhases', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks1', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
-/** The dynamos of the sets the chapters 4-8 workshops use (name in the set -> what is dropped on the picture). */
-const SET_ITEMS: Record<string, string[]> = { frsModules: ['DL_PMP_HLR_', 'PID_LOOP_1_'], frsSFCandPhases: ['dynSFC_'], Tanks: ['Tank'], Tanks1: ['Tank1'], PumpsAnim: ['PumpAnimC1'], ValvesAnim: ['ValveHorizontalControlD1'], PipesAnim: ['PipeAnimH'] }
+const DYNAMO_SET_NAMES = ['frsModules', 'frsModules_HighPerf', 'frsSFCandPhases', 'Pumps', 'PumpsAnim', 'PipesAnim', 'Tanks', 'Tanks1', 'Tanks2', 'TanksAnim1', 'Valves', 'Valves2', 'ValvesAnim']
+/** The dynamos of the sets the chapters 4-9 workshops use (name in the set -> what is dropped on the picture). */
+const SET_ITEMS: Record<string, string[]> = {
+  frsModules: ['DL_PMP_HLR_', 'PID_LOOP_1_'],
+  frsModules_HighPerf: [...HIGH_PERF_ITEMS],
+  frsSFCandPhases: ['dynSFC_'],
+  Tanks: ['Tank'],
+  Tanks1: ['Tank1'],
+  PumpsAnim: ['PumpAnimC1'],
+  ValvesAnim: ['ValveHorizontalControlD1'],
+  PipesAnim: ['PipeAnimH']
+}
 const VALVES2 = Array.from({ length: 17 }, (_, i) => `Valve${i + 1}`)
 const DND_DYNAMO = 'application/x-dv09-dynamo'
 
@@ -81,8 +95,8 @@ export function displayName(key: string): string {
   return key.charAt(0) + key.slice(1).toLowerCase()
 }
 
-type Dialog = null | 'new' | 'open' | 'picture' | 'prevnext' | 'datalink' | 'colors' | 'font' | 'font-toolbox' | 'openmain'
-type Tool = null | { kind: 'datalink'; source: string; inPlace: boolean; refresh: number } | { kind: 'text' } | { kind: 'rectangle' } | { kind: 'line' }
+type Dialog = null | 'new' | 'open' | 'picture' | 'prevnext' | 'datalink' | 'colors' | 'font' | 'font-toolbox' | 'openmain' | 'dupcolors' | 'navbtn'
+type Tool = null | { kind: 'datalink'; source: string; inPlace: boolean; refresh: number } | { kind: 'text' } | { kind: 'rectangle' } | { kind: 'line' } | { kind: 'embeddedTrend' }
 
 export function OperateDv09(): JSX.Element {
   useDatabaseClient('DeltaV Operate (Configure)')
@@ -100,7 +114,9 @@ export function OperateDv09(): JSX.Element {
   const [tool, setTool] = useState<Tool>(null)
   const [showProps, setShowProps] = useState(false)
   const [captionEditor, setCaptionEditor] = useState(false)
-  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases'>(null)
+  const [dynamoWindow, setDynamoWindow] = useState<null | 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases' | 'frsModules_HighPerf'>(null)
+  const [editTrendId, setEditTrendId] = useState<string | null>(null)
+  const [renameTable, setRenameTable] = useState<string | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
   const [message, setMessage] = useState('')
@@ -196,6 +212,16 @@ export function OperateDv09(): JSX.Element {
       setMessage(e ?? 'Line added')
       if (!e) setSelEl(lastElement(active))
       setTool(null)
+    } else if (tool.kind === 'embeddedTrend') {
+      const tx = Math.max(0, Math.min(690, x)), ty = Math.max(0, Math.min(460, y))
+      const e = addEmbeddedTrend7009(active, tx, ty)
+      setMessage(e ?? 'Embedded Trend added')
+      if (!e) {
+        const id = lastElement(active)
+        setSelEl(id)
+        setEditTrendId(id)
+      }
+      setTool(null)
     }
   }
   const dropDynamo = (value: string, x: number, y: number): void => {
@@ -264,6 +290,17 @@ export function OperateDv09(): JSX.Element {
         <button className="dv09-op-btn" aria-label="Open Main Display" title="Open Main Display" disabled={configure} onClick={() => setDialog('openmain')}>▦</button>
         <button className="dv09-op-btn" aria-label="Process History View" title="Process History View (Event Chronicle)" disabled={configure}
           onClick={() => { useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Operate', 'Process History View (Event Chronicle) opened'); useUi.getState().navigate('journal') }}>🕘</button>
+        {useUi.getState().course === '7009' && (
+          <button className="dv09-op-btn" aria-label="Process History View (Charts)" title="Process History View (Continuous Historian Charts)" disabled={configure}
+            onClick={() => {
+              useStore.getState().logEvent('DIAGNOSTIC', 'DeltaV Operate', 'Process History View opened')
+              for (const wid of ['explorer', 'studio'] as const) {
+                const w = useWindows.getState().wins[wid]
+                if (w.open && !w.minimized) useWindows.getState().minimize(wid)
+              }
+              useUi.getState().navigate('trend')
+            }}>📈</button>
+        )}
         <span className="dvx-tsep" />
         <button className="dv09-op-btn" aria-label="Process Diagram" title={diagramLabel} onClick={() => setDiagram(v => !v)}>⛭</button>
         <span className="dvx-tsep" />
@@ -273,7 +310,8 @@ export function OperateDv09(): JSX.Element {
       <div className="dv09-op-body">
         {configure && <SystemTree pictures={pictures} active={active} selEl={selEl} onOpen={openPicture} onSelect={setSelEl}
           onOpenDynamoSet={setName => { setDynamoWindow(setName); logOperate(`Dynamo set ${setName} opened`) }}
-          onEditFlowTable={tableName => setExt({ kind: 'flowtable', tableName })} />}
+          onEditFlowTable={tableName => setExt({ kind: 'flowtable', tableName })}
+          onRenameTable={tableName => setRenameTable(tableName)} />}
         <div className="dv09-op-work">
           <div className="dv09-op-tabs" role="tablist" aria-label="Open pictures">
             {open.map(k => <span key={k} role="tab" aria-selected={k === active} className={'dv09-op-tab' + (k === active ? ' on' : '')}>
@@ -320,6 +358,20 @@ export function OperateDv09(): JSX.Element {
                 </div>
               </div>
             </div>}
+            {dynamoWindow === 'frsModules_HighPerf' && configure && <div className="dv09-fds" aria-label="frsModules_HighPerf.fds">
+              <div className="dv09-fds-title">frsModules_HighPerf.fds</div>
+              <div className="dv09-fds-body">
+                {HIGH_PERF_ITEMS.map(hp => (
+                  <div key={hp} className="dv09-fds-item modeled" draggable title="Drag onto the picture"
+                    onDragStart={e => { e.dataTransfer.setData(DND_DYNAMO, hp); e.dataTransfer.effectAllowed = 'copy' }}>
+                    <span aria-hidden style={{ display: 'inline-block', width: 28, height: 22, border: '1px solid #4a5d70', background: '#eef1f5', fontSize: 8, lineHeight: '20px', textAlign: 'center', fontWeight: 700, color: '#1f4e8c' }}>
+                      {hp.includes('PMP') ? 'PMP' : hp.includes('MA3') ? 'LVL' : 'VLV'}
+                    </span>
+                    <span>{hp}</span>
+                  </div>
+                ))}
+              </div>
+            </div>}
             {pic && active ? <PictureWindow key={active} name={active} pic={pic} configure={configure} selEl={selEl} setSelEl={setSelEl} tool={tool}
               onStamp={stampAt} onTextDone={(x, y, text) => { const e = addText(active, x, y, text); setMessage(e ?? `Text "${text}" added`); setTool(null); if (!e) { const els = usePictures.getState().pictures[active].elements; setSelEl(els[els.length - 1].id) } }}
               onTextCancel={() => setTool(null)}
@@ -334,17 +386,29 @@ export function OperateDv09(): JSX.Element {
               onColor={() => { if (selEl) setDialog('colors'); else setMessage('Select an object on the picture first.') }}
               onFont={() => { if (selected?.type === 'text') setDialog('font-toolbox'); else setMessage('Select a text object first.') }}
               onNew={() => setDialog('new')} onOpen={() => setDialog('open')} onSave={save}
-              extra={<ExtButtons pic={active} selected={selected}
-                onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
-                onLine={useUi.getState().course === '7009' ? () => { if (active) { setTool({ kind: 'line' }); setMessage('Click on the picture to place a connecting line.') } } : undefined}
-                lineActive={tool?.kind === 'line'}
-                onExpert={kind => {
-                  if (active && selected) {
-                    const expName = kind === 'entry' ? 'Data Entry Expert' : kind === 'fill-direct' ? 'Fill Expert' : kind === 'faceplate' ? 'Faceplate Expert' : 'Visibility Expert'
-                    expertOpened(active, expName)
-                    setExt({ kind, id: selected.id })
-                  }
-                }} />} />}
+              extra={<>
+                <ExtButtons pic={active} selected={selected}
+                  onRectangle={() => { if (active) { setTool({ kind: 'rectangle' }); setMessage('Click on the picture where the rectangle is to be placed.') } }}
+                  onLine={useUi.getState().course === '7009' ? () => { if (active) { setTool({ kind: 'line' }); setMessage('Click on the picture to place a connecting line.') } } : undefined}
+                  lineActive={tool?.kind === 'line'}
+                  onExpert={kind => {
+                    if (active && selected) {
+                      const expName = kind === 'entry' ? 'Data Entry Expert' : kind === 'fill-direct' ? 'Fill Expert' : kind === 'faceplate' ? 'Faceplate Expert' : 'Visibility Expert'
+                      expertOpened(active, expName)
+                      setExt({ kind, id: selected.id })
+                    }
+                  }} />
+                {useUi.getState().course === '7009' && (
+                  <>
+                    <button aria-label="Embedded Trend" title="Embedded Trend" className={tool?.kind === 'embeddedTrend' ? 'on' : ''} disabled={!active}
+                      onClick={() => { if (active) { setTool({ kind: 'embeddedTrend' }); setMessage('Click on the picture to place an Embedded Trend.') } }}>📈</button>
+                    <button aria-label="Duplicate Color Table" title="Duplicate Color Table"
+                      onClick={() => setDialog('dupcolors')}>🎨+</button>
+                    <button aria-label="Pushbutton" title="Pushbutton (Replace Picture Navigation)" disabled={!active}
+                      onClick={() => setDialog('navbtn')}>▭</button>
+                  </>
+                )}
+              </>} />}
             {configure && showProps && <PropertyWindow pic={active} element={selected} onClose={() => setShowProps(false)} />}
             {configure && captionEditor && <CaptionEditor pic={active} element={selected} onClose={() => setCaptionEditor(false)} />}
           </div>
@@ -359,6 +423,7 @@ export function OperateDv09(): JSX.Element {
         )}
         {selected.type === 'dynamo' && selected.dynamoSet === 'PUMPS_ANIM' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'pump', id: selected.id }) }}>Dynamo Properties...</button>}
         {selected.type === 'dynamo' && selected.dynamoSet === 'VALVE_HORIZONTAL_CONTROL_D1' && <button className="ctx-item" onClick={() => { setCtx(null); setExt({ kind: 'valve', id: selected.id }) }}>Dynamo Properties...</button>}
+        {selected.type === 'dynamo' && selected.dynamoSet === 'EMBEDDED_TREND' && <button className="ctx-item" onClick={() => { setCtx(null); setEditTrendId(selected.id) }}>Configure Embedded Trend...</button>}
         <button className="ctx-item" onClick={() => { setCtx(null); remove() }}>Delete</button>
       </div>}
       {ctx && selected && selected.type === 'datalink' && configure && active && useUi.getState().course === '7009' && (
@@ -387,6 +452,10 @@ export function OperateDv09(): JSX.Element {
       {dialog === 'datalink' && <DatalinkDialog onClose={() => setDialog(null)} onOk={t => { setTool(t); setDialog(null); setMessage('Move the stamper to the desired position and click the left mouse button.') }} />}
       {dialog === 'colors' && active && selEl && <ColorDialog onClose={() => setDialog(null)} onPick={c => { setObjectColor(active, selEl, c); setDialog(null) }} />}
       {(dialog === 'font' || dialog === 'font-toolbox') && active && selected?.type === 'text' && <FontDialog pic={active} element={selected} via={dialog === 'font-toolbox' ? 'Toolbox Font' : 'Font dialog'} onClose={() => setDialog(null)} />}
+      {dialog === 'dupcolors' && <DuplicateColorTableDialog onClose={() => setDialog(null)} onMessage={setMessage} />}
+      {dialog === 'navbtn' && active && <NavButtonDialog pic={active} pictures={pictures} onClose={() => setDialog(null)} onPlaced={id => { setSelEl(id); setMessage('Navigation button added') }} />}
+      {editTrendId && active && pic && <EmbeddedTrendDialog pic={active} element={pic.elements.find(e => e.id === editTrendId)} onClose={() => setEditTrendId(null)} onMessage={setMessage} />}
+      {renameTable && <RenameColorTableDialog tableName={renameTable} onClose={() => setRenameTable(null)} onMessage={setMessage} />}
     </div>
   )
 }
@@ -418,7 +487,7 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
     <div className={'dv09-op-pic' + (tool ? ' stamping' : '')} ref={wrap} data-picture={name} aria-label={`${displayName(name)}.grf`}
       onClick={e => {
         if (!configure || !tool) return
-        if (tool.kind === 'datalink' || tool.kind === 'rectangle' || tool.kind === 'line') onStamp(pos(e).x, pos(e).y)
+        if (tool.kind === 'datalink' || tool.kind === 'rectangle' || tool.kind === 'line' || tool.kind === 'embeddedTrend') onStamp(pos(e).x, pos(e).y)
         else if (tool.kind === 'text' && !textAt) { setTextAt(pos(e)); setText('') }
       }}
       onContextMenu={e => { if (configure) { e.preventDefault(); onContext(e.clientX, e.clientY) } }}
@@ -438,14 +507,16 @@ function PictureWindow({ name, pic, configure, selEl, setSelEl, tool, onStamp, o
   )
 }
 
-function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet, onEditFlowTable }: {
+function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet, onEditFlowTable, onRenameTable }: {
   pictures: Record<string, Picture>; active: string | null; selEl: string | null; onOpen: (name: string) => void; onSelect: (id: string) => void
-  onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases') => void
+  onOpenDynamoSet: (setName: 'Valves2' | 'Tanks1' | 'PumpsAnim' | 'frsSFCandPhases' | 'frsModules_HighPerf') => void
   onEditFlowTable: (tableName?: string) => void
+  onRenameTable: (tableName: string) => void
 }): JSX.Element {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ ROOT: true })
   const [userMenu, setUserMenu] = useState<{ x: number; y: number; table?: string } | null>(null)
   const flowTables = useFlowColors(s => s.tables)
+  const userColorTables = useCourse7009M9(s => s.userColorTables)
   const course7009 = useUi(s => s.course) === '7009'
   useEffect(() => {
     if (!userMenu) return
@@ -464,7 +535,8 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
   if (expanded.ROOT) {
     rows.push(node('DYN', 1, 'Dynamo Sets', { children: true }))
     if (expanded.DYN) for (const set of DYNAMO_SET_NAMES) {
-      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: set === 'Valves2' || set === 'Tanks1' || set === 'PumpsAnim' || set === 'frsSFCandPhases' ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
+      const canOpenWin = set === 'Valves2' || set === 'Tanks1' || set === 'PumpsAnim' || set === 'frsSFCandPhases' || set === 'frsModules_HighPerf'
+      rows.push(node(`DYN:${set}`, 2, set, { children: set === 'Valves2' || set in SET_ITEMS, onDouble: canOpenWin ? () => onOpenDynamoSet(set) : undefined, data: `dynamo-set:${set}` }))
       if (set in SET_ITEMS && expanded[`DYN:${set}`]) for (const v of SET_ITEMS[set]) rows.push(node(`DYN:${set}:${v}`, 3, v, { drag: v, data: `dynamo:${v}` }))
       if (set === 'Valves2' && expanded['DYN:Valves2']) for (const v of VALVES2) rows.push(node(`DYN:Valves2:${v}`, 3, v, { drag: MODELED_VALVES2.has(v) ? v : undefined, data: `dynamo:${v}` }))
     }
@@ -478,10 +550,12 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
         onContext: e => { e.preventDefault(); setUserMenu({ x: e.clientX, y: e.clientY }) }
       }))
       if (expanded['GLOB:USER']) {
-        for (const tName of Object.keys(flowTables)) {
+        const allUserTables = [...new Set([...Object.keys(flowTables), ...Object.keys(userColorTables)])]
+        for (const tName of allUserTables) {
+          const isThemeTbl = !!userColorTables[tName] && !flowTables[tName]
           rows.push(node(`GLOB:USER:${tName}`, 3, tName, {
             data: `threshold-table:${tName}`,
-            onDouble: () => onEditFlowTable(tName),
+            onDouble: () => (isThemeTbl ? onRenameTable(tName) : onEditFlowTable(tName)),
             onContext: e => { e.preventDefault(); setUserMenu({ x: e.clientX, y: e.clientY, table: tName }) }
           }))
         }
@@ -502,7 +576,10 @@ function SystemTree({ pictures, active, selEl, onOpen, onSelect, onOpenDynamoSet
     {userMenu && (
       <div className="ctx-menu dv09-op-ctx" style={{ left: userMenu.x, top: userMenu.y, position: 'fixed' }} onMouseDown={e => e.stopPropagation()}>
         {userMenu.table ? (
-          <button className="ctx-item" onClick={() => { const t = userMenu.table; setUserMenu(null); onEditFlowTable(t) }}>Edit Threshold Table...</button>
+          <>
+            <button className="ctx-item" onClick={() => { const t = userMenu.table; setUserMenu(null); onEditFlowTable(t) }}>Edit Threshold Table...</button>
+            <button className="ctx-item" onClick={() => { const t = userMenu.table!; setUserMenu(null); onRenameTable(t) }}>Rename...</button>
+          </>
         ) : (
           <button className="ctx-item" onClick={() => { setUserMenu(null); onEditFlowTable(undefined) }}>New Threshold Table...</button>
         )}
@@ -839,4 +916,162 @@ function BrowseDialog({ onOk, onClose }: { onOk: (path: string) => void; onClose
     </div>
     <div className="dvd-buttons"><button className="tbtn sm" disabled={!full} onClick={() => onOk(full)}>OK</button><button className="tbtn sm" onClick={onClose}>Cancel</button></div>
   </SimulatorDialog>
+}
+
+function DuplicateColorTableDialog({ onClose, onMessage }: { onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const themeKeys = Object.keys(THEME_PRESETS_7009) as (keyof typeof THEME_PRESETS_7009)[]
+  const [theme, setTheme] = useState<keyof typeof THEME_PRESETS_7009>('DarkBlue')
+  const candidates = [`BorderEdgeColor_${theme}`, `Theme_Colors_${theme}`, `Named_Colors_${theme}`]
+  const [picked, setPicked] = useState<string[]>(candidates)
+  const [error, setError] = useState<string | null>(null)
+  const changeTheme = (next: keyof typeof THEME_PRESETS_7009): void => {
+    setTheme(next)
+    setPicked([`BorderEdgeColor_${next}`, `Theme_Colors_${next}`, `Named_Colors_${next}`])
+    setError(null)
+  }
+  const toggle = (t: string): void => setPicked(p => (p.includes(t) ? p.filter(x => x !== t) : [...p, t]))
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Duplicate Color Table" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label>Color Theme:
+          <select aria-label="Color Theme" value={theme} onChange={e => changeTheme(e.target.value as keyof typeof THEME_PRESETS_7009)}>
+            {themeKeys.map(k => <option key={k} value={k}>{THEME_PRESETS_7009[k].label}</option>)}
+          </select>
+        </label>
+        <fieldset className="dvd-group"><legend>Global Color Tables to Duplicate into Globals &gt; User</legend>
+          {candidates.map(c => (
+            <label key={c} className="lib-dlg-check">
+              <input type="checkbox" aria-label={`Duplicate ${c}`} checked={picked.includes(c)} onChange={() => toggle(c)} /> {c}
+            </label>
+          ))}
+        </fieldset>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={() => {
+          const e = duplicateColorTables7009(theme, picked)
+          if (e) setError(e)
+          else { onMessage(`Duplicated ${picked.join(', ')} to Globals > User`); onClose() }
+        }}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
+}
+
+function RenameColorTableDialog({ tableName, onClose, onMessage }: { tableName: string; onClose: () => void; onMessage: (m: string) => void }): JSX.Element {
+  const suggested = tableName.replace(/_(Silver|LightBlue|DarkBlue|Tan|DarkGray)$/i, '')
+  const [name, setName] = useState(suggested)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Rename Color Table" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <p>Current Name: <b>{tableName}</b></p>
+        <label>New Name:
+          <input aria-label="New Color Table Name" autoFocus value={name} onChange={e => { setName(e.target.value); setError(null) }} />
+        </label>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={() => {
+          const e = renameUserColorTable7009(tableName, name)
+          if (e) setError(e)
+          else { onMessage(`Renamed ${tableName} to ${name.trim()}`); onClose() }
+        }}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
+}
+
+function EmbeddedTrendDialog({ pic, element, onClose, onMessage }: { pic: string; element: PicElement | undefined; onClose: () => void; onMessage: (m: string) => void }): JSX.Element | null {
+  if (!element) return null
+  let initTitle = 'Tank-201'
+  let initSub = 'Primary Loop'
+  let initPens = ['LIC-20X/PID1/PV.CV', 'LIC-20X/PID1/SP.CV', 'LIC-20X/PID1/OUT.CV']
+  try {
+    if (element.content) {
+      const j = JSON.parse(element.content) as { title?: string; subtitle?: string; pens?: string[] }
+      if (j.title !== undefined) initTitle = j.title
+      if (j.subtitle !== undefined) initSub = j.subtitle
+      if (Array.isArray(j.pens) && j.pens.length) initPens = j.pens
+    }
+  } catch { /* defaults */ }
+  const [title, setTitle] = useState(initTitle)
+  const [subtitle, setSubtitle] = useState(initSub)
+  const [pens, setPens] = useState<string[]>(initPens)
+  const [candidate, setCandidate] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const available = browseHistorianPenPaths7009()
+  return (
+    <SimulatorDialog className="module-download-dialog dvd dvd-wide" label="Embedded Trend Configuration" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <div className="dvd-inline">
+          <label style={{ flex: 1 }}>Chart Title:<input aria-label="Embedded Trend Title" value={title} onChange={e => setTitle(e.target.value)} /></label>
+          <label style={{ flex: 1 }}>Subtitle:<input aria-label="Embedded Trend Subtitle" value={subtitle} onChange={e => setSubtitle(e.target.value)} /></label>
+        </div>
+        <fieldset className="dvd-group"><legend>Parameter References</legend>
+          <div className="dvd-inline">
+            <select aria-label="Available Trend Parameter" value={candidate} onChange={e => setCandidate(e.target.value)} style={{ flex: 1 }}>
+              <option value="">-- Select parameter to add --</option>
+              {available.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <button type="button" className="tbtn sm" onClick={() => {
+              if (candidate && !pens.includes(candidate)) setPens(p => [...p, candidate])
+            }}>Add Pen</button>
+          </div>
+          <ul className="dv09-list" aria-label="Configured Trend Pens" style={{ marginTop: 6 }}>
+            {pens.map(p => (
+              <li key={p} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 4px' }}>
+                <span>{p}</span>
+                <button type="button" className="tbtn sm" aria-label={`Remove ${p}`} onClick={() => setPens(cur => cur.filter(x => x !== p))}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={() => {
+          const e = configureEmbeddedTrend7009(pic, element.id, title, subtitle, pens)
+          if (e) setError(e)
+          else { onMessage(`Embedded Trend updated (${pens.join(', ')})`); onClose() }
+        }}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
+}
+
+function NavButtonDialog({ pic, pictures, onClose, onPlaced }: { pic: string; pictures: Record<string, Picture>; onClose: () => void; onPlaced: (id: string) => void }): JSX.Element {
+  const candidates = [...new Set(['Ovw_ref.grf', 'Tank101.grf', 'Tank201.grf', ...Object.keys(pictures).map(k => `${displayName(k)}.grf`)])]
+  const [caption, setCaption] = useState('Tank 201')
+  const [target, setTarget] = useState('Tank201.grf')
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="Pushbutton (Replace Picture)" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label>Button Caption:
+          <input aria-label="Button Caption" value={caption} onChange={e => { setCaption(e.target.value); setError(null) }} />
+        </label>
+        <label>Target Picture:
+          <select aria-label="Target Picture" value={target} onChange={e => setTarget(e.target.value)}>
+            {candidates.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={() => {
+          if (!caption.trim()) { setError('Enter a button caption.'); return }
+          const id = usePictures.getState().addElement(pic, { type: 'button', x: 780, y: 150, content: caption.trim(), target })
+          if (!id) { setError('Could not add navigation button.'); return }
+          useStore.getState().logEvent('CONFIGURE', pic, `Navigation pushbutton "${caption.trim()}" -> ${target} added`)
+          onPlaced(id)
+          onClose()
+        }}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
 }

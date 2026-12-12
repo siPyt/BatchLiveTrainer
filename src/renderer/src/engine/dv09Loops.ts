@@ -7,6 +7,10 @@ import { conditionSourceError } from './fbCondition'
 import { materializeMotorStrategy, motorTemplateStrategy } from './motorStrategy'
 import { createMtr11, MTR11 } from './dv09Mtr11'
 import { createVlvnc11, dcStateLabels7009, VLVNC11 } from './course7009M6'
+import {
+  CASCADE_MASTER_TEMPLATE, createCascadeMaster7009, isCascadeNoDstPid7009, m9DownloadErrorOf, m9SnapshotOf,
+  onModuleDeployed7009, onModuleRenamed7009, useCourse7009M9
+} from './course7009M9'
 import { aoConfigurationError, executeStandaloneAo } from './standaloneAo'
 import {
   useDv09Cm, cmExtensions, fail, log, patchModule, setCmsPatch, nameInUse, cmSignature, createFromTemplate as createDiscreteFromTemplate, dv09Module,
@@ -72,7 +76,8 @@ export function createFromTemplate(template: string, area: string): { tag: strin
   if (template === 'DISCRETE') return createDiscreteFromTemplate(template, area)
   if (template === MTR11) return createMtr11(area)
   if (template === VLVNC11) return createVlvnc11(area)
-  if (!isLoopTemplate(template)) return { error: `Module template ${template} is not modeled; use ANALOG, DISCRETE, MTR-11_ILOCK, VLVNC-11 or PID_LOOP` }
+  if (template === CASCADE_MASTER_TEMPLATE) return createCascadeMaster7009(area)
+  if (!isLoopTemplate(template)) return { error: `Module template ${template} is not modeled; use ANALOG, DISCRETE, MTR-11, MTR-11_ILOCK, VLVNC-11, PID_LOOP or CASCADE_MASTER` }
   const s = state()
   if (!s.areas.includes(area)) return { error: fail(template, `Area ${area} does not exist`) }
   const tag = uniqueTemplateName(template)
@@ -387,9 +392,10 @@ cmExtensions.snapshot = (s, cm) => {
   const hw = s.hardware
   const common = { params: cm.params ?? [], wires: cm.wires ?? [], restore: cm.restoreAfterRestart ?? false, behavior: cm.downloadBehavior ?? '', loop: cm.loop ?? {}, template: cm.template ?? '' }
   if (m.type === 'AO') return { ...common, io: hw.analogBindings?.[cm.tag]?.output ?? '', scale: [m.pvMin, m.pvMax, m.unit], limits: [m.spLow, m.spHigh], mode: m.mode, cas: m.casParameter ?? '' }
-  if (m.type === 'AI') return { ...common, io: hw.analogBindings?.[cm.tag]?.input ?? '', scale: [m.pvMin, m.pvMax, m.unit], alarms: m.alarms }
+  if (m.type === 'AI') return { ...common, io: hw.analogBindings?.[cm.tag]?.input ?? '', scale: [m.pvMin, m.pvMax, m.unit], alarms: m.alarms, m9: m9SnapshotOf(cm.tag) }
   if (m.type === 'PID') return { ...common, io: [hw.analogBindings?.[cm.tag]?.input ?? '', hw.analogBindings?.[cm.tag]?.output ?? ''], scale: [m.pvMin, m.pvMax, m.unit],
-    tuning: [Number(cm.loop?.cfgGain ?? m.gain), Number(cm.loop?.cfgReset ?? m.reset), Number(cm.loop?.cfgRate ?? m.rate)], direct: m.direct, action: m.outputAction ?? '', alarms: m.alarms, detail: m.detailDisplay ?? '' }
+    spLim: [m.spLow ?? m.pvMin, m.spHigh ?? m.pvMax],
+    tuning: [Number(cm.loop?.cfgGain ?? m.gain), Number(cm.loop?.cfgReset ?? m.reset), Number(cm.loop?.cfgRate ?? m.rate)], direct: m.direct, action: m.outputAction ?? '', alarms: m.alarms, detail: m.detailDisplay ?? '', m9: m9SnapshotOf(cm.tag) }
   if (m.type === 'VALVE') return { ...common, io: [hw.deviceBindings?.[cm.tag]?.input ?? '', hw.deviceBindings?.[cm.tag]?.output ?? ''],
     options: [m.passiveOnTimeout ?? false, m.tripEnabled ?? false, m.resetRequired, m.permissiveRequired, m.spTrack ?? false, !!m.interlockSource], detail: m.detailDisplay ?? '' }
   return { ...common, io: [hw.deviceBindings?.[cm.tag]?.input ?? '', hw.deviceBindings?.[cm.tag]?.output ?? ''],
@@ -404,6 +410,7 @@ cmExtensions.downloadError = tag => {
   const cm = cmOf(tag)
   const controller = useLibrary.getState().assignments[tag]
   if (!m || (m.type !== 'AO' && m.type !== 'AI' && m.type !== 'PID' && m.type !== 'MOTOR' && m.type !== 'VALVE')) return null
+  if (isCascadeNoDstPid7009(tag) || useCourse7009M9.getState().levSims[tag]) return m9DownloadErrorOf(tag)
   if ((m.type === 'MOTOR' || m.type === 'VALVE') && cm?.loop?.simulateD === true) return null
   const dsts: [string, string][] = m.type === 'AO' ? [['IO_OUT', s.hardware.analogBindings?.[tag]?.output ?? '']] :
     m.type === 'AI' ? [['IO_IN', s.hardware.analogBindings?.[tag]?.input ?? '']] :
@@ -440,10 +447,12 @@ cmExtensions.deployed = tag => {
   if ((m?.type === 'MOTOR' || m?.type === 'VALVE') && cmOf(tag)?.loop?.simulateD === true) {
     patchModule(tag, { feedbackUnavailable: true, ioInputBad: false, ioOutputBad: false })
   }
+  onModuleDeployed7009(tag)
 }
 
 /** Renaming a motor module renames its owned CND / BFI / OR / NOT / AND blocks and the wires between them. */
 cmExtensions.renamed = (oldTag, tag) => {
+  onModuleRenamed7009(oldTag, tag)
   const m = state().modules[tag]
   if (m?.type !== 'MOTOR' || !m.ownedBlocks) return
   const swap = (text: string | undefined): string | undefined => (text && text.startsWith(`${oldTag}/`) ? `${tag}/${text.slice(oldTag.length + 1)}` : text)

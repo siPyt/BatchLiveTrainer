@@ -174,6 +174,10 @@ export function pictureSignal(el: PicElement, modules: Record<string, AnyModule>
       (m.type === 'AI' || m.type === 'PID' || m.type === 'AO')) {
     result = { value: m.pv, unit: m.unit, low: m.pvMin, high: m.pvMax,
       bad: m.type === 'AO' ? m.bad : m.pvBad || (m.type === 'PID' && pidExecutionBad(m)) }
+  } else if (m.type === 'AI' && m.integratorBlock && (parameter === `${m.integratorBlock}/OP_CMD_INT` || parameter === 'OP_CMD_INT')) {
+    result = { value: m.opCmdInt ?? 0, unit: '', low: 0, high: 1, bad: m.pvBad, parameter: `${m.integratorBlock}/OP_CMD_INT` }
+  } else if (m.type === 'AI' && m.integratorBlock && (parameter === `${m.integratorBlock}/OUT` || (m.simOutParam && parameter === m.simOutParam))) {
+    result = { value: m.pv, unit: m.unit, low: m.pvMin, high: m.pvMax, bad: m.pvBad }
   } else if (m.type === 'AO' && m.parameters[parameter]) {
     result = { value: m.parameters[parameter].value, unit: '', bad: m.bad, parameter }
   } else if ((parameter === 'SP' || parameter === 'AO1/SP' && m.type === 'AO') && (m.type === 'PID' || m.type === 'AO')) {
@@ -287,8 +291,9 @@ export function pictureElementError(el: PicElement, modules: Record<string, AnyM
   if (el.entry && !source.parameter) return 'Numeric entry requires PID1/SP or a standalone AO Floating Point parameter'
   const module = el.tag ? modules[el.tag] : undefined
   if (el.entry && source.parameter !== 'PID1/SP') {
-    if (!source.parameter || module?.type !== 'AO' || !module.parameters[source.parameter]) {
-      return 'Numeric entry supports PID1/SP or a standalone AO Floating Point parameter'
+    const isIntegratorCmd = module?.type === 'AI' && !!module.integratorBlock && source.parameter === `${module.integratorBlock}/OP_CMD_INT`
+    if (!isIntegratorCmd && (!source.parameter || module?.type !== 'AO' || !module.parameters[source.parameter])) {
+      return 'Numeric entry supports PID1/SP, INTEGRATOR/OP_CMD_INT, or a standalone AO Floating Point parameter'
     }
   }
   for (const settings of [el.entry, el.fill]) {

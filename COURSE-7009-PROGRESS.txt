@@ -6,10 +6,10 @@ Source     : Emerson Course 7009 - DeltaV Implementation I using DeltaV Operate 
              source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf
 Date       : 2026-11-30
 
-This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5, 6, 7 and 8,
+This file records everything completed for Class 7009 (setup, base course wiring, Modules 1, 2, 3, 4, 5, 6, 7, 8 and 9,
 step-by-step UI procedures, automated & live UI verification, the study guide, and WHERE WE LEFT OFF).
 
->>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 8 FINISHED, READY FOR MODULE 9. <<<
+>>> NEXT AI: START AT SECTION 10, "WHERE WE LEFT OFF (NEXT UP)" — MODULE 9 FINISHED, READY FOR MODULE 10. <<<
 >>> REUSING A 7009 SCREEN IN CLASS 7016? READ SECTION 11 "NOTES FOR PORTING" FIRST. <<<
 
 
@@ -681,10 +681,69 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
     Guide - Modules 1 to 8.pdf` (**56 pages**, **4843 KB**, 0 missing step IDs, 0 template leaks).
 
 
+8I. 2026-12-11 SESSION - MODULE 9 DELTAV CASCADE CONTROL (course slides 332 - 404)
+----------------------------------------------------------------------------------
+- Goal: implement Class 7009 Module 9 ("DeltaV Cascade Control" — `Workshop 1 – Creating MTR-203`, pp. 336 - 341;
+  `Workshop 2 – Creating FIC-20X`, pp. 348 - 355; `Workshop 3 – Creating Tank201`, pp. 369 - 371; `Workshop 4 – Creating
+  LEV2-SIM`, pp. 372 - 376; `Workshop 5 – Creating LIC-20X`, pp. 377 - 380; `Workshop 6 – Add LIC-20X to Tank201 Display`,
+  pp. 381 - 383; `Workshop 7 – Continuous Historian`, pp. 384 - 395; plus Optional Workshops 1-5: `Add Embedded Trend`,
+  `Change Color Theme`, `Modify FIC-20X Scaling`, `Modify Navigation`, and `Reset Integrator`, pp. 399 - 403) gated
+  cleanly to Class `7009` with zero browser alerts.
+- Engine (`src/renderer/src/engine/`):
+  * `course7009M9.ts` (NEW): Zustand store `useCourse7009M9` (persisted in `courseSave.ts` as `m9_7009`), top-down
+    Unassigned I/O helpers (`setTopDownDeviceIo7009`, `assignUnassignedDstToChannel7009`), `CASCADE_MASTER` /
+    `CASCADE_SLAVE` creation & rename/deploy hooks (`CASCADE_MAS_1` + `CASCADE_SLAVE1` Module Block), `FLOWSIM` Embedded
+    Composite authoring (`CALC1` extensible IN/OUT + `MTR-203` `mtr2-pv:RUNNING` expression + `FILTER` `TIMECONST = 2 s` +
+    `VO`/`PV` composite pins), `LEV2-SIM` `INTEGRATOR` authoring + immediate `OP_CMD_INT = 1` demand reset + dynamic
+    mass-balance physics (`(FIC-102 PV - FIC-20X PV) * dt / 60`), `LIC-20X` `OUT_SCALE` / `SP_HI_LIM` / `SP_LO_LIM` /
+    `External Reference` (`201_LEV`) + `BKCAL_OUT -> BKCAL_IN` `IMAN` output tracking, High-Performance dynamos
+    (`HP_MA1_VLV_`, `HP_MD1_PMP_`, `HP_MA3_CV_ML_`), `EMBEDDED_TREND`, `duplicateColorTables7009` &
+    `renameUserColorTable7009`, and Continuous Historian (`History Collection`, `PROPLUS > Continuous Historian`, `Process
+    History View` charts & `Min`/`Max`/`Time Average` statistics).
+  * `types.ts`, `traditionalIo.ts`, `course7009M2.ts`, `course7009M7.ts`, `dv09Loops.ts`, `courseSave.ts`,
+    `pictureObjects.ts`, `pictureDynamics.ts`, `pictureStore.ts`: widened `PidModule.templateId`, added `'XI-3': 'ZX-3'`
+    tieback + CHARM slots `11` (DI) and `12` (DO), logged DI/DO card downloads, wired `HP_*` / `EMBEDDED_TREND` picture
+    objects, and wired `LEV2-SIM/INTEGRATOR/OP_CMD_INT` numeric entry datalink writes.
+  * `course7009Ch9Workshops.ts` & `course7009Ch9Checks.ts` (NEW): registered in `course7009Registry.ts` as chapter 9
+    (`7009-ch9-reading` + 7 core workshops + 5 optional workshops = 36 live checks).
+- UI (`src/renderer/src/`):
+  * `displays/Course7009CascadeStudio.tsx` (NEW), `Course7009ControlStudio.tsx`, `Course7009MotorStudio.tsx`,
+    `ControlStudioDisplay.tsx`: authentic DeltaV v15 Control Studio for `FIC-20X` (with `FLOWSIM` Embedded Composite
+    drill-down, `CALC1` `Extensible Parameters` & `Expression` editor, `FILTER` `TIMECONST`, `VO`/`PV` rename, pin-to-pin
+    wiring, `Back Out`), `LEV2-SIM` (`Math > Integrator`, `Select All` filters, `TANK_INLET` / `TANK_OUTLET` / `201_LEV`,
+    online `OP_CMD_INT` reset), and `LIC-20X` (`PID1` + `FIC-20X` Module Block diagram, `OUT_SCALE`, `SP_HI_LIM`/`SP_LO_LIM`,
+    Alarm View, `201_LEV` External Reference), `Control Studio > File > New... > Function Block Diagram`, top-down
+    `IO_IN_1`/`IO_OUT_1` on `MTR-203`, and unconditional top-level hook ordering in `ControlStudioDisplay.tsx`.
+  * `components/Course7009M9ExplorerUi.tsx` (NEW), `LibraryExplorer.tsx`, `displays/ExplorerDisplay.tsx`: expandable
+    `CASCADE_MAS_1` / `LIC-20X` row showing slave Module Block `CASCADE_SLAVE1` / `FIC-20X` with inline rename; draggable
+    `Unassigned I/O References` (`XI-3`, `ZX-3`) onto Traditional channels (`C03/CH03`, `C04/CH03`) or CHARMs (`CHM1-11`,
+    `CHM1-12`) with Slide 339 `Exploring DeltaV` confirmation; right-click `History Collection...`; and `PROPLUS >
+    Continuous Historian` (`Properties`, `Assign Area` / drag-drop `PLANT_AREA_B`, `Download ▸ Continuous Historian`).
+  * `components/CourseDynamos.tsx`, `displays/OperateDv09Frs.tsx`, `OperateDv09.tsx`, `Course7009PhvDisplay.tsx` (NEW),
+    `TrendDisplay.tsx`: ISA-101 High-Performance dynamos (`frsModules_HighPerf`: `HP_MA1_VLV_`, `HP_MD1_PMP_`,
+    `HP_MA3_CV_ML_`) with theme support, abnormal mode (`IMAN`/`MAN`/`AUTO`) & alarm badges, and Slide 360 Mouse Hover
+    Window; `Embedded Trend` tool; `Duplicate Color Table` + `Globals > User` `Rename...`; `Pushbutton` navigation tool;
+    and authentic `Process History View` (`File > New > Chart...`, `Configure Chart`, `Configure Trend` with `Show
+    Statistics`: `Min`, `Max`, `Time Average`, multi-pen trend canvas, and live statistics table).
+- Tests, Live UI Walkthrough & Study Guide:
+  * `tests/course7009-ch9.test.cjs` (NEW, 3 tests): step ID uniqueness, full 7-workshop + 5-optional-workshop cascade &
+    historian flow (`36/36` verified, `0` alerts), and Electronic Marshalling CHARMs `CHM1-11`/`CHM1-12` unassigned I/O
+    flow.
+  * Live UI verification (`scratch/m9/ws_m9.cjs` in Electron + Vite preview on port 5199, screenshots `m9-01`..`m9-10`
+    visually inspected): walked `MTR-203`, `FIC-20X` (`FLOWSIM` drill-down), `Tank201`, `LEV2-SIM`, `LIC-20X`, `IMAN`
+    tracking & alarms, `Continuous Historian` & `Process History View`, and Optional Workshops 1-5 end-to-end through the
+    UI (**36 / 36 checks `verified`**, `"alerts": []`).
+  * `studyguide7009/source/90-module9.html` (NEW), `99-troubleshooting.html` (renamed/updated from
+    `90-troubleshooting.html`), and `05-trainer.html`: added extensive Module 9 cascade control, Embedded Composite,
+    ISA-101 High-Performance dynamo/theme, and Continuous Historian concepts + exact step-by-step instructions for all
+    Module 9 workshops, and rebuilt `studyguide7009/Course 7009 Study Guide - Modules 1 to 9.pdf` (**61 pages**, **5570
+    KB**, 0 missing IDs, 0 leaks).
+
+
 9. TEST & VERIFICATION SUMMARY
 ------------------------------
 - `npm run typecheck`       : PASS (0 errors)
-- `npm run test:7009`       : PASS 43 / 43 (`course7009-ch1..ch8.test.cjs`)
+- `npm run test:7009`       : PASS 46 / 46 (`course7009-ch1..ch9.test.cjs`)
 - `npm run test:sfc`        : PASS (all 10 SFC suites)
 - `npm run test:dv09`       : PASS 108 / 108
 - `npm run test:named-sets` : PASS 7 / 7
@@ -703,22 +762,18 @@ Implementation (commit `b73d35f` + final polish/docs/tests commit):
   **Module 7 verified 37 / 37 through `Course7009PidStudio`, `Course7009IoLicenseDemandDialog`, `Course7009UploadDialog`,
   `OperateDv09`, and `PidFaceplate` with zero `window.alert` dialogs (section 8G)**; **Module 8 verified 29 / 29 through
   `Dv09NewModuleDialog` (`course === '7009'`), `Course7009SfcStudio`, `OperateDv09`, and `dynSFC_` with zero `window.alert`
-  dialogs (section 8H)**.
+  dialogs (section 8H)**; **Module 9 verified 36 / 36 through `Course7009M9ExplorerUi`, `Course7009CascadeStudio`,
+  `OperateDv09`, and `Course7009PhvDisplay` with zero `window.alert` dialogs (section 8I)**.
 
 
 10. WHERE WE LEFT OFF (NEXT UP)
 -------------------------------
 - **Modules 1, 2 (commit `85a9f6d`), 3 (commit `fb5adcd`), 4 (commits `2a202a4`, `cb6a66d`, `d7e453e`), 5 (commits
-  `7f6f66c`, `460dbf2`), 6 (commit `b4994ae`), 7 (commit `6dd7182`), and 8** are complete, committed, pushed to
-  `origin/main`, and verified end-to-end in Electron/Vite.
-- **NEXT UP: Module 9 - DeltaV Cascade Control (PDF pp. 332 - 404)** in
-  `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf`:
-  * Covers `PLANT_AREA_B` / `Tank201`: `MTR-203` (`MTR-11`, top-down Unassigned I/O `XI-3`/`ZX-3`), `FIC-20X`
-    (`CASCADE_MASTER` -> `CASCADE_SLAVE1` Module Block + `FLOWSIM` Embedded Composite with `CALC` + `FILTER`), `Tank201`
-    High-Performance dynamos (`frsModules_HighPerf`: `HP_MA1_VLV_`, `HP_MD1_PMP_`, `HP_MA3_CV_ML_`), `LEV2-SIM`
-    (`INTEGRATOR` block + External References `TANK_INLET`/`TANK_OUTLET` + `201_LEV`), `LIC-20X` (primary cascade loop),
-    `Continuous Historian` + `Process History View` (`Show Statistics`), and Optional Workshops 1-5 (`Embedded Trend`,
-    `Change Color Theme`, `Modify FIC-20X Scaling`, `Modify Navigation`, `Reset Integrator`).
+  `7f6f66c`, `460dbf2`), 6 (commit `b4994ae`), 7 (commit `6dd7182`), 8 (commit `c25b38e`), and 9** are complete,
+  committed, pushed to `origin/main`, and verified end-to-end in Electron/Vite.
+- **NEXT UP: Module 10 (PDF pp. 405+)** in
+  `source_pdfs\deltaV\828617362-7009-DeltaV-Implementation-I-Using-DeltaV-Operate.pdf` (remaining chapters of Course 7009
+  start at p. 405).
 - **Important UI / Test Harness Notes (saved from Module 3 & 4 walkthroughs)**:
   * Preview + Electron: run Vite preview (`npx vite --config bl-preview.vite.config.mjs`, port 5199) + Electron outside
     Windows sandbox (`BypassSandbox: true`; e.g. `scratch/m3/run_with_vite.cjs <script>`).
@@ -891,3 +946,20 @@ K. MODULE 8 SFC CONTROL STUDIO, SYSTEM SFC NAMED SETS & dynSFC_ DYNAMO
   `NewControlModuleDialog` in `ExplorerDisplay.tsx`.
 - `displays/OperateDv09Frs.tsx` & `components/CourseDynamos.tsx`: `frsSFCandPhases > dynSFC_` (`dynamoSet === 'DYN_SFC'`)
   renders on DeltaV Operate pictures (`usePictures`), which Class `7016` does not use.
+
+L. MODULE 9 CASCADE CONTROL STUDIO, TOP-DOWN UNASSIGNED I/O & PROCESS HISTORY VIEW
+- `displays/ControlStudioDisplay.tsx`: keep ALL Zustand hook calls (`useDv09Cm`, `useCourse7009M9`, `useStore`, `useUi`)
+  at the top of `ControlStudioDisplay()` BEFORE any `if (...) return <...>` branch so switching between different module
+  types (`DC` -> `CASCADE_SLAVE` -> `INTEGRATOR` -> `PID_LOOP` -> `SFC`) while the floating Control Studio window stays
+  mounted never changes hook count.
+- `displays/Course7009CascadeStudio.tsx`: gated on `course === '7009' && (course7009Cascade || isM9LevSim)`. Reuses
+  `Cs7Chrome` (now with optional `onDrillDown` / `onBackOut` and `File > New...`) and `Cs7ParameterView`. Its Embedded
+  Composite drill-down UI (`FLOWSIM` -> `CALC1` + `FILTER`), `CALC1 - Expression` dialog, `INTEGRATOR` diagram, and
+  `PID1` + `Module Block` cascade diagram can be adapted to Class `7016` by re-pointing `course7009M9.ts` calls to Class
+  `7016`'s composite / class-module lifecycle (`PhaseStudio.tsx` / `store.ts`).
+- `displays/Course7009PhvDisplay.tsx`: gated in `TrendDisplay.tsx` on `course === '7009'`. Class `7016` has its own
+  `histadmin` / `histview` displays for Chapter 14 Historian, whereas `Course7009PhvDisplay` models the DeltaV v15
+  `Process History View` (`Configure Chart` + `Configure Trend` `Show Statistics`: `Min`, `Max`, `Time Average`) backed by
+  `useCourse7009M9().historianSamples`.
+- `components/Course7009M9ExplorerUi.tsx`: top-down `Unassigned I/O References`, `History Collection...`, and `PROPLUS >
+  Continuous Historian` dialogs are gated to `course === '7009'`.

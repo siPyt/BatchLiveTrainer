@@ -1,0 +1,303 @@
+<h2 data-toc="Module 9 · DeltaV Cascade Control">Module 9 · DeltaV Cascade Control</h2>
+<p class="ref">Course pages 332 to 404 · Trainer workshops: <code>7009-ch9-reading</code> (<code>7009-9r-1</code>, <code>7009-9r-2</code>, <code>7009-9r-3</code>, <code>7009-9r-4</code>), <code>7009-ch9-mtr203</code> (<code>7009-9a-1..5</code>), <code>7009-ch9-fic20x</code> (<code>7009-9b-1..6</code>), <code>7009-ch9-tank201</code> (<code>7009-9c-1..4</code>), <code>7009-ch9-lev2sim</code> (<code>7009-9d-1..4</code>), <code>7009-ch9-lic20x</code> (<code>7009-9e-1..4</code>), <code>7009-ch9-lic20x-disp</code> (<code>7009-9f-1..4</code>), <code>7009-ch9-historian</code> (<code>7009-9g-1..4</code>), plus Optional Workshops 1–5: <code>7009-ch9-opt-trend</code> (<code>7009-9h-1</code>), <code>7009-ch9-opt-theme</code> (<code>7009-9i-1</code>), <code>7009-ch9-opt-scale</code> (<code>7009-9j-1</code>), <code>7009-ch9-opt-nav</code> (<code>7009-9k-1</code>), and <code>7009-ch9-opt-reset</code> (<code>7009-9l-1</code>)</p>
+
+<h3 data-toc="The big picture: Tank 201 process architecture">The big picture: Tank 201 process architecture in PLANT_AREA_B</h3>
+<p>In Modules 3 through 8 you automated Tank 101 in <code>PLANT_AREA_A</code>, ending with discharge flow controller <code>FIC-102</code> pumping liquid out of Tank 101. Where does Tank 101's discharge go? Straight into <b>Tank 201</b> in <code>PLANT_AREA_B</code>! In Module 9 you engineer the entire Tank 201 downstream unit—pump, simulated flow loop, dynamic mass-balance level integrator, master/slave cascade level control, ISA-101 High-Performance operator graphics, and Continuous Historian trending:</p>
+
+<div class="diagram">From Tank 101 (PLANT_AREA_A)
+   FIC-102/PID1/PV (0–100 GPM) ──► [ TANK_INLET ] ──┐
+                                                    ▼
+                                            ┌───────────────┐
+                                            │   TANK 201    │  LEV2-SIM (INTEGRATOR, Minutes)
+                                            │  0–1000 gal   │  dV/dt = (FIC-102 PV − FIC-20X PV) / 60
+                                            └───────┬───────┘
+                                                    │ 201_LEV (gal)
+                                                    ▼
+                    ┌────────────────────────────────────────────────────────┐
+                    │  PRIMARY (MASTER): LIC-20X (PID1, Direct Acting)       │
+                    │  PV_SCALE: 0–1000 gal  |  OUT_SCALE: 0–100 GPM         │
+                    │  Gain = 8, Reset = 30 s, HI_ALM = 950, LO_ALM = 100    │
+                    └──────────────┬──────────────────────────▲──────────────┘
+                       OUT (GPM)   │                          │ BKCAL_OUT (SP + Mode status)
+                                   ▼ CAS_IN                   │ BKCAL_IN  (Anti-windup / IMAN)
+                    ┌─────────────────────────────────────────┴──────────────┐
+                    │  SECONDARY (SLAVE): FIC-20X (PID1, Reverse Acting)     │
+                    │  PV_SCALE: 0–100 GPM   |  Gain = 0.5, Reset = 3 s      │
+                    │  Embedded Composite FLOWSIM: VO → CALC1 → FILTER(2s)→PV│
+                    └──────────────────────────────▲─────────────────────────┘
+                                                   │ '//MTR-203/DC1/PV_D.CV' = 'mtr2-pv:RUNNING'
+                                           ┌───────┴───────┐
+                                           │    MTR-203    │  Top-Down Unassigned I/O:
+                                           │   (MTR-11)    │  XI-3 (C03/CH03 or CHM1-11)
+                                           └───────────────┘  ZX-3 (C04/CH03 or CHM1-12)</div>
+
+<h3 data-toc="Top-Down I/O and Unassigned I/O References">1. Top-Down I/O Engineering &amp; Unassigned I/O References (pp 335 to 341 · <code>7009-9r-1</code>)</h3>
+<p>Up to now you configured I/O <b>bottom-up</b>: you auto-sensed cards or CHARMs first, named every channel's Device Signal Tag (DST), and only then browsed for those DSTs inside Control Studio. On real capital projects, however, software engineers begin building control modules months before marshalling cabinets arrive or field wire lists are finalized.</p>
+<p>DeltaV supports <b>top-down I/O configuration</b>:</p>
+<ul>
+  <li>You type the P&amp;ID instrument tag (for example <code>XI-3</code> on <code>DC1/IO_IN_1</code> and <code>ZX-3</code> on <code>DC1/IO_OUT_1</code>) directly into the function block parameter even though no I/O card channel owns that tag yet.</li>
+  <li>DeltaV accepts the reference, saves the control module, and automatically places <code>XI-3</code> and <code>ZX-3</code> in <b class="ui">Control Strategies ▸ Unassigned I/O References</b> inside DeltaV Explorer.</li>
+  <li>Later, when the I/O hardware is commissioned, you simply <b>drag each tag from <i>Unassigned I/O References</i> onto its physical card channel or CHARM</b> (confirming replacement of the auto-sensed default channel tag), open Channel/CHARM Properties to tick <b class="ui">Enabled</b>, and download the card and module!</li>
+</ul>
+
+<h3 data-toc="Cascade Control Theory, Module Blocks, and Composites">2. Cascade Control Theory, Module Blocks &amp; Composites (pp 342 to 347 · <code>7009-9r-2</code>)</h3>
+<p>Why use two cascaded PID controllers (<code>LIC-20X</code> → <code>FIC-20X</code>) instead of letting <code>LIC-20X</code> position Tank 201's outlet valve directly?</p>
+<ul>
+  <li><b>Disturbance rejection before level moves:</b> If discharge header pressure fluctuates or the valve sticks slightly, a fast inner flow loop (<code>FIC-20X</code>, <code>Reset = 3 s</code>) senses the flow change immediately and corrects valve position within seconds—long before Tank 201's 1000-gallon inventory shows a measurable level deviation.</li>
+  <li><b>Linearizing valve characteristics:</b> <code>LIC-20X</code> no longer fights an installed non-linear valve curve; it simply requests an exact volumetric flow rate in <b>GPM</b> via its <code>OUT_SCALE</code> (<code>0–100 GPM</code>, matching <code>FIC-20X</code>'s <code>PV_SCALE</code>!).</li>
+  <li><b>Speed-of-response rule:</b> For cascade stability, the Secondary (Slave) loop must be at least <b>3× to 5× faster</b> than the Primary (Master) loop. Here <code>FIC-20X</code> has <code>Reset = 3 s</code> and <code>FLOWSIM</code> lag <code>2 s</code>, whereas <code>LIC-20X</code> has <code>Reset = 30 s</code> (10× slower integral action).</li>
+</ul>
+
+<div class="box why"><span class="label">Critical exam &amp; plant question: Why is LIC-20X Direct Acting while FIC-20X is Reverse Acting?</span>
+Always trace what happens when the measured Process Variable (<code>PV</code>) rises above Setpoint (<code>SP</code>):
+<ul>
+  <li><b>Secondary flow loop <code>FIC-20X</code> (Reverse Acting):</b> If outlet flow <code>PV</code> rises <i>above</i> desired flow <code>SP</code>, the valve must <b>close</b> (controller output <code>OUT</code> must <b>decrease</b>). PV ↑ ⇒ OUT ↓ = <b>Reverse Acting</b>.</li>
+  <li><b>Primary level loop <code>LIC-20X</code> (Direct Acting!):</b> <code>FIC-20X</code> controls the <b>outlet</b> of Tank 201! If Tank 201 level <code>PV</code> rises <i>above</i> desired level <code>SP</code> (tank is overfilling), we must <b>pump MORE liquid out</b>—meaning <code>LIC-20X</code>'s output (which is <code>FIC-20X</code>'s flow setpoint!) must <b>increase</b>! PV ↑ ⇒ OUT ↑ = <b>Direct Acting</b>! (If <code>LIC-20X</code> controlled an <i>inlet</i> valve instead, it would be Reverse Acting.)</li>
+</ul></div>
+
+<p><b>How <code>BKCAL_OUT</code> → <code>BKCAL_IN</code> prevents reset windup and provides bumpless transfer:</b></p>
+<ul>
+  <li>Every scan, slave <code>FIC-20X/PID1</code> sends its active setpoint and mode status back up the <code>BKCAL_OUT</code> → <code>BKCAL_IN</code> wire to master <code>LIC-20X/PID1</code>.</li>
+  <li>If an operator switches <code>FIC-20X</code> from <code>CAS</code> to <code>AUTO</code> (or <code>MAN</code>), <code>FIC-20X</code> is no longer listening to <code>LIC-20X</code>. Without back-calculation, <code>LIC-20X</code> would keep integrating error until its output saturated at 0% or 100% (integral windup), causing a violent bump when cascade was re-closed.</li>
+  <li>Instead, <code>BKCAL_OUT</code> transmits a <i>Not Invited</i> status along with <code>FIC-20X</code>'s current <code>SP</code>. <code>LIC-20X</code> immediately switches its actual mode from <code>AUTO</code> to <b><code>IMAN</code> (Initialization Manual)</b> and <b>tracks <code>FIC-20X</code>'s setpoint</b>! The moment the operator places <code>FIC-20X</code> back into <code>CAS</code>, <code>LIC-20X</code> resumes <code>AUTO</code> bumplessly from that exact flow rate.</li>
+</ul>
+
+<p><b>Module Blocks vs Embedded Composites vs Linked Composites (pp 345–347):</b></p>
+<table>
+  <tr><th>Construct</th><th>Where it lives</th><th>Behavior &amp; Module 9 example</th></tr>
+  <tr><td><b>Module Block</b></td><td>Separate peer Control Module represented as a block on another module's diagram</td><td>Dragging <code>CASCADE_MASTER</code> creates master <code>CASCADE_MAS_1</code> (<code>LIC-20X</code>) <i>and</i> peer slave module <code>CASCADE_SLAVE1</code> (<code>FIC-20X</code>), pre-wiring <code>OUT → CAS_IN</code> and <code>BKCAL_OUT → BKCAL_IN</code> across them!</td></tr>
+  <tr><td><b>Embedded Composite</b></td><td>Stored <i>inside</i> one specific control module only (<b class="ui">Special Items ▸ Custom Block ▸ Embedded Composite</b>)</td><td><code>FLOWSIM</code> inside <code>FIC-20X</code>: encapsulates <code>CALC1</code> + <code>FILTER</code> behind clean <code>VO</code> / <code>PV</code> pins without cluttering the main PID diagram or the global Library.</td></tr>
+  <tr><td><b>Linked Composite</b></td><td>Defined once in <b class="ui">Library ▸ CompositeTemplates</b> and instantiated in many modules</td><td>Changes to the Library template propagate to every linked instance; best for plant-wide reusable sub-algorithms.</td></tr>
+</table>
+
+<h3 data-toc="ISA-101 Human Centered Design, High-Performance Dynamos & Themes">3. ISA-101 Human Centered Design (HCD), High-Performance Dynamos &amp; Themes (pp 356 to 368 · <code>7009-9r-3</code>)</h3>
+<p>Traditional 1990s DCS graphics painted vessels bright 3D gradients, pipes neon green/red, and dozens of raw numbers across the screen—making it hard for a tired operator to spot one abnormal loop in two seconds. DeltaV's <b><code>frsModules_HighPerf</code></b> dynamo set implements <b>ISA-101 / ASM Consortium Human Centered Design</b>:</p>
+<ul>
+  <li><b>Situational awareness through muted grayscale normal states:</b> During normal operation (pump running/stopped normally, loops in their Normal mode with no active alarms), equipment and backgrounds use calm, low-contrast shades of silver, blue, or gray. Bright yellow, orange, and red appear <b>only</b> when an alarm trips (<code>! HI</code>, <code>! LO</code>) or a block leaves its Normal mode (e.g., yellow <code>MAN</code> or <code>IMAN</code> badge!).</li>
+  <li><b>Analog qualitative pattern recognition (<code>HP_MA3_CV_ML_</code>):</b> Instead of forcing mental subtraction on raw digits, a vertical level bar with alarm tick marks and a setpoint diamond lets the operator see PV vs SP vs alarm proximity at a glance.</li>
+  <li><b>Mouse Hover Window (p 360):</b> Hovering the cursor over any <code>HP_*</code> dynamo pops up a live summary card (tag, description, PV, SP, OUT, Actual/Normal Mode, scale/alarm limits) without even opening the faceplate.</li>
+  <li><b>Global Color Themes (<code>Globals ▸ User</code> &amp; <code>UserSettings.grf</code>, pp 361–368):</b> High-Performance dynamos look up three global color tables—<code>Theme_Colors</code>, <code>BorderEdgeColor</code>, and <code>Named_Colors</code>. Clicking <b class="ui">Duplicate Color Table</b> copies a theme's tables (such as <code>Theme_Colors_DarkBlue</code>) into <b class="ui">Globals ▸ User</b>; renaming them to strip the theme suffix immediately switches all High-Performance dynamos to that theme!</li>
+</ul>
+
+<h3 data-toc="Continuous Historian and Process History View">4. Continuous Historian &amp; Process History View (pp 384 to 395 · <code>7009-9r-4</code>)</h3>
+<p>Faceplate real-time trends only buffer short-term workstation memory while open. To record long-term process history to disk:</p>
+<ol>
+  <li><b>Module History Collection (p 387):</b> Every PID template pre-configures <code>PID1/PV.CV</code> and <code>PID1/SP.CV</code> for history collection, but <b>does not include <code>PID1/OUT.CV</code> by default</b>. Right-clicking <code>LIC-20X ▸ History Collection… ▸ Add…</code> adds <code>PID1/OUT.CV</code> (with configurable sample period and <i>Automatic / Step / Line</i> representation), followed by saving and downloading the module.</li>
+  <li><b>PROPLUS Continuous Historian Subsystem (pp 388–389):</b> Under <b class="ui">Physical Network ▸ Control Network ▸ PROPLUS ▸ Continuous Historian</b>, you must (a) tick <b class="ui">Enabled</b> in Properties, (b) drag <code>PLANT_AREA_B</code> onto <b class="ui">Continuous Historian</b> to assign the area, and (c) run <b class="ui">Download ▸ Continuous Historian</b>.</li>
+  <li><b>Process History View (pp 390–395):</b> Displays up to 20 historical/live pens per chart (<b class="ui">File ▸ New ▸ Chart…</b>) and calculates live <b>Minimum</b>, <b>Maximum</b>, and <b>Time Average</b> statistics when <b class="ui">Show Statistics</b> is enabled on a trend pen!</li>
+</ol>
+
+<h3 data-toc="Workshop 1 – Creating MTR-203: exact step-by-step actions">Workshop 1 – Creating MTR-203 (pp 336 to 341) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–3 (<code>7009-9a-1</code>) — Create <code>MTR-203</code> in <code>PLANT_AREA_B</code> and open in Control Studio:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Library ▸ ModuleTemplates ▸ Motors-2State</b> and expand <b class="ui">Control Strategies</b>.
+    <br />Drag <b class="ui">MTR-11</b> onto <b class="ui">PLANT_AREA_B</b>. Expand <b class="ui">PLANT_AREA_B</b>, right-click the new <code>MTR-11</code> copy ▸ <b class="ui">Rename</b>, type <code>MTR-203</code>, and press <b class="ui">Enter</b>.
+    <br />Right-click <b class="ui">MTR-203 ▸ Open ▸ Open with Control Studio</b>.</li>
+
+  <li><b>Steps 4–6 (<code>7009-9a-2</code>) — Configure top-down Unassigned I/O <code>XI-3</code> &amp; <code>ZX-3</code>, Primary Display, Assign &amp; Save:</b>
+    <br />Click function block <b class="ui">DC1</b>. In Parameter View double-click <b class="ui">IO_IN_1</b>, type <code>XI-3</code>, and click <b class="ui">OK</b>.
+    <br />Double-click <b class="ui">IO_OUT_1</b>, type <code>ZX-3</code>, and click <b class="ui">OK</b>. (Because neither DST exists on a card yet, DeltaV records both under <i>Unassigned I/O References</i>.)
+    <br />Click <b class="ui">Home ▸ Properties</b>, switch to the <b class="ui">Displays</b> tab, set <b class="ui">Primary control</b> = <code>Tank201</code>, and click <b class="ui">OK</b>.
+    <br />Click <b class="ui">Home ▸ Assign To Node</b>, select <code>CTLR</code>, click <b class="ui">OK</b>, and click <b class="ui">Save</b> (💾).</li>
+
+  <li><b>Steps 7–8 (<code>7009-9a-3</code>) — Assign <code>XI-3</code> &amp; <code>ZX-3</code> to hardware channels and enable both channels:</b>
+    <br />Return to <b class="ui">DeltaV Explorer</b> and expand <b class="ui">Control Strategies ▸ Unassigned I/O References</b> (you will see <code>XI-3</code> and <code>ZX-3</code>).
+    <br /><i>Traditional I/O path:</i> Expand <b class="ui">Physical Network ▸ Control Network ▸ CTLR ▸ I/O ▸ C03</b> and <b class="ui">C04</b>. Drag <b class="ui">XI-3</b> onto <b class="ui">C03 ▸ CH03</b> and click <b class="ui">Yes</b> on the <i>Exploring DeltaV</i> confirmation prompt to replace the default channel tag. Drag <b class="ui">ZX-3</b> onto <b class="ui">C04 ▸ CH03</b> and click <b class="ui">Yes</b>. Then double-click <b class="ui">C03/CH03</b>, check <b class="ui">Enabled</b>, click <b class="ui">OK</b>; double-click <b class="ui">C04/CH03</b>, check <b class="ui">Enabled</b>, and click <b class="ui">OK</b>.
+    <br /><i>(CHARMs alternative: drag <code>XI-3</code> onto <code>CHM1-11</code> and <code>ZX-3</code> onto <code>CHM1-12</code>, click <b class="ui">Yes</b>, and open each CHARM's Properties to tick <b class="ui">Enabled</b>.)</i></li>
+
+  <li><b>Steps 9–10 (<code>7009-9a-4</code>) — Download I/O Cards and Download <code>MTR-203</code>:</b>
+    <br />In DeltaV Explorer right-click <b class="ui">C03 ▸ Download ▸ Card</b> and right-click <b class="ui">C04 ▸ Download ▸ Card</b> (or download the Control Network / CIOC if using CHARMs).
+    <br />Right-click <b class="ui">MTR-203 ▸ Download ▸ Control Module…</b>, click <b class="ui">Yes</b>, wait for <i>Download complete</i>, and click <b class="ui">Close</b>.</li>
+
+  <li><b>Step 11 (<code>7009-9a-5</code>) — Verify <code>MTR-203</code> On-Line in Control Studio:</b>
+    <br />In Control Studio with <code>MTR-203</code> open, click <b class="ui">On-Line</b> on the Home ribbon. Select <b class="ui">DC1</b>, double-click <b class="ui">SP_D</b> in Parameter View, choose <code>START</code> (<code>1</code>), click <b class="ui">OK</b>, and verify <code>PV_D</code> confirms <code>RUNNING</code> (via the simulated tieback between <code>ZX-3</code> and <code>XI-3</code>).</li>
+</ol>
+
+<h3 data-toc="Workshop 2 – Creating FIC-20X: exact step-by-step actions">Workshop 2 – Creating FIC-20X (pp 348 to 355) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–3 (<code>7009-9b-1</code>) — Copy <code>CASCADE_MASTER</code>, rename slave Module Block to <code>FIC-20X</code>, and open in Control Studio:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Library ▸ ModuleTemplates ▸ Analog Control</b> and drag <b class="ui">CASCADE_MASTER</b> onto <b class="ui">PLANT_AREA_B</b> (creating <code>CASCADE_MAS_1</code> and slave <code>CASCADE_SLAVE1</code>).
+    <br />Click the <code>+</code> box next to <b class="ui">CASCADE_MAS_1</b> to expand it, right-click Module Block <b class="ui">CASCADE_SLAVE1 ▸ Rename</b>, type <code>FIC-20X</code>, and press <b class="ui">Enter</b>.
+    <br />Right-click <b class="ui">FIC-20X ▸ Open ▸ Open with Control Studio</b>.</li>
+
+  <li><b>Step 4 (<code>7009-9b-2</code>) — Configure <code>FIC-20X</code> <code>PID1</code> scaling, tuning, and options:</b>
+    <br />Select <b class="ui">PID1</b> and configure the following parameters in Parameter View (double-click each parameter):
+    <ul>
+      <li><code>PV_SCALE</code>: <b class="ui">100% scale</b> = <code>100</code>, <b class="ui">0% scale</b> = <code>0</code>, <b class="ui">Units</b> = <code>GPM</code></li>
+      <li><code>GAIN</code> = <code>0.5</code>, <code>RESET</code> = <code>3</code>, <code>RATE</code> = <code>0</code></li>
+      <li><code>CONTROL_OPTS</code> = <b class="ui">Reverse Acting</b></li>
+      <li><code>IO_OPTS</code> = <b class="ui">Increase to Open</b></li>
+    </ul>
+    <i>(Leave <code>IO_IN</code> and <code>IO_OUT</code> blank—<code>FLOWSIM</code> supplies simulated flow PV!)</i></li>
+
+  <li><b>Step 5 (<code>7009-9b-3</code>) — Add Embedded Composite block <code>FLOWSIM</code>:</b>
+    <br />In the right-hand Palette open <b class="ui">Special Items</b> and drag <b class="ui">Custom Block</b> onto the diagram to the right of <code>PID1</code>.
+    <br />In the <b class="ui">Custom Block</b> dialog (Slide 352): set <b class="ui">Block name</b> = <code>FLOWSIM</code>, select <b class="ui">Embedded Composite</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 6 (<code>7009-9b-4</code>) — Drill Down into <code>FLOWSIM</code> and configure <code>CALC1</code>:</b>
+    <br />Right-click <b class="ui">FLOWSIM ▸ Drill Down</b> (or double-click <code>FLOWSIM</code> / click <b class="ui">Home ▸ Drill Down</b>).
+    <br />From the <b class="ui">Analog Control</b> palette, drag <b class="ui">CALC/LOGIC</b> onto the composite diagram to create <code>CALC1</code>.
+    <br />Right-click <b class="ui">CALC1 ▸ Extensible Parameters…</b>, set <b class="ui">Number of IN parameters</b> = <code>1</code> and <b class="ui">Number of OUT parameters</b> = <code>1</code>, and click <b class="ui">OK</b>.
+    <br />Double-click <b class="ui">CALC1</b> to open <b class="ui">CALC1 - Expression</b> (Slide 353), enter (or click <b class="ui">Insert MTR-203 Template</b>):
+<pre>IF '//MTR-203/DC1/PV_D.CV' = 'mtr2-pv:RUNNING' THEN
+  'OUT1.CV' := 'IN1.CV';
+ELSE
+  'OUT1.CV' := 0;
+ENDIF;</pre>
+    Click <b class="ui">Verify</b> (<i>0 error(s)</i>) and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 7–11 (<code>7009-9b-5</code>) — Add <code>FILTER</code> (<code>TIMECONST = 2</code>), rename <code>VO</code> &amp; <code>PV</code>, wire inner composite, and Back Out:</b>
+    <br />Drag <b class="ui">FILTER</b> from <b class="ui">Analog Control</b> onto the diagram to the right of <code>CALC1</code>. Double-click <b class="ui">FILTER</b> (or <code>TIMECONST</code> in Parameter View), set <b class="ui">Value</b> = <code>2</code> seconds, and click <b class="ui">OK</b>.
+    <br />Double-click (or right-click ▸ <b class="ui">Rename…</b>) left parameter <b class="ui">PARAM1</b>, rename it to <code>VO</code>, and click <b class="ui">OK</b>.
+    <br />Double-click right parameter <b class="ui">PARAM2</b>, rename it to <code>PV</code>, and click <b class="ui">OK</b>.
+    <br />Click pins to wire: <code>VO ●</code> → <code>● IN1</code> on <code>CALC1</code>, <code>OUT1 ●</code> → <code>● IN</code> on <code>FILTER</code>, and <code>OUT ●</code> → <code>● PV</code>.
+    <br />Click <b class="ui">↑ Back Out</b> (or right-click diagram background ▸ <b class="ui">Back Out</b>) to return to top-level <code>FIC-20X</code>.</li>
+
+  <li><b>Steps 12–16 (<code>7009-9b-6</code>) — Wire <code>PID1</code> ↔ <code>FLOWSIM</code>, set Primary Display, Assign, Save &amp; Download:</b>
+    <br />Click <code>PID1</code> <code>OUT ●</code> → <code>FLOWSIM</code> <code>● VO</code>, then click <code>FLOWSIM</code> <code>PV ●</code> → <code>PID1</code> <code>● IN</code>.
+    <br />Click <b class="ui">Home ▸ Properties ▸ Displays</b>, set <b class="ui">Primary control</b> = <code>Tank201</code>, and click <b class="ui">OK</b>.
+    <br />Click <b class="ui">Assign To Node</b> → <code>CTLR</code> → <b class="ui">OK</b>, click <b class="ui">Save</b>, and click <b class="ui">Download</b> → <b class="ui">Yes</b> → <b class="ui">Close</b>.</li>
+</ol>
+
+<h3 data-toc="Workshop 3 – Creating Tank201: exact step-by-step actions">Workshop 3 – Creating Tank201 (pp 369 to 371) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–2 (<code>7009-9c-1</code>) — Create picture <code>Tank201</code> from the <code>main</code> template:</b>
+    <br />Open <b class="ui">DeltaV Operate (Configure)</b>, click <b class="ui">File ▸ New Picture…</b> (or toolbar <b class="ui">New Picture</b>), enter <b class="ui">Picture Name</b> = <code>Tank201</code>, select <b class="ui">Template</b> = <code>main</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 3–4 (<code>7009-9c-2</code>) — Add High-Performance dynamos for <code>FIC-20X</code> and <code>MTR-203</code>:</b>
+    <br />In the left System Tree expand <b class="ui">THISNODE ▸ Dynamo Sets ▸ frsModules_HighPerf</b>.
+    <br />Drag <b class="ui">HP_MA1_VLV_</b> onto the right side of <code>Tank201</code>; in <b class="ui">Dynamo Properties</b> replace <code>MODULE</code> with <code>FIC-20X</code> and click <b class="ui">OK</b>.
+    <br />Drag <b class="ui">HP_MD1_PMP_</b> onto the lower center of <code>Tank201</code>; replace <code>MODULE</code> with <code>MTR-203</code> and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 5–6 (<code>7009-9c-3</code>) — Configure Previous/Next Navigation and Save <code>Tank201</code>:</b>
+    <br />Double-click the <b class="ui">◀</b> (Previous Picture) button on <code>Tank201</code>. Set <b class="ui">Previous Picture Name</b> = <code>Tank101.grf</code> and <b class="ui">Next Picture name</b> = <code>Ovw_ref.grf</code>, click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b> (💾).</li>
+
+  <li><b>Steps 7–8 (<code>7009-9c-4</code>) — Verify <code>MTR-203</code> and <code>FIC-20X</code> in DeltaV Operate (Run):</b>
+    <br />Choose <b class="ui">WorkSpace ▸ Switch to Run</b> (or press <code>Ctrl+W</code>). Ensure <code>MTR-203</code> is <code>RUNNING</code> (click <code>HP_MD1_PMP_</code> → <b class="ui">Start</b> if stopped). Click <code>HP_MA1_VLV_</code> to open <code>FIC-20X</code>'s faceplate, place mode in <b class="ui">AUTO</b>, enter a setpoint (e.g. <code>45 GPM</code>), and verify <code>PV</code> tracks <code>SP</code> smoothly with the 2-second <code>FLOWSIM</code> filter lag! (Notice that stopping <code>MTR-203</code> drops flow <code>PV</code> immediately toward <code>0 GPM</code>!)</li>
+</ol>
+
+<h3 data-toc="Workshop 4 – Creating LEV2-SIM: exact step-by-step actions">Workshop 4 – Creating LEV2-SIM (pp 372 to 376) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–3 (<code>7009-9d-1</code>) — Create <code>LEV2-SIM</code>, add <code>Math ▸ Integrator</code>, and Select All parameter filters:</b>
+    <br />In <b class="ui">Control Studio</b> choose <b class="ui">File ▸ New…</b> → <b class="ui">Function Block Diagram</b> → <b class="ui">OK</b>, enter <b class="ui">Object name</b> = <code>LEV2-SIM</code> and <b class="ui">Plant Area</b> = <code>PLANT_AREA_B</code>, and click <b class="ui">OK</b> (or create <code>LEV2-SIM</code> in DeltaV Explorer under <code>PLANT_AREA_B</code> and open in Control Studio).
+    <br />Open the <b class="ui">Math</b> palette and drag <b class="ui">Integrator</b> onto the diagram (<code>INTEGRATOR</code>).
+    <br />Double-click the <b class="ui">Filtered by:</b> bar at the top of Parameter View, click <b class="ui">Select All</b>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Step 4 (<code>7009-9d-2</code>) — Configure <code>INTEGRATOR</code> mass-balance parameters:</b>
+    <br />With <b class="ui">INTEGRATOR</b> selected, double-click and set each of the five parameters:
+    <ul>
+      <li><code>ENABLE_IN_2</code> = <code>1 (True)</code> — activates the second input pin for outlet flow</li>
+      <li><code>INTEG_TYPE</code> = <code>0 to ? - demand reset</code> — integrates continuously until operator reset command</li>
+      <li><code>REV_FLOW2</code> = <code>1 (negative integration)</code> — subtracts <code>IN_2</code> (outlet flow) from <code>IN_1</code> (inlet flow)!</li>
+      <li><code>TIME_UNIT1</code> = <code>Minutes</code> and <code>TIME_UNIT2</code> = <code>Minutes</code> — converts flow in <code>gal/min (GPM)</code> into accumulated volume in <code>gallons</code>!</li>
+    </ul>
+  </li>
+
+  <li><b>Steps 5–7 (<code>7009-9d-3</code>) — Add <code>TANK_INLET</code>, <code>TANK_OUTLET</code>, and <code>201_LEV</code> and wire them:</b>
+    <br />Open the <b class="ui">Special Items</b> palette:
+    <ul>
+      <li>Drag <b class="ui">Input Parameter</b> onto the left of <code>INTEGRATOR</code>: <b class="ui">Parameter name</b> = <code>TANK_INLET</code>, <b class="ui">Parameter type</b> = <code>External Reference</code>, <b class="ui">Reference path</b> = <code>FIC-102/PID1/PV</code> (use <b class="ui">Browse…</b> or type directly) → <b class="ui">OK</b>.</li>
+      <li>Drag a second <b class="ui">Input Parameter</b> below it: <b class="ui">Parameter name</b> = <code>TANK_OUTLET</code>, <b class="ui">Parameter type</b> = <code>External Reference</code>, <b class="ui">Reference path</b> = <code>FIC-20X/PID1/PV</code> → <b class="ui">OK</b>.</li>
+      <li>Drag <b class="ui">Output Parameter</b> onto the right of <code>INTEGRATOR</code>: <b class="ui">Parameter name</b> = <code>201_LEV</code> (<b class="ui">Floating Point</b>) → <b class="ui">OK</b>. <i>(Note: DeltaV forbids leading digits on module names, but allows leading digits on module parameter names like <code>201_LEV</code>!)</i></li>
+    </ul>
+    Click pins to wire: <code>TANK_INLET ●</code> → <code>● IN_1</code>, <code>TANK_OUTLET ●</code> → <code>● IN_2</code>, and <code>OUT ●</code> → <code>● 201_LEV</code>.</li>
+
+  <li><b>Steps 8–9 (<code>7009-9d-4</code>) — Assign, Save, Download, verify integration On-Line, and test <code>OP_CMD_INT = 1</code>:</b>
+    <br />Click <b class="ui">Assign To Node</b> → <code>CTLR</code> → <b class="ui">OK</b>, click <b class="ui">Save</b>, and click <b class="ui">Download</b> → <b class="ui">Yes</b> → <b class="ui">Close</b>.
+    <br />Click <b class="ui">On-Line</b>. With <code>FIC-102</code> flowing faster than <code>FIC-20X</code> (e.g., <code>FIC-102 = 80 GPM</code>, <code>FIC-20X = 20 GPM</code>), watch <code>OUT</code> / <code>201_LEV</code> integrate upward at 1 gal/sec! Then double-click <b class="ui">OP_CMD_INT</b> in Parameter View, select <code>1 (Reset to zero)</code>, click <b class="ui">OK</b>, and verify <code>OUT</code> resets immediately to <code>0.00 gal</code> (and <code>OP_CMD_INT</code> auto-clears back to <code>0</code>).</li>
+</ol>
+
+<h3 data-toc="Workshop 5 – Creating LIC-20X: exact step-by-step actions">Workshop 5 – Creating LIC-20X (pp 377 to 380) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Step 1 (<code>7009-9e-1</code>) — Rename <code>CASCADE_MAS_1</code> to <code>LIC-20X</code> and open in Control Studio:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> under <b class="ui">PLANT_AREA_B</b>, right-click <b class="ui">CASCADE_MAS_1 ▸ Rename</b>, type <code>LIC-20X</code>, press <b class="ui">Enter</b>, and right-click <b class="ui">LIC-20X ▸ Open ▸ Open with Control Studio</b>. (Notice the diagram shows <code>PID1</code> pre-wired to the <code>FIC-20X</code> Module Block!)</li>
+
+  <li><b>Step 2 (<code>7009-9e-2</code>) — Configure <code>LIC-20X</code> <code>PID1</code> parameters and alarms:</b>
+    <br />Select <b class="ui">PID1</b> and configure:
+    <ul>
+      <li><code>PV_SCALE</code>: <code>0</code> to <code>1000</code> <code>gal</code></li>
+      <li><code>OUT_SCALE</code>: <code>0</code> to <code>100</code> <code>GPM</code> <i>(must match <code>FIC-20X</code>'s <code>PV_SCALE</code>!)</i></li>
+      <li><code>GAIN</code> = <code>8</code>, <code>RESET</code> = <code>30</code>, <code>RATE</code> = <code>0</code></li>
+      <li><code>CONTROL_OPTS</code> = <b class="ui">Direct Acting</b>, <code>IO_OPTS</code> = <b class="ui">Increase to Open</b></li>
+      <li><code>SP_HI_LIM</code> = <code>1000</code>, <code>SP_LO_LIM</code> = <code>0</code></li>
+      <li>In <b class="ui">Alarm View</b> at bottom right: double-click <b class="ui">HI_ALM</b>, check <b class="ui">Enabled</b>, set <b class="ui">Limit</b> = <code>950</code> → <b class="ui">OK</b>; double-click <b class="ui">LO_ALM</b>, check <b class="ui">Enabled</b>, set <b class="ui">Limit</b> = <code>100</code> → <b class="ui">OK</b>.</li>
+    </ul>
+  </li>
+
+  <li><b>Steps 3–4 (<code>7009-9e-3</code>) — Add External Reference <code>201_LEV</code> and set Primary Display:</b>
+    <br />From <b class="ui">Special Items</b> drag <b class="ui">Input Parameter</b> onto the left of <code>PID1</code>: <b class="ui">Parameter name</b> = <code>201_LEV</code>, <b class="ui">Parameter type</b> = <code>External Reference</code>, <b class="ui">Reference path</b> = <code>LEV2-SIM/201_LEV</code> → <b class="ui">OK</b>.
+    <br />Click <code>201_LEV ●</code> → <code>PID1 ● IN</code> to wire Tank 201 simulated level into <code>PID1</code>.
+    <br />Click <b class="ui">Home ▸ Properties ▸ Displays</b>, set <b class="ui">Primary control</b> = <code>Tank201</code>, and click <b class="ui">OK</b>.</li>
+
+  <li><b>Steps 5–7 (<code>7009-9e-4</code>) — Assign, Save &amp; Download <code>LIC-20X</code>, then re-download <code>FIC-20X</code>:</b>
+    <br />Click <b class="ui">Assign To Node</b> → <code>CTLR</code> → <b class="ui">OK</b>, click <b class="ui">Save</b>, and click <b class="ui">Download</b> → <b class="ui">Yes</b> → <b class="ui">Close</b>.
+    <br />In <b class="ui">DeltaV Explorer</b> right-click <b class="ui">FIC-20X ▸ Download ▸ Control Module…</b> → <b class="ui">Yes</b> → <b class="ui">Close</b> (updating the slave controller block's inter-module cascade reference after renaming <code>CASCADE_MAS_1</code> to <code>LIC-20X</code>!).</li>
+</ol>
+
+<h3 data-toc="Workshop 6 – Add LIC-20X to Tank201 Display: exact step-by-step actions">Workshop 6 – Add LIC-20X to Tank201 Display (pp 381 to 383) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–4 (<code>7009-9f-1</code>) — Add <code>HP_MA3_CV_ML_</code> (<code>LIC-20X</code>) and vessel/piping graphics, Save &amp; Close All:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> open <code>Tank201</code>. From <b class="ui">Dynamo Sets ▸ frsModules_HighPerf</b> drag <b class="ui">HP_MA3_CV_ML_</b> next to Tank 201, set <b class="ui">MODULE</b> = <code>LIC-20X</code>, and click <b class="ui">OK</b>.
+    <br />Drag a vessel from <b class="ui">Dynamo Sets ▸ Tanks ▸ Tank</b> and use the <b class="ui">Line</b> (<code>╱</code>) tool on <code>DeltaV_ToolBox</code> to connect Tank 201, <code>MTR-203</code>, and <code>FIC-20X</code>.
+    <br />Click <b class="ui">Save Picture</b> (💾), then select <b class="ui">Window ▸ Close All</b> from the menu bar.</li>
+
+  <li><b>Steps 5–6 (<code>7009-9f-2</code>) — Test full Cascade Level Control in Run:</b>
+    <br />Choose <b class="ui">WorkSpace ▸ Switch to Run</b>, click <b class="ui">Open Main Display</b> (▦) → <code>Tank201</code> → <b class="ui">OK</b>.
+    <br />Ensure <code>FIC-102</code> is supplying inlet flow (e.g., <code>AUTO</code>, <code>SP = 55 GPM</code>) and <code>MTR-203</code> is <code>RUNNING</code>.
+    <br />Click <code>FIC-20X</code>'s dynamo to open its faceplate and switch its mode to <b class="ui">CAS</b>. Click <code>LIC-20X</code>'s dynamo, switch its mode to <b class="ui">AUTO</b>, set <b class="ui">SP</b> = <code>500 gal</code>, and verify <code>LIC-20X</code> automatically modulates <code>FIC-20X</code>'s setpoint to hold Tank 201 level at <code>500 gal</code>!</li>
+
+  <li><b>Step 7 (<code>7009-9f-3</code>) — Break cascade to verify <code>IMAN</code> mode and output tracking:</b>
+    <br />Open <code>FIC-20X</code>'s faceplate and change its mode from <code>CAS</code> to <b class="ui">AUTO</b> (and enter e.g. <code>SP = 35 GPM</code>).
+    <br />Observe <code>LIC-20X</code>: a yellow <b class="ui">IMAN</b> abnormal-mode badge appears on <code>HP_MA3_CV_ML_</code> and <code>LIC-20X</code>'s <code>OUT</code> tracks <code>FIC-20X</code>'s <code>35 GPM</code> setpoint! Return <code>FIC-20X</code> to <b class="ui">CAS</b> and verify <code>LIC-20X</code> returns bumplessly to <code>AUTO</code>.</li>
+
+  <li><b>Step 8 (<code>7009-9f-4</code>) — Verify and acknowledge <code>LIC-20X</code> HIGH (<code>950</code>) and LOW (<code>100</code>) alarms:</b>
+    <br />Drive Tank 201 level below <code>100 gal</code> (e.g., stop <code>FIC-102</code> or raise <code>FIC-20X</code> flow) until <code>LIC-20X</code> trips <code>LO_ALM</code>, then acknowledge <code>LIC-20X</code>'s LOW alarm on its faceplate or alarm banner. Drive Tank 201 level above <code>950 gal</code> (e.g., stop <code>MTR-203</code> with <code>FIC-102</code> flowing) until <code>LIC-20X</code> trips <code>HI_ALM</code>, acknowledge <code>LIC-20X</code>'s HIGH alarm, and return level to <code>500 gal</code>.</li>
+</ol>
+
+<h3 data-toc="Workshop 7 – Continuous Historian: exact step-by-step actions">Workshop 7 – Continuous Historian (pp 384 to 395) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Steps 1–4 (<code>7009-9g-1</code>) — Add <code>PID1/OUT.CV</code> to <code>LIC-20X</code> History Collection, Save &amp; Download:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> under <b class="ui">PLANT_AREA_B</b>, right-click <b class="ui">LIC-20X ▸ History Collection…</b> (notice <code>PID1/PV.CV</code> and <code>PID1/SP.CV</code> are already listed).
+    <br />Click <b class="ui">Add…</b>, enter or browse to <code>PID1/OUT.CV</code>, ensure <b class="ui">Enabled</b> is checked (<b class="ui">Sample Period</b> = <code>2 seconds</code>, <b class="ui">Representation</b> = <code>Automatic</code>), click <b class="ui">OK</b>, and click <b class="ui">OK</b>.
+    <br />Open <code>LIC-20X</code> in Control Studio (or from Explorer), click <b class="ui">Save</b>, and click <b class="ui">Download</b> → <b class="ui">Yes</b> → <b class="ui">Close</b>.</li>
+
+  <li><b>Steps 5–9 (<code>7009-9g-2</code>) — Enable Continuous Historian on <code>PROPLUS</code>, assign <code>PLANT_AREA_B</code>, and Download:</b>
+    <br />In <b class="ui">DeltaV Explorer</b> expand <b class="ui">Physical Network ▸ Control Network ▸ PROPLUS</b>.
+    <br />Right-click <b class="ui">Continuous Historian ▸ Properties</b> (or double-click <b class="ui">Continuous Historian</b>), check <b class="ui">Enabled</b>, and click <b class="ui">OK</b>.
+    <br />Drag <b class="ui">PLANT_AREA_B</b> from Control Strategies onto <b class="ui">Continuous Historian</b> (or right-click <b class="ui">Continuous Historian ▸ Assign Area…</b> → <code>PLANT_AREA_B</code> → <b class="ui">OK</b>).
+    <br />Right-click <b class="ui">Continuous Historian ▸ Download ▸ Continuous Historian</b> → <b class="ui">Yes</b> → <b class="ui">Close</b>.</li>
+
+  <li><b>Steps 10–12 (<code>7009-9g-3</code>) — Generate cascade history data and launch Process History View:</b>
+    <br />With <code>LIC-20X</code> in <code>AUTO</code> and <code>FIC-20X</code> in <code>CAS</code>, step <code>LIC-20X</code>'s setpoint (e.g., <code>540 gal</code> then <code>490 gal</code>) so the Continuous Historian records dynamic response samples.
+    <br />Click the <b class="ui">Process History View (Charts)</b> button (📈) on the DeltaV Operate (Run) toolbar (or choose <b class="ui">Applications ▸ Process History View</b> in DeltaV Explorer), then click <b class="ui">File ▸ New ▸ Chart…</b> (or <b class="ui">+ New Chart</b>).</li>
+
+  <li><b>Steps 13–16 (<code>7009-9g-4</code>) — Add all 6 cascade pens and enable <i>Show Statistics</i> on <code>LIC-20X/PID1/PV.CV</code>:</b>
+    <br />In <b class="ui">Configure Chart</b> (Slide 393), select and click <b class="ui">Add</b> for all six parameters:
+    <code>LIC-20X/PID1/PV.CV</code>, <code>LIC-20X/PID1/SP.CV</code>, <code>LIC-20X/PID1/OUT.CV</code>, <code>FIC-20X/PID1/PV.CV</code>, <code>FIC-20X/PID1/SP.CV</code>, and <code>FIC-20X/PID1/OUT.CV</code>.
+    <br />Double-click the <b class="ui">LIC-20X/PID1/PV.CV</b> row to open <b class="ui">Configure Trend</b> (Slide 394), check <b class="ui">Show Statistics</b> (keeping <b class="ui">Min</b>, <b class="ui">Max</b>, and <b class="ui">Time Average</b> checked), click <b class="ui">OK</b>, and click <b class="ui">OK</b> to inspect the multi-pen chart and live statistics legend table!</li>
+</ol>
+
+<h3 data-toc="Optional Workshops 1 to 5: exact step-by-step actions">Optional Workshops 1 to 5 (pp 399 to 403) — exact step-by-step actions</h3>
+<ol class="steps">
+  <li><b>Optional Workshop 1 (<code>7009-9h-1</code>, p 399) — Add Embedded Trend to <code>Tank201</code>:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> open <code>Tank201</code>, click <b class="ui">Embedded Trend</b> (📈) on <code>DeltaV_ToolBox</code>, click an open area of <code>Tank201</code> to place it, verify <code>LIC-20X/PID1/PV.CV</code>, <code>SP.CV</code>, and <code>OUT.CV</code> are listed in <b class="ui">Embedded Trend Configuration</b>, click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b>.</li>
+
+  <li><b>Optional Workshop 2 (<code>7009-9i-1</code>, p 400) — Change Color Theme via Duplicate Color Table:</b>
+    <br />Click <b class="ui">Duplicate Color Table</b> (🎨+) on <code>DeltaV_ToolBox</code>, pick a theme (such as <b class="ui">Dark Blue Theme</b>), leave all three tables checked (<code>BorderEdgeColor_DarkBlue</code>, <code>Theme_Colors_DarkBlue</code>, <code>Named_Colors_DarkBlue</code>), and click <b class="ui">OK</b>.
+    <br />Expand <b class="ui">System Tree ▸ Globals ▸ User</b>, right-click each of the three tables ▸ <b class="ui">Rename…</b>, and click <b class="ui">OK</b> to rename them to <code>BorderEdgeColor</code>, <code>Theme_Colors</code>, and <code>Named_Colors</code> (notice the High-Performance dynamos immediately adopt the theme!).
+    <br />Choose <b class="ui">Edit ▸ Picture…</b>, select the matching Color Set (e.g., <i>Shades of Dark Blue Theme</i>), click <b class="ui">Background</b>, click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b>.</li>
+
+  <li><b>Optional Workshop 3 (<code>7009-9j-1</code>, p 401) — Modify <code>FIC-20X</code> &amp; <code>LIC-20X</code> Scaling:</b>
+    <br /><i>Why?</i> When both <code>FIC-102</code> (inlet) and <code>FIC-20X</code> (outlet) max out at <code>100 GPM</code>, Tank 201 cannot drain if inlet flow is near 100 GPM! Giving the outlet pump/valve higher capacity (e.g., <code>0–150 GPM</code>) provides positive control authority across the full inlet range.
+    <br />Open <code>FIC-20X</code> in Control Studio, double-click <code>PV_SCALE</code>, set <b class="ui">100% scale</b> = <code>150</code> (<code>0–150 GPM</code>), click <b class="ui">OK</b>, <b class="ui">Save</b>, and <b class="ui">Download</b>.
+    <br />Open <code>LIC-20X</code> in Control Studio, double-click <code>OUT_SCALE</code>, set <b class="ui">100% scale</b> = <code>150</code> (<code>0–150 GPM</code>) so master output scaling matches slave PV scaling 1-for-1, click <b class="ui">OK</b>, <b class="ui">Save</b>, and <b class="ui">Download</b>.</li>
+
+  <li><b>Optional Workshop 4 (<code>7009-9k-1</code>, p 402) — Modify Navigation on <code>Tank101</code> and <code>Ovw_ref</code>:</b>
+    <br />In <b class="ui">DeltaV Operate (Configure)</b> open <code>Tank101</code>, click <b class="ui">Pushbutton</b> (▭) on <code>DeltaV_ToolBox</code> (or double-click Previous/Next buttons), set <b class="ui">Target Picture</b> = <code>Tank201.grf</code> (<b class="ui">Button Caption</b> = <code>Tank 201</code>), click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b>.
+    <br />Open <code>Ovw_ref</code>, click <b class="ui">Pushbutton</b> (▭), set <b class="ui">Target Picture</b> = <code>Tank201.grf</code> (<b class="ui">Button Caption</b> = <code>Tank 201</code>), click <b class="ui">OK</b>, and click <b class="ui">Save Picture</b>.</li>
+
+  <li><b>Optional Workshop 5 (<code>7009-9l-1</code>, p 403) — Reset Integrator from <code>Tank201</code>:</b>
+    <br />Open <code>Tank201</code> in Configure, click <b class="ui">Datalink Stamper</b>, enter <b class="ui">Source</b> = <code>DVSYS.LEV2-SIM/INTEGRATOR/OP_CMD_INT.F_CV</code>, click <b class="ui">OK</b>, and click on <code>Tank201</code> to place the datalink.
+    <br />With the datalink selected, click <b class="ui">Data Entry Expert</b> (⌨) on <code>DeltaV_ToolBox</code>, keep <b class="ui">Numeric Entry</b> selected, and click <b class="ui">OK</b>.
+    <br />Click <b class="ui">Save Picture</b>, switch to <b class="ui">Run</b>, click the <code>OP_CMD_INT</code> datalink, enter <code>1</code>, click <b class="ui">Apply Value</b>, and verify Tank 201 level resets immediately to <code>0.0 gal</code>!</li>
+</ol>

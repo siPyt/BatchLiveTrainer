@@ -36,8 +36,11 @@ import { SimulatorDialog } from '../components/SimulatorDialog'
 import { useLibrary, downloadState } from '../engine/libraryStore'
 import {
   LibraryTree, PhysicalNetworkTree, LibraryDetail, InstanceContents, ContextMenu, ControllerDownloadDialog,
-  instanceMenuItems, alertResult, TreeRow, DvIcon, ContentsList, DRAG_AREA, DRAG_CLASS, DRAG_TEMPLATE, type LibrarySelection, type ContentsRow
+  instanceMenuItems, alertResult, TreeRow, DvIcon, ContentsList, DRAG_AREA, DRAG_CLASS, DRAG_TEMPLATE, DRAG_UNASSIGNED_DST, type LibrarySelection, type ContentsRow
 } from '../components/LibraryExplorer'
+import { unassignedIoReferences } from '../engine/course7009M2'
+import { useCourse7009M9 } from '../engine/course7009M9'
+import { Course7009M9ExplorerHost, useM9ExplorerUi } from '../components/Course7009M9ExplorerUi'
 import { useDv09Cm, renameModule as renameDv09Module, assignToNode, type Dv09Cm } from '../engine/dv09Cm'
 import { createFromTemplate } from '../engine/dv09Loops'
 import { Dv09NewModuleDialog, Dv09OperateButtons } from '../components/Dv09ModuleUi'
@@ -175,7 +178,11 @@ export function ExplorerDisplay(): JSX.Element {
   const libraryDeployed = useLibrary(s => s.deployed)
   const libraryClasses = useLibrary(s => s.classes)
   const sims = useLibrary(s => s.sims)
-  const hardwareControllers = useStore(s => s.hardware.controllers)
+  const hardware = useStore(s => s.hardware)
+  const hardwareControllers = hardware.controllers
+  const cascadeMasters7009 = useCourse7009M9(s => s.cascadeMasters)
+  const unassignedDsts7009 = unassignedIoReferences(hardware)
+  const [unassignedMenu, setUnassignedMenu] = useState<{ x: number; y: number; dst: string } | null>(null)
   const course = useUi(s => s.course)
   const [menuError, setMenuError] = useState<string | null>(null)
   const dv09 = isOperateCourse(course)
@@ -256,7 +263,11 @@ export function ExplorerDisplay(): JSX.Element {
     const classInstance = m.type === 'AI' && libraryInstances[m.tag] ? m.classInstance : undefined
     const st = classInstance && m.type === 'AI' && m.pvBad ? { text: m.statusText ?? 'Bad' } : statusText(m)
     const dlState = classInstance ? downloadState({ instances: libraryInstances, classes: libraryClasses, assignments: libraryAssignments, deployed: libraryDeployed }, m.tag) : null
+    const masterCfg = course7009 ? cascadeMasters7009[m.tag] : undefined
+    const cmKey = `CM:${m.tag}`
     return <TreeRow key={m.tag} depth={depth} selected={moduleSelected(m.tag)}
+      open={masterCfg ? !!open[cmKey] : undefined}
+      onToggle={masterCfg ? () => toggle(cmKey) : undefined}
       icon={<ModuleIcon kind="control" size={16} />}
       pending={classInstance ? (dlState !== 'current' ? <span className="tv-pending" title={dlState === 'pending' ? 'Configuration changed — download required' : 'Not downloaded'}>▲</span> : undefined) :
         dv09Cms[m.tag] ? (dp.tag(m.tag) ? tri : undefined) : <DownloadStatusIndicator tag={m.tag} compact />}
@@ -276,7 +287,55 @@ export function ExplorerDisplay(): JSX.Element {
         setNode(null); setLibSel(null); setSetupView('modules'); select(m.tag)
         if (classInstance) setInstMenu({ x: e.clientX, y: e.clientY, tag: m.tag })
         else setMenu({ x: e.clientX, y: e.clientY, kind: 'module', target: m.tag })
-      }} />
+      }}>
+      {masterCfg && (
+        <>
+          <TreeRow
+            key={`${m.tag}:slave:${masterCfg.slaveTag}`}
+            depth={depth + 1}
+            selected={moduleSelected(masterCfg.slaveTag)}
+            icon={<ModuleIcon kind="control" size={14} />}
+            label={
+              renamingModule?.tag === masterCfg.slaveTag ? (
+                <input
+                  aria-label="Module Block name"
+                  className="exp-area-editor"
+                  autoFocus
+                  value={renamingModule.value}
+                  onFocus={e => e.target.select()}
+                  onClick={e => e.stopPropagation()}
+                  onChange={e => setRenamingModule({ tag: masterCfg.slaveTag, value: e.target.value })}
+                  onBlur={finishModuleRename}
+                  onKeyDown={e => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter') { e.preventDefault(); finishModuleRename() }
+                    else if (e.key === 'Escape') setRenamingModule(null)
+                  }}
+                />
+              ) : (
+                <span>{masterCfg.slaveTag}</span>
+              )
+            }
+            sub="Module Block (Cascade Slave)"
+            dataAttr={{ 'data-module-block': masterCfg.slaveTag }}
+            onClick={() => { setNode(null); setLibSel(null); setSetupView('modules'); select(masterCfg.slaveTag) }}
+            onDoubleClick={() => openStudio(masterCfg.slaveTag)}
+            onContextMenu={e => {
+              setNode(null); setLibSel(null); setSetupView('modules'); select(masterCfg.slaveTag)
+              setMenu({ x: e.clientX, y: e.clientY, kind: 'module', target: masterCfg.slaveTag })
+            }}
+          />
+          <TreeRow
+            key={`${m.tag}:pid1`}
+            depth={depth + 1}
+            icon={<DvIcon kind="item" />}
+            label={<span>PID1</span>}
+            sub="PID Function Block"
+            onDoubleClick={() => openStudio(m.tag)}
+          />
+        </>
+      )}
+    </TreeRow>
   }
 
   /** A control module that has no function block yet (right-click an area > New > Control Module, course DV-09). */
@@ -327,7 +386,7 @@ export function ExplorerDisplay(): JSX.Element {
   const libLabel = (s: LibrarySelection): string => s.kind === 'batch' ? batchLabel(s.sel) : s.kind === 'library' ? 'Library' : s.kind === 'folder' ? s.path[s.path.length - 1] :
     s.kind === 'template' || s.kind === 'category' || s.kind === 'class' ? s.name : s.kind === 'advanced' ? 'Advanced Definitions' :
       s.kind === 'emClasses' ? 'Equipment Module Classes' : s.kind === 'cmClasses' ? 'Control Module Classes' : s.kind === 'network' ? 'Physical Network' :
-        s.kind === 'decom' ? 'Decommissioned Nodes' : s.kind === 'ctlnet' ? 'Control Network' : s.kind === 'alarmsEvents' ? 'Alarms And Events' :
+        s.kind === 'decom' ? 'Decommissioned Nodes' : s.kind === 'ctlnet' ? 'Control Network' : s.kind === 'alarmsEvents' ? 'Alarms And Events' : s.kind === 'continuousHistorian' ? 'Continuous Historian' :
           s.kind === 'ionet' ? 'I/O Network' : s.kind === 'ioFolder' ? 'I/O' : s.kind === 'ioCard' ? s.label : s.kind === 'assignedIo' ? 'Assigned I/O' : s.kind === 'fieldbus' ? s.label : s.tag
   const contentsName = libSel ? libLabel(libSel) : node ? (NODE_LABEL[node] ?? node.replace(/^[A-Z]+:/, '')) :
     setupView !== 'modules' ? SETUP_LABEL[setupView] ?? '' : selectedTag ?? databaseName
@@ -348,6 +407,20 @@ export function ExplorerDisplay(): JSX.Element {
     if (key === 'setup') return [['namedSets', 'Named Sets'], ['alarmTypes', 'Alarm Types'], ['conditionAlarms', 'Condition Alarms'], ['securityParameter', 'Parameter Security'],
       ['securityField', 'Field Security'], ['securityFunction', 'Function Security'], ['alarmPriorities', 'Alarm Priorities'], ['hierarchy', 'Equipment Hierarchy'], ['export', 'Export / Import']]
       .map(([view, label]) => row(view, <DvIcon kind="item" />, label, 'Setup', () => pickSetup(view as typeof setupView)))
+    if (key === 'unassignedio') {
+      return unassignedDsts7009.map(dst => row(
+        `uio:${dst}`,
+        <DvIcon kind="unassignedio" />,
+        dst,
+        'Unassigned I/O Reference',
+        () => useM9ExplorerUi.getState().open({ t: 'assignUnassignedDst', dst }),
+        {
+          drag: { type: DRAG_UNASSIGNED_DST, value: dst },
+          data: { 'data-unassigned-dst': dst },
+          onContextMenu: e => { e.preventDefault(); setUnassignedMenu({ x: e.clientX, y: e.clientY, dst }) }
+        }
+      ))
+    }
     if (key === 'strategies') return [
       ...(aum ? [row('ext', <BatchIcon kind="external" />, 'External Phases', 'External Phases', () => setLibSel({ kind: 'batch', sel: { t: 'external' } }))] : []),
       row('uio', <DvIcon kind="unassignedio" />, 'Unassigned I/O References', 'Unassigned I/O References', () => pickNode('unassignedio')),
@@ -604,7 +677,25 @@ export function ExplorerDisplay(): JSX.Element {
                 label={<span>External Phases</span>} dataAttr={{ 'data-external-phases': '' }}
                 onClick={() => { setNode(null); select(null); setLibSel({ kind: 'batch', sel: { t: 'external' } }) }} /></div>}
               <TreeRow depth={3} selected={containerSelected('unassignedio')} icon={<DvIcon kind="unassignedio" />} label={<span>Unassigned I/O References</span>}
-                onClick={() => pickNode('unassignedio')} />
+                open={course7009 && unassignedDsts7009.length > 0 ? open.UNASSIGNED_IO !== false : undefined}
+                onToggle={course7009 && unassignedDsts7009.length > 0 ? () => setOpen(o => ({ ...o, UNASSIGNED_IO: o.UNASSIGNED_IO === false })) : undefined}
+                dataAttr={{ 'data-unassigned-io-folder': '' }}
+                onClick={() => pickNode('unassignedio')}>
+                {course7009 && unassignedDsts7009.map(dst => (
+                  <TreeRow
+                    key={`tree-uio:${dst}`}
+                    depth={4}
+                    icon={<DvIcon kind="unassignedio" />}
+                    label={<span>{dst}</span>}
+                    sub="Unassigned Device Signal Tag — drag onto an I/O channel or CHARM"
+                    dataAttr={{ 'data-tree-unassigned-dst': dst }}
+                    drag={{ type: DRAG_UNASSIGNED_DST, value: dst }}
+                    onClick={() => pickNode('unassignedio')}
+                    onDoubleClick={() => useM9ExplorerUi.getState().open({ t: 'assignUnassignedDst', dst })}
+                    onContextMenu={e => setUnassignedMenu({ x: e.clientX, y: e.clientY, dst })}
+                  />
+                ))}
+              </TreeRow>
               {course7009 && <TreeRow depth={3} selected={containerSelected('unallocated')} icon={<DvIcon kind="item" />} label={<span>Unallocated Devices</span>}
                 onClick={() => pickNode('unallocated')} />}
               {areas.map(area => areaRow(area, 3))}
@@ -684,7 +775,7 @@ export function ExplorerDisplay(): JSX.Element {
           onCompleted={() => { const t = dv09UploadBeforeDl; setDv09UploadBeforeDl(null); setDv09Download(t) }}
         />
       )}
-      {dv09Download && (course === '7009' && (dv09Cms[dv09Download]?.template === 'DISCRETE' || dv09Cms[dv09Download]?.template === 'PID_LOOP' || dv09Cms[dv09Download]?.blocks.some(b => ['AO', 'AI', 'DC'].includes(b.type)) || dv09Cms[dv09Download]?.blocks.length === 0)
+      {dv09Download && (course === '7009' && !!dv09Cms[dv09Download]
         ? <Course7009DownloadFlow tag={dv09Download} onClose={() => setDv09Download(null)} />
         : <Dv09DownloadDialog tag={dv09Download} onClose={() => setDv09Download(null)} />)}
       {dv09Upload && (course === '7009'
@@ -735,8 +826,23 @@ export function ExplorerDisplay(): JSX.Element {
             else setDv09Download(menu.target)
           },
             disabled: libraryAssignments[menu.target] ? undefined : 'Assign the module to a controller first' }] },
+          { label: 'History Collection...', onClick: () => useM9ExplorerUi.getState().open({ t: 'historyCollection', tag: menu.target }) },
           ...(modules[menu.target]?.type === 'PID' ? [{ label: 'Upload', onClick: () => setDv09Upload(menu.target) }] : [])
         ] }} />}
+      {unassignedMenu && (
+        <ContextMenu
+          onClose={() => setUnassignedMenu(null)}
+          menu={{
+            x: unassignedMenu.x,
+            y: unassignedMenu.y,
+            label: unassignedMenu.dst,
+            items: [
+              { label: 'Assign to Channel / CHARM...', onClick: () => useM9ExplorerUi.getState().open({ t: 'assignUnassignedDst', dst: unassignedMenu.dst }) }
+            ]
+          }}
+        />
+      )}
+      <Course7009M9ExplorerHost />
       {menu && course === '7009' && menu.kind === 'sfc' && sfcs[menu.target] && (
         <ContextMenu
           onClose={() => setMenu(null)}

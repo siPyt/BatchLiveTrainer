@@ -35,9 +35,12 @@ import { Course7009AnalogStudio } from './Course7009AnalogStudio'
 import { Course7009MotorStudio } from './Course7009MotorStudio'
 import { Course7009PidStudio } from './Course7009PidStudio'
 import { Course7009SfcStudio } from './Course7009SfcStudio'
+import { Course7009CascadeStudio } from './Course7009CascadeStudio'
+import { useCourse7009M9 } from '../engine/course7009M9'
 import { Dv09SfcStudio } from './Dv09SfcStudio'
 import { Dv09StudioNewDialog } from '../components/Dv09SfcUi'
-import { useDv09Cm } from '../engine/dv09Cm'
+import { createBlankModule, nameInUse, useDv09Cm } from '../engine/dv09Cm'
+import { SimulatorDialog } from '../components/SimulatorDialog'
 import { isLoopCm } from '../engine/dv09Loops'
 import { Dv09LoopStudio } from './Dv09LoopStudio'
 import { DeviceLogicView, LogicExplanationView } from './ModuleLogicView'
@@ -63,21 +66,33 @@ export function ControlStudioDisplay(): JSX.Element {
   const loop = useDv09Cm(s => !!studioTag && isLoopCm(s.cms[studioTag])); const course = useUi(s => s.course); const dv09 = isOperateCourse(course)
   const sfcModule = useStore(s => !!studioTag && !!s.sfcs[studioTag])
   const openObject = useStore(s => !!studioTag && !!s.modules[studioTag])
-  // Course 7009 Module 3: the DISCRETE-template module (XV-101) opens in the Control Studio screens of the course slides.
   const discreteTemplate = useDv09Cm(s => !!studioTag && s.cms[studioTag]?.template === 'DISCRETE')
-  const course7009Discrete = discreteTemplate && course === '7009'
-  if (course7009Discrete && studioTag) return <Course7009ControlStudio key={studioTag} tag={studioTag} />
-  // Course 7009 Module 4: a new module (no block yet) and the Analog Output / Analog Input modules (LEVEL-101, LI-101, TI-101).
+  const isM9LevSim = useCourse7009M9(s => !!studioTag && !!s.levSims[studioTag])
+  const course7009Cascade = useDv09Cm(s => {
+    const c = studioTag ? s.cms[studioTag] : undefined
+    if (!c) return false
+    if (c.template === 'CASCADE_MASTER' || c.template === 'CASCADE_SLAVE') return true
+    if (c.blocks.length === 0 && (c.area === 'PLANT_AREA_B' || /SIM/i.test(c.tag))) return true
+    return false
+  })
   const analogOrBlank = useDv09Cm(s => {
     const c = studioTag ? s.cms[studioTag] : undefined
     return !!c && c.template !== 'DISCRETE' && c.blocks.every(b => b.type === 'AO' || b.type === 'AI')
   })
-  if (course === '7009' && analogOrBlank && studioTag) return <Course7009AnalogStudio key={studioTag} tag={studioTag} />
-  // Course 7009 Module 6: Device Control (DC) motor & valve modules (MTR-102, XV-OPTION).
   const dcModule = useDv09Cm(s => !!studioTag && !!s.cms[studioTag]?.blocks.some(b => b.type === 'DC'))
-  if (course === '7009' && dcModule && studioTag) return <Course7009MotorStudio key={studioTag} tag={studioTag} />
-  // Course 7009 Module 7: Regulatory Control PID_LOOP modules (FIC-102, LIC-20X, FIC-20X).
   const pidLoopModule = useDv09Cm(s => !!studioTag && s.cms[studioTag]?.template === 'PID_LOOP')
+
+  // Course 7009 Module 3: the DISCRETE-template module (XV-101) opens in the Control Studio screens of the course slides.
+  if (course === '7009' && discreteTemplate && studioTag) return <Course7009ControlStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 9: Cascade Control (CASCADE_MASTER / CASCADE_SLAVE) & Tank 201 Level Simulation (LEV2-SIM / INTEGRATOR).
+  if (course === '7009' && studioTag && (course7009Cascade || isM9LevSim)) {
+    return <Course7009CascadeStudio key={studioTag} tag={studioTag} />
+  }
+  // Course 7009 Module 4: a new module (no block yet) and the Analog Output / Analog Input modules (LEVEL-101, LI-101, TI-101).
+  if (course === '7009' && analogOrBlank && studioTag) return <Course7009AnalogStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 6: Device Control (DC) motor & valve modules (MTR-102, XV-OPTION, MTR-203).
+  if (course === '7009' && dcModule && studioTag) return <Course7009MotorStudio key={studioTag} tag={studioTag} />
+  // Course 7009 Module 7: Regulatory Control PID_LOOP modules (FIC-102).
   if (course === '7009' && pidLoopModule && studioTag) return <Course7009PidStudio key={studioTag} tag={studioTag} />
   // Course 7009 Module 8: Sequential Function Chart control modules (STARTUP_T101, SHUTDOWN_T101).
   if (course === '7009' && sfcModule && studioTag) return <Course7009SfcStudio key={studioTag} name={studioTag} />
@@ -107,12 +122,53 @@ function Dv09EmptyStudio(): JSX.Element {
   )
 }
 
-/** File > New: course DV-09 asks for the Algorithm type first (a Sequential Function Chart is created here, other types as before). */
+/** File > New: course DV-09 / 7009 asks for the Algorithm type first (Sequential Function Chart or Function Block Diagram). */
 function NewDialogHost({ area, onClose }: { area: string; onClose: () => void }): JSX.Element {
-  const dv09 = isOperateCourse(useUi(s => s.course))
+  const course = useUi(s => s.course)
+  const dv09 = isOperateCourse(course)
   const [generic, setGeneric] = useState(false)
   if (dv09 && !generic) return <Dv09StudioNewDialog onClose={onClose} onOtherAlgorithm={() => setGeneric(true)} />
+  if (dv09) return <StudioNewFbdModuleDialog initialArea={area} onClose={onClose} />
   return <NewControlModuleDialog initialArea={area} onClose={onClose} />
+}
+
+function StudioNewFbdModuleDialog({ initialArea, onClose }: { initialArea: string; onClose: () => void }): JSX.Element {
+  const areas = useStore(s => s.areas)
+  const [tag, setTag] = useState('')
+  const [pickedArea, setPickedArea] = useState(areas.includes('PLANT_AREA_B') ? 'PLANT_AREA_B' : initialArea || areas[0] || '')
+  const [desc, setDesc] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const submit = (): void => {
+    const clean = tag.trim().toUpperCase()
+    const err = moduleNameError(clean) ?? (nameInUse(clean) ? `Module ${clean} already exists.` : !areas.includes(pickedArea) ? 'Select a Plant Area.' : null)
+    if (err) { setError(err); return }
+    const e = createBlankModule(clean, pickedArea, desc)
+    if (e) { setError(e); return }
+    onClose()
+    useUi.getState().openStudio(clean)
+  }
+  return (
+    <SimulatorDialog className="module-download-dialog dvd" label="New Function Block Control Module" onClose={onClose}>
+      <div className="lib-dlg-fields dvd-panel">
+        <label>Object name:
+          <input aria-label="FBD Module Name" autoFocus value={tag} onChange={e => { setTag(e.target.value); setError(null) }} placeholder="LEV2-SIM" />
+        </label>
+        <label>Plant Area:
+          <select aria-label="FBD Plant Area" value={pickedArea} onChange={e => setPickedArea(e.target.value)}>
+            {areas.map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+        <label>Description:
+          <input aria-label="FBD Description" value={desc} onChange={e => setDesc(e.target.value)} placeholder="Optional description" />
+        </label>
+        {error && <p role="alert" className="lib-dlg-error">{error}</p>}
+      </div>
+      <div className="dvd-buttons">
+        <button className="tbtn sm" onClick={submit}>OK</button>
+        <button className="tbtn sm" onClick={onClose}>Cancel</button>
+      </div>
+    </SimulatorDialog>
+  )
 }
 
 function StandardControlStudio(): JSX.Element {

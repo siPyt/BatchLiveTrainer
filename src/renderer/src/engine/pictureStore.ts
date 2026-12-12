@@ -283,6 +283,22 @@ export const usePictures = create<PictureState>((set, get) => ({
       return rejectPicture(pic, `Numeric entry requires a finite value from ${limits.low} to ${limits.high}`)
     }
     if (source.parameter === 'PID1/SP') return useStore.getState().setSetpoint(element.tag, value)
+    if (source.parameter.endsWith('/OP_CMD_INT')) {
+      const m = useStore.getState().modules[element.tag]
+      if (m?.type === 'AI' && m.integratorBlock) {
+        if (Math.round(value) === 1) {
+          useStore.setState(st => ({
+            modules: {
+              ...st.modules,
+              [element.tag!]: { ...(st.modules[element.tag!] as typeof m), pv: 0, opCmdInt: 0, integratorResetSeq: ((m.integratorResetSeq ?? 0) + 1) }
+            },
+            rev: st.rev + 1
+          }))
+          useStore.getState().logEvent('OPERATOR', element.tag, `${element.tag}/${source.parameter} set to 1: integrator reset to 0.0 gal`)
+        }
+        return true
+      }
+    }
     return useStore.getState().setAoParameter(element.tag, source.parameter, value)
   },
 

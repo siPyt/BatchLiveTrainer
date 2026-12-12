@@ -14,7 +14,7 @@ export type DeviceDstBindings = Partial<Record<DeviceBindingPort, string>>
 export type TraditionalCardType = 'AI' | 'AO' | 'DI' | 'DO'
 
 /** Course DV-09 training rig (slides 3-12, 3-16, 4-9, 6-13): XV-1 (DO) is wired to LSO-1 (DI), ZX-2 (DO) to XI-2 (DI), LY-1 (AO) to LT-1 (AI) and FY-2 (AO) to FT-2 (AI) through the simulated process. */
-export const DV09_SIM_WIRING: Record<string, string> = { 'LSO-1': 'XV-1', 'XI-2': 'ZX-2', 'LT-1': 'LY-1', 'FT-2': 'FY-2' }
+export const DV09_SIM_WIRING: Record<string, string> = { 'LSO-1': 'XV-1', 'XI-2': 'ZX-2', 'XI-3': 'ZX-3', 'LT-1': 'LY-1', 'FT-2': 'FY-2' }
 /** The rig wiring of the DV-09 / 7009 project; databases saved before the analog pairs existed gain them, plus suffixed CHARM DST pairs (e.g. LSO-1C <- XV-1C). */
 const simulatedWiring = (hw: HardwareState): Record<string, string> => {
   if (!hw.simulatedWiring) return {}
@@ -28,15 +28,23 @@ const simulatedWiring = (hw: HardwareState): Record<string, string> => {
       }
     }
   }
-  // Course 7009 Module 6 Optional Workshop – XV-OPTION (p. 257): Card 4 Channel 4 (DO) is wired to Card 3 Channel 4 (DI) on the training rig.
+  // Course 7009 Module 6 Optional Workshop – XV-OPTION (CH04) & Module 9 MTR-203 (CH03 / CHARM1-11..12): DO channel wired to DI channel on the training rig.
   if (Object.keys(hw.ciocs ?? {}).length > 0) {
     const cards = Object.values(hw.traditionalCards ?? {})
     for (const diCard of cards) {
       if (diCard.charm || diCard.type !== 'DI' || diCard.slot !== 3) continue
       const doCard = cards.find(c => !c.charm && c.controllerTag === diCard.controllerTag && c.type === 'DO' && c.slot === 4)
-      const diCh4 = diCard.channels.find(ch => ch.channel === 4 && ch.enabled && ch.dst)
-      const doCh4 = doCard?.channels.find(ch => ch.channel === 4 && ch.enabled && ch.dst)
-      if (diCh4 && doCh4 && !out[diCh4.dst]) out[diCh4.dst] = doCh4.dst
+      for (const chNum of [3, 4]) {
+        const diCh = diCard.channels.find(ch => ch.channel === chNum && ch.enabled && ch.dst)
+        const doCh = doCard?.channels.find(ch => ch.channel === chNum && ch.enabled && ch.dst)
+        if (diCh && doCh && !out[diCh.dst]) out[diCh.dst] = doCh.dst
+      }
+    }
+    for (const cioc of Object.values(hw.ciocs ?? {})) {
+      if (!cioc.commissioned) continue
+      const di11 = cioc.charms.find(c => c.slot === 11 && c.enabled && c.dst)
+      const do12 = cioc.charms.find(c => c.slot === 12 && c.enabled && c.dst)
+      if (di11 && do12 && !out[di11.dst]) out[di11.dst] = do12.dst
     }
   }
   return out

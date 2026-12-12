@@ -10,6 +10,7 @@ import {
 import {
   allNamedSets7009, commandDc7009, dcStateLabels7009, setDcNamedSet7009, setDcSimulate7009
 } from '../engine/course7009M6'
+import { setTopDownDeviceIo7009 } from '../engine/course7009M9'
 import { deviceBindingError } from '../engine/traditionalIo'
 import { conditionSourceError } from '../engine/fbCondition'
 import { SimulatorDialog } from '../components/SimulatorDialog'
@@ -479,12 +480,8 @@ function DcIoDialog({ tag, port, onClose }: { tag: string; port: 'IO_IN_1' | 'IO
   const [browse, setBrowse] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ok = (): void => {
-    const s = useStore.getState()
     const dst = path.split('/')[0].trim().toUpperCase()
-    const m = s.modules[tag]
-    const err = deviceBindingError(s.hardware, m, isOut ? 'output' : 'input', dst)
-    if (err) { setError(dst ? `${dst}: ${err}.` : err); return }
-    const e = setLoopIo(tag, port, dst)
+    const e = setTopDownDeviceIo7009(tag, port, dst)
     if (e) { setError(e); return }
     onClose()
   }

@@ -3,6 +3,7 @@ import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
 import type { TrendPoint } from '../engine/types'
 import { availableTrendPens, DEFAULT_TREND_TAGS, type TrendPen } from '../engine/trendPens'
+import { Course7009PhvDisplay } from './Course7009PhvDisplay'
 
 const W = 1000
 const H = 460
@@ -12,6 +13,12 @@ const PAD_T = 16
 const PAD_B = 28
 
 export function TrendDisplay(): JSX.Element {
+  const course = useUi(s => s.course)
+  if (course === '7009') return <Course7009PhvDisplay />
+  return <StandardTrendDisplay />
+}
+
+function StandardTrendDisplay(): JSX.Element {
   const trend = useStore((s) => s.trend)
   const modules = useStore(s => s.modules)
   const pens = useMemo(() => availableTrendPens(modules), [modules])

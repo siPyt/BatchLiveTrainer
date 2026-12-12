@@ -163,7 +163,17 @@ export function pictureSourcePaths(module: AnyModule | undefined): { path: strin
     out.push({ path: 'AI1/PV', description: 'Process value' }, { path: 'PID1/PV', description: 'Process value of the PID block' }, { path: 'PID1/SP', description: 'Setpoint (numeric entry)' },
       { path: 'PID1/OUT', description: 'Output (numeric/ramp entry)' }, { path: 'PID1/MODE.A_TARGET', description: 'Target mode (multiple-item select)' },
       { path: 'PID1/MODE.A_ACTUAL', description: 'Actual mode (flash when not normal)' })
-  } else if (module.type === 'AI') out.push({ path: 'AI1/PV', description: 'Process value' })
+  } else if (module.type === 'AI') {
+    if (module.integratorBlock) {
+      out.push(
+        { path: `${module.integratorBlock}/OP_CMD_INT`, description: 'Integrator reset command (1 = reset to 0)' },
+        { path: `${module.integratorBlock}/OUT`, description: 'Integrated output value' }
+      )
+      if (module.simOutParam) out.push({ path: module.simOutParam, description: 'Simulation output parameter' })
+    } else {
+      out.push({ path: 'AI1/PV', description: 'Process value' })
+    }
+  }
   else if (module.type === 'AO') {
     out.push({ path: 'AO1/PV', description: 'Process value' }, { path: 'AO1/SP', description: 'Setpoint' }, { path: 'AO1/OUT', description: 'Output' })
     for (const name of Object.keys(module.parameters ?? {})) out.push({ path: name, description: 'Floating Point parameter (numeric entry)' })
@@ -255,7 +265,9 @@ export function discreteEntryError(el: PicElement, modules: Record<string, AnyMo
 // --- course dynamo library (DV09-031/051/062) ------------------------------
 // Isolated, opt-in custom-picture objects. They never replace the approved plant mechanical symbols.
 
-export type DynamoSetName = 'VALVE12' | 'VALVE14' | 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1' | 'DYN_SFC'
+export type DynamoSetName =
+  | 'VALVE12' | 'VALVE14' | 'VALVE17' | 'PUMPS_ANIM' | 'PIPES_ANIM' | 'VALVE_HORIZONTAL_CONTROL_D1' | 'DYN_SFC'
+  | 'HP_MA1_VLV_' | 'HP_MD1_PMP_' | 'HP_MA3_CV_ML_' | 'EMBEDDED_TREND'
 
 export interface DynamoSetInfo {
   label: string
@@ -274,7 +286,11 @@ export const DYNAMO_SETS: Record<DynamoSetName, DynamoSetInfo> = {
   PUMPS_ANIM: { label: 'PumpsAnim', width: 72, height: 72, modules: ['MOTOR'], defaults: ['#ffffff', '#ffe000'], hint: 'Pump; impeller turns while the motor feedback is running' },
   PIPES_ANIM: { label: 'PipesAnim', width: 160, height: 16, modules: ['MOTOR', 'VALVE'], defaults: ['#ffffff', '#ffe000'], hint: 'Pipe segment; flow marks move while the motor runs or the valve is open' },
   VALVE_HORIZONTAL_CONTROL_D1: { label: 'ValveHorizontalControlD1', width: 96, height: 64, modules: ['PID', 'AO'], defaults: ['#ffffff', '#ffe000'], hint: 'Horizontal control valve; position bar shows applied OUT' },
-  DYN_SFC: { label: 'dynSFC_', width: 196, height: 112, modules: [], defaults: ['#dfe3ea', '#dfe3ea'], hint: 'SFC status dynamo (frsSFCandPhases.fds); displays SFC STATE, Active Steps, Time, and Active Transitions' }
+  DYN_SFC: { label: 'dynSFC_', width: 196, height: 112, modules: [], defaults: ['#dfe3ea', '#dfe3ea'], hint: 'SFC status dynamo (frsSFCandPhases.fds); displays SFC STATE, Active Steps, Time, and Active Transitions' },
+  HP_MA1_VLV_: { label: 'HP_MA1_VLV_', width: 152, height: 88, modules: ['PID', 'AI'], defaults: ['#d6d9df', '#4a777a'], hint: 'High Performance control valve & analog loop dynamo (frsModules_HighPerf.fds)' },
+  HP_MD1_PMP_: { label: 'HP_MD1_PMP_', width: 124, height: 88, modules: ['MOTOR'], defaults: ['#d6d9df', '#ffffff'], hint: 'High Performance two-state pump dynamo (frsModules_HighPerf.fds)' },
+  HP_MA3_CV_ML_: { label: 'HP_MA3_CV_ML_', width: 162, height: 156, modules: ['PID', 'AI'], defaults: ['#d6d9df', '#1f4e8c'], hint: 'High Performance level bar & analog loop dynamo (frsModules_HighPerf.fds)' },
+  EMBEDDED_TREND: { label: 'Embedded Trend', width: 300, height: 170, modules: [], defaults: ['#ffffff', '#1f4e8c'], hint: 'Embedded real-time multi-pen trend chart' }
 }
 
 export function dynamoSize(set: DynamoSetName): { width: number; height: number } {
@@ -293,6 +309,7 @@ export interface DynamoState {
 
 export function dynamoState(el: PicElement, modules: Record<string, AnyModule>): DynamoState | { error: string } {
   if (!el.dynamoSet || !DYNAMO_SETS[el.dynamoSet]) return { error: 'Unknown dynamo set' }
+  if (el.dynamoSet === 'EMBEDDED_TREND') return { active: true, bad: false, color: '#ffffff' }
   const info = DYNAMO_SETS[el.dynamoSet]
   const m = el.tag ? modules[el.tag] : undefined
   if (!m) return { error: `Module ${el.tag || '(unassigned)'} does not exist` }
